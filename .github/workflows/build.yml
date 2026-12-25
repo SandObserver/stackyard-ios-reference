@@ -1,0 +1,99 @@
+name: Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      output:
+        description: What to build
+        type: choice
+        options:
+          - ipa
+          - screenshots
+        default: ipa
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    env:
+      PROJECT: StackyardReference.xcodeproj
+      SCHEME: StackyardReference
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+
+      - name: Build for device, unsigned
+        if: inputs.output == 'ipa'
+        run: |
+          xcodebuild build \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > build.log 2>&1 || { grep -E 'error:' build.log; exit 1; }
+          test -d build/Build/Products/Release-iphoneos/StackyardReference.app
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/StackyardReference.app Payload/
+          zip -qry StackyardReference.ipa Payload
+
+      - name: Upload IPA
+        if: inputs.output == 'ipa'
+        uses: actions/upload-artifact@v4
+        with:
+          name: StackyardReference-ipa
+          path: StackyardReference.ipa
+          retention-days: 14
+
+      - name: Build and capture on the simulator
+        if: inputs.output == 'screenshots'
+        run: |
+          RUNTIME=$(xcrun simctl list runtimes iOS -j | python3 -c 'import json,sys; r=[x["identifier"] for x in json.load(sys.stdin)["runtimes"] if x["version"].startswith("27.")]; print(r[-1])')
+          UDID=$(xcrun simctl create "iPhone 14 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-14-Pro "$RUNTIME")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID"
+          xcodebuild build \
+            -project "$PROJECT" -scheme "$SCHEME" \
+            -configuration Release \
+            -destination "id=$UDID" \
+            -derivedDataPath build \
+            > build.log 2>&1 || { grep -E 'error:' build.log; exit 1; }
+          APP=build/Build/Products/Release-iphonesimulator/StackyardReference.app
+          test -d "$APP"
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p shots
+          for mode in light dark; do
+            xcrun simctl ui "$UDID" appearance "$mode"
+            xcrun simctl terminate "$UDID" com.sandobserver.stackyardreference || true
+            xcrun simctl launch "$UDID" com.sandobserver.stackyardreference
+            sleep 4
+            xcrun simctl io "$UDID" screenshot "shots/launch-$mode.png"
+          done
+
+      - name: Upload screenshots
+        if: inputs.output == 'screenshots'
+        uses: actions/upload-artifact@v4
+        with:
+          name: StackyardReference-screenshots
+          path: shots
+          retention-days: 14
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7
