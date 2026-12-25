@@ -62,8 +62,17 @@ jobs:
         env:
           ALL_LOOKS: ${{ inputs.output == 'test-all-looks' }}
         run: |
-          RUNTIME=$(xcrun simctl list runtimes iOS -j | python3 -c 'import json,sys; r=[x["identifier"] for x in json.load(sys.stdin)["runtimes"] if x["version"].startswith("27.")]; print(r[-1])')
-          UDID=$(xcrun simctl create "iPhone 14 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-14-Pro "$RUNTIME")
+          read -r RUNTIME DEVICE < <(xcrun simctl list runtimes iOS -j | python3 -c '
+          import json, sys
+          rt = [r for r in json.load(sys.stdin)["runtimes"] if r["version"].startswith("27.") and r.get("isAvailable", True)][-1]
+          names = [d["name"] for d in rt["supportedDeviceTypes"]]
+          print("Supported:", ", ".join(names), file=sys.stderr)
+          prefer = ["iPhone 14 Pro", "iPhone 15 Pro", "iPhone 16", "iPhone 16 Pro", "iPhone 17", "iPhone 17 Pro"]
+          pick = next((n for n in prefer if n in names), [n for n in names if n.startswith("iPhone")][-1])
+          dt = next(d["identifier"] for d in rt["supportedDeviceTypes"] if d["name"] == pick)
+          print(rt["identifier"], dt)')
+          echo "Runtime $RUNTIME, device $DEVICE"
+          UDID=$(xcrun simctl create "Reference iPhone" "$DEVICE" "$RUNTIME")
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID"
 
