@@ -197,7 +197,8 @@ struct ItemRow: View {
             let count = item.children.count
             return count == 1 ? "1 app" : "\(count) apps"
         case .widget:
-            return ItemIcon.widgetTitle(item.widgetType)
+            let type = ItemIcon.widgetTitle(item.widgetType)
+            return type == item.label ? nil : type
         case .app:
             if item.isSystem { return "Stackyard Settings" }
             return item.href.flatMap { URL(string: $0)?.host() }

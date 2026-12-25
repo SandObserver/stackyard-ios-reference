@@ -24,10 +24,13 @@ final class ScreensAuditTests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         tabButton(app, "Dashboard").tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Grafana'")).firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Jellyfin'")).firstMatch.tap()
         try check(app, name: "Editor")
         app.buttons["Cancel"].tap()
 
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("Media")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Media'")).firstMatch.tap()
         try check(app, name: "Folder")
 
