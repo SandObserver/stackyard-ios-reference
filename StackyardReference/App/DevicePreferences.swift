@@ -52,10 +52,37 @@ struct Language: Identifiable {
     static let all = ["en", "de", "es", "fr", "fa", "zh-Hans"].map(Language.init)
 }
 
+/// Text and control colours that reach WCAG 4.5:1 on every row and grouped
+/// background, in Light and Dark. Stock system grey, red and blue do not.
 extension Color {
-    static let stackyardAccent = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0x00 / 255, green: 0xD2 / 255, blue: 0xE0 / 255, alpha: 1)
-            : UIColor(red: 0x00 / 255, green: 0x71 / 255, blue: 0xA4 / 255, alpha: 1)
-    })
+    static let stackyardAccent = dynamic(light: 0x0071A4, dark: 0x00D2E0)
+    static let accessibleBlue = dynamic(light: 0x0040DD, dark: 0x5CB8FF)
+    static let accessibleRed = dynamic(light: 0xD70015, dark: 0xFF6165)
+    static let accessibleSecondary = dynamic(light: 0x6C6C70, dark: 0xA3A3A8)
+
+    /// Swipe action fills. White ink reaches 4.5:1 on each in both modes.
+    static let swipeRed = Color(rgb: 0xD70015)
+    static let swipeIndigo = Color(rgb: 0x3634A3)
+    static let swipeOrange = Color(rgb: 0xC93400)
+
+    private init(rgb: UInt32) {
+        self.init(uiColor: UIColor(rgb: rgb))
+    }
+
+    private static func dynamic(light: UInt32, dark: UInt32) -> Color {
+        Color(UIColor { traits in
+            UIColor(rgb: traits.userInterfaceStyle == .dark ? dark : light)
+        })
+    }
+}
+
+private extension UIColor {
+    convenience init(rgb: UInt32) {
+        self.init(
+            red: CGFloat((rgb >> 16) & 0xFF) / 255,
+            green: CGFloat((rgb >> 8) & 0xFF) / 255,
+            blue: CGFloat(rgb & 0xFF) / 255,
+            alpha: 1
+        )
+    }
 }

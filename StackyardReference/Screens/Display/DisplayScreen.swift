@@ -59,14 +59,14 @@ struct DisplayScreen: View {
                             Text("Today's Photo")
                             Spacer()
                             ConfirmingButton(title: "Shuffle", doneTitle: "Shuffled") {}
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.borderless)
                         }
                     case .url:
                         HStack {
                             ValueRow("Image", value: photoName ?? "No image")
                             Spacer(minLength: 8)
                             PhotosPicker("Upload", selection: $photo, matching: .images)
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.borderless)
                         }
                         FieldRow(title: "Image URL", text: $store.config.settings.wallpaperUrl)
                             .keyboardType(.URL)

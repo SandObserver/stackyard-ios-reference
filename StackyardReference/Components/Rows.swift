@@ -16,7 +16,7 @@ struct ValueRow: View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(value).foregroundStyle(.secondary)
+                Text(value).foregroundStyle(Color.accessibleSecondary)
             }
             .accessibilityElement(children: .combine)
         } else {
@@ -112,7 +112,7 @@ struct ConnectionTest: View {
                     .accessibilityLabel("Testing")
             } else {
                 Button("Test") { run() }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderless)
             }
         }
         .sensoryFeedback(trigger: status) { _, new in

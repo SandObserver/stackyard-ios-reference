@@ -22,7 +22,8 @@ struct AppShell: View {
 
     var body: some View {
         RootView()
-            .tint(stackyardAccent ? .stackyardAccent : nil)
+            .tint(stackyardAccent ? Color.stackyardAccent : Color.accessibleBlue)
+            .foregroundStyle(Color.primary, Color.accessibleSecondary)
             .preferredColorScheme(displayMode.colorScheme)
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in

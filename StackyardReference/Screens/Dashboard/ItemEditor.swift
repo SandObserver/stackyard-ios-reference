@@ -49,6 +49,7 @@ struct ItemEditor: View {
                 if !isNew, !draft.isSystem {
                     Section {
                         Button("Delete \(kindTitle)", role: .destructive) { confirmDelete = true }
+                            .foregroundStyle(Color.accessibleRed)
                             .frame(maxWidth: .infinity)
                     }
                 }

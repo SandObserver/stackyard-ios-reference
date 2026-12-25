@@ -160,11 +160,11 @@ struct ItemRow: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !item.isSystem {
                 Button("Delete", systemImage: "trash") { actions.deleting = item }
-                    .tint(.red)
+                    .tint(Color.swipeRed)
             }
             if item.kind != .folder {
                 Button("Move", systemImage: "folder") { actions.moving = item }
-                    .tint(.indigo)
+                    .tint(Color.swipeIndigo)
             }
         }
         .swipeActions(edge: .leading) {
@@ -172,7 +172,7 @@ struct ItemRow: View {
                 Button(item.isDocked ? "Undock" : "Dock", systemImage: item.isDocked ? "dock.arrow.down.rectangle" : "dock.rectangle") {
                     toggleDock()
                 }
-                .tint(.orange)
+                .tint(Color.swipeOrange)
             }
         }
     }
@@ -190,7 +190,7 @@ struct ItemRow: View {
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.accessibleSecondary)
                 }
             }
         }

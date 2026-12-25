@@ -34,7 +34,7 @@ struct AboutScreen: View {
                                 Spacer()
                                 Image(systemName: "arrow.up.forward")
                                     .font(.footnote.weight(.semibold))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.accessibleSecondary)
                                     .accessibilityHidden(true)
                             }
                         }

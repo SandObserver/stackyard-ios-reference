@@ -19,7 +19,7 @@ struct LoginServiceScreen: View {
         Form {
             Section {
                 Text("Add a sign-in button for a service that supports OpenID Connect.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.accessibleSecondary)
             }
 
             Section {
@@ -52,7 +52,7 @@ struct LoginServiceScreen: View {
                     Text(account)
                         .swipeActions {
                             Button("Remove") { removingAccount = account }
-                                .tint(.red)
+                                .tint(Color.swipeRed)
                         }
                 }
                 Button(accounts.isEmpty ? "Connect an Account…" : "Connect Another Account…") {
@@ -64,6 +64,7 @@ struct LoginServiceScreen: View {
             if isConfigured {
                 Section {
                     Button("Remove Login Service", role: .destructive) { confirmRemoveService = true }
+                        .foregroundStyle(Color.accessibleRed)
                 }
             }
         }

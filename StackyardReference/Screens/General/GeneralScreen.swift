@@ -67,6 +67,7 @@ struct GeneralScreen: View {
                         )
                     }
                     Button("Sign Out All Devices", role: .destructive) { confirmSignOutAll = true }
+                        .foregroundStyle(Color.accessibleRed)
                 }
 
                 Section("Backup") {

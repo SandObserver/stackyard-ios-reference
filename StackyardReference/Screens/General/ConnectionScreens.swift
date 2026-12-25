@@ -71,7 +71,7 @@ struct AllowedAddressesScreen: View {
         List {
             if hosts.isEmpty {
                 Text("Local addresses only")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.accessibleSecondary)
             } else {
                 ForEach(hosts, id: \.self) { host in
                     Text(host)
@@ -129,7 +129,7 @@ struct PasswordSheet: View {
                 } footer: {
                     if mismatch {
                         Label("The passwords do not match.", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.accessibleRed)
                     }
                 }
             }
