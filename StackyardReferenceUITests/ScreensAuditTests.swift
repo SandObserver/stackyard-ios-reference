@@ -19,12 +19,12 @@ final class ScreensAuditTests: XCTestCase {
         }
 
         tabButton(app, "General").tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Docker Socket'")).firstMatch.tap()
+        tapRow(app, startingWith: "Docker Socket")
         try check(app, name: "Docker")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         tabButton(app, "Dashboard").tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Jellyfin'")).firstMatch.tap()
+        tapRow(app, startingWith: "Jellyfin")
         XCTAssert(app.navigationBars["Edit App"].waitForExistence(timeout: 5))
         try check(app, name: "Editor")
         app.buttons["Cancel"].tap()
@@ -32,10 +32,21 @@ final class ScreensAuditTests: XCTestCase {
         let search = app.searchFields.firstMatch
         search.tap()
         search.typeText("Media")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Media'")).firstMatch.tap()
+        tapRow(app, startingWith: "Media")
         try check(app, name: "Folder")
 
         XCTAssert(issues.isEmpty, "Accessibility audit issues:\n" + issues.joined(separator: "\n"))
+    }
+
+    /// Scrolls until the row is clear of the tab bar, then taps it.
+    @MainActor
+    private func tapRow(_ app: XCUIApplication, startingWith label: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        let limit = app.frame.maxY - 140
+        for _ in 0..<10 where !(row.exists && row.isHittable && row.frame.maxY < limit) {
+            app.swipeUp()
+        }
+        row.tap()
     }
 
     /// The tab bar button, or the sidebar or top bar button on wide screens.
@@ -55,7 +66,9 @@ final class ScreensAuditTests: XCTestCase {
 
         try app.performAccessibilityAudit { issue in
             let element = issue.element.map { "\($0.elementType) \"\($0.label)\"" } ?? "no element"
-            self.issues.append("[\(name)] \(issue.compactDescription): \(element)")
+            let line = "[\(name)] \(issue.compactDescription): \(element)"
+            print("AUDIT \(line)")
+            self.issues.append(line)
             return true
         }
     }

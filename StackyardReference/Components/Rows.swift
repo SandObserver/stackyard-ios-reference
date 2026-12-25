@@ -25,13 +25,15 @@ struct ValueRow: View {
     }
 }
 
-/// A label with an editable value, laid out like a Settings row.
+/// A label with an editable value, laid out like a Settings row. Long values
+/// wrap instead of being cut off; Return ends editing.
 struct FieldRow: View {
     let title: String
     @Binding var text: String
     var prompt = "Not set"
     var secure = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    @FocusState private var focused: Bool
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -53,7 +55,14 @@ struct FieldRow: View {
         if secure {
             SecureField(title, text: $text, prompt: Text(prompt))
         } else {
-            TextField(title, text: $text, prompt: Text(prompt))
+            TextField(title, text: $text, prompt: Text(prompt), axis: .vertical)
+                .focused($focused)
+                .submitLabel(.done)
+                .onChange(of: text) { _, new in
+                    guard new.contains("\n") else { return }
+                    text = new.replacingOccurrences(of: "\n", with: "")
+                    focused = false
+                }
         }
     }
 }

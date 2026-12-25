@@ -7,12 +7,13 @@ struct ItemIcon: View {
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
+        let side = min(size, 48)
+        RoundedRectangle(cornerRadius: side * 0.225, style: .continuous)
             .fill(background)
-            .frame(width: size, height: size)
+            .frame(width: side, height: side)
             .overlay {
                 glyph
-                    .font(.system(size: size * 0.5, weight: .semibold))
+                    .font(.system(size: side * 0.5, weight: .semibold))
                     .foregroundStyle(foreground)
             }
             .accessibilityHidden(true)

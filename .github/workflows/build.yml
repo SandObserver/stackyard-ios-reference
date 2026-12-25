@@ -108,7 +108,7 @@ jobs:
               -resultBundlePath "results/$look.xcresult" \
               "${only[@]}" \
               > "test-$look.log" 2>&1 || failed=1
-            grep -E "error:|Test Case .* (passed|failed)|Accessibility audit issues|^\[[A-Z][a-z]+\]|Executed|Test run with|✘" "test-$look.log" || true
+            grep -E "error:|Test Case .* (passed|failed)|Accessibility audit issues|^\[[A-Z][a-z]+\]|Executed|Test run with|✘|^AUDIT" "test-$look.log" | sort -u || true
             echo "::endgroup::"
             xcrun xcresulttool export attachments --path "results/$look.xcresult" --output-path "shots/$look" || true
           done

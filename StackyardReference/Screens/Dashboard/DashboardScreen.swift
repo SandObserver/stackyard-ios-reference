@@ -146,6 +146,7 @@ struct ItemRow: View {
     @Binding var editing: EditorTarget?
     let actions: RowActions
     @Environment(ConfigStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Group {
@@ -176,8 +177,13 @@ struct ItemRow: View {
         }
     }
 
+    /// Puts the tile above the text at accessibility sizes, so long names and
+    /// URLs get the full row width.
     private var label: some View {
-        HStack(spacing: 12) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
             ItemIcon(item: item)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.label.isEmpty ? "Untitled" : item.label)
