@@ -28,16 +28,19 @@ struct DisplayScreen: View {
                     Slider(value: $glass, in: 0...1) {
                         Text("Glass")
                     } minimumValueLabel: {
-                        Image(systemName: "circle.dotted").accessibilityHidden(true)
+                        StackyardIcon("glass-clear").accessibilityHidden(true)
                     } maximumValueLabel: {
-                        Image(systemName: "circle.fill").accessibilityHidden(true)
+                        StackyardIcon("glass-tinted").accessibilityHidden(true)
                     }
                     .accessibilityValue(glassValue)
                 } footer: {
-                    Text("Saved on this device only.")
+                    Group {
+                        Text("Saved on this device only.")
+                    }
+                    .foregroundStyle(Color.accessibleSecondary)
                 }
 
-                Section("Home Screen") {
+                Section(titled: "Home Screen") {
                     Picker("Show App Names", selection: $store.config.settings.labelsMode) {
                         ForEach(LabelsMode.allCases) { Text($0.title).tag($0) }
                     }
@@ -45,7 +48,7 @@ struct DisplayScreen: View {
                     Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
                 }
 
-                Section("Wallpaper") {
+                Section(titled: "Wallpaper") {
                     Picker("Source", selection: $store.config.settings.wallpaperSource) {
                         ForEach(WallpaperSource.allCases) { Text($0.title).tag($0) }
                     }
@@ -82,9 +85,9 @@ struct DisplayScreen: View {
                     Slider(value: $store.config.settings.wallpaperBrightness, in: 0...1) {
                         Text("Brightness")
                     } minimumValueLabel: {
-                        Image(systemName: "sun.min").accessibilityHidden(true)
+                        StackyardIcon("bright-lo").accessibilityHidden(true)
                     } maximumValueLabel: {
-                        Image(systemName: "sun.max").accessibilityHidden(true)
+                        StackyardIcon("bright-hi").accessibilityHidden(true)
                     }
                     .accessibilityValue(Text(settings.wallpaperBrightness, format: .percent.precision(.fractionLength(0))))
                 }
@@ -93,9 +96,13 @@ struct DisplayScreen: View {
                     Toggle("Reduce Transparency", isOn: systemReduceTransparency ? .constant(true) : $reduceTransparency)
                         .disabled(systemReduceTransparency)
                 } header: {
-                    Text("Accessibility")
+                    Group {
+                        Text("Accessibility")
+                    }
+                    .foregroundStyle(Color.accessibleSecondary)
                 } footer: {
                     Text(systemReduceTransparency ? "On in iOS Settings." : "Saved on this device only.")
+                        .foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationTitle("Display")

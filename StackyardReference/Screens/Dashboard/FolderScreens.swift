@@ -21,17 +21,20 @@ struct FolderScreen: View {
                     store.config.reorderChildren(of: folderID, from: source, to: destination)
                 }
             } footer: {
-                Text(children.count == 1 ? "1 app" : "\(children.count) apps")
+                Group {
+                    Text(children.count == 1 ? "1 app" : "\(children.count) apps")
+                }
+                .foregroundStyle(Color.accessibleSecondary)
             }
             Section {
-                Button("Add Apps", systemImage: "plus.circle") { addingApps = true }
+                Button("Add Apps", image: "sy-plus") { addingApps = true }
             }
         }
         .navigationTitle(folder?.label ?? "Folder")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if let folder {
-                    Button("Edit Folder", systemImage: "pencil") { editing = .edit(folder) }
+                    Button("Edit Folder", image: "sy-edit") { editing = .edit(folder) }
                 }
             }
         }
@@ -60,7 +63,7 @@ struct AddAppsSheet: View {
         NavigationStack {
             List {
                 if apps.isEmpty {
-                    ContentUnavailableView("No apps available", systemImage: "app.dashed")
+                    ContentUnavailableView("No apps available", image: "sy-app")
                 }
                 ForEach(apps) { app in
                     let isSelected = selected.contains(app.id)
@@ -73,7 +76,7 @@ struct AddAppsSheet: View {
                                 .foregroundStyle(.primary)
                             Spacer()
                             if isSelected {
-                                Image(systemName: "checkmark")
+                                StackyardIcon("check")
                                     .fontWeight(.semibold)
                                     .foregroundStyle(.tint)
                             }
@@ -112,9 +115,9 @@ struct MoveToFolderSheet: View {
 
         NavigationStack {
             List {
-                row(title: "Dashboard", systemImage: "square.grid.2x2", folderID: nil, current: current)
+                row(title: "Dashboard", icon: "dashboard", folderID: nil, current: current)
                 ForEach(store.config.folders) { folder in
-                    row(title: folder.label, systemImage: "folder", folderID: folder.id, current: current)
+                    row(title: folder.label, icon: "folder", folderID: folder.id, current: current)
                 }
             }
             .navigationTitle("Move to Folder")
@@ -128,18 +131,18 @@ struct MoveToFolderSheet: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func row(title: String, systemImage: String, folderID: String?, current: String?) -> some View {
+    private func row(title: String, icon: String, folderID: String?, current: String?) -> some View {
         let isCurrent = folderID == current
         return Button {
             withAnimation { store.config.move(itemID, toFolder: folderID) }
             dismiss()
         } label: {
             HStack {
-                Label(title, systemImage: systemImage)
+                Label { Text(title) } icon: { StackyardIcon(icon) }
                     .foregroundStyle(.primary)
                 Spacer()
                 if isCurrent {
-                    Image(systemName: "checkmark")
+                    StackyardIcon("check")
                         .fontWeight(.semibold)
                         .foregroundStyle(.tint)
                 }

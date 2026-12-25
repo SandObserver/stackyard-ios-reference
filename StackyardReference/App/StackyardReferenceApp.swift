@@ -23,7 +23,6 @@ struct AppShell: View {
     var body: some View {
         RootView()
             .tint(stackyardAccent ? Color.stackyardAccent : Color.accessibleBlue)
-            .foregroundStyle(Color.primary, Color.accessibleSecondary)
             .preferredColorScheme(displayMode.colorScheme)
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
@@ -41,16 +40,16 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("General", systemImage: "gearshape", value: AppTab.general) {
+            Tab("General", image: "sy-general", value: AppTab.general) {
                 GeneralScreen()
             }
-            Tab("Display", systemImage: "sun.max", value: AppTab.display) {
+            Tab("Display", image: "sy-appearance", value: AppTab.display) {
                 DisplayScreen()
             }
-            Tab("Dashboard", systemImage: "square.grid.2x2", value: AppTab.dashboard) {
+            Tab("Dashboard", image: "sy-dashboard", value: AppTab.dashboard) {
                 DashboardScreen()
             }
-            Tab("About", systemImage: "info.circle", value: AppTab.about) {
+            Tab("About", image: "sy-info", value: AppTab.about) {
                 AboutScreen()
             }
         }

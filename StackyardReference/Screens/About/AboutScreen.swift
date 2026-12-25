@@ -6,16 +6,16 @@ struct AboutScreen: View {
 
     private struct LinkRow: Identifiable {
         let title: String
-        let systemImage: String
+        let icon: String
         let url: URL
         var id: String { title }
     }
 
     private let links = [
-        LinkRow(title: "Documentation", systemImage: "book", url: URL(string: "https://stackyard.sandobserver.com/docs/")!),
-        LinkRow(title: "Report an Issue", systemImage: "ladybug", url: URL(string: "https://github.com/SandObserver/stackyard/issues")!),
-        LinkRow(title: "Source Code", systemImage: "chevron.left.forwardslash.chevron.right", url: URL(string: "https://github.com/SandObserver/stackyard/tree/main")!),
-        LinkRow(title: "Support", systemImage: "heart", url: URL(string: "https://stackyard.sandobserver.com/docs/support/")!),
+        LinkRow(title: "Documentation", icon: "docs", url: URL(string: "https://stackyard.sandobserver.com/docs/")!),
+        LinkRow(title: "Report an Issue", icon: "bug", url: URL(string: "https://github.com/SandObserver/stackyard/issues")!),
+        LinkRow(title: "Source Code", icon: "github", url: URL(string: "https://github.com/SandObserver/stackyard/tree/main")!),
+        LinkRow(title: "Support", icon: "heart", url: URL(string: "https://stackyard.sandobserver.com/docs/support/")!),
     ]
 
     var body: some View {
@@ -29,10 +29,10 @@ struct AboutScreen: View {
                     ForEach(links) { link in
                         Link(destination: link.url) {
                             HStack {
-                                Label(link.title, systemImage: link.systemImage)
+                                Label { Text(link.title) } icon: { StackyardIcon(link.icon) }
                                     .foregroundStyle(.primary)
                                 Spacer()
-                                Image(systemName: "arrow.up.forward")
+                                StackyardIcon("external")
                                     .font(.footnote.weight(.semibold))
                                     .foregroundStyle(Color.accessibleSecondary)
                                     .accessibilityHidden(true)
@@ -45,9 +45,13 @@ struct AboutScreen: View {
                     Toggle("Stackyard Accent", isOn: $stackyardAccent)
                     Toggle("Right to Left", isOn: $rightToLeft)
                 } header: {
-                    Text("Reference")
+                    Group {
+                        Text("Reference")
+                    }
+                    .foregroundStyle(Color.accessibleSecondary)
                 } footer: {
-                    Text("Stackyard Accent swaps system blue for Stackyard's teal. Right to Left mirrors the app for checking layout.")
+                    Text("Stackyard Accent swaps the accessible blue for Stackyard's teal. Right to Left mirrors the app for checking layout.")
+                        .foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationTitle("About")

@@ -85,7 +85,7 @@ struct AllowedAddressesScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add", systemImage: "plus") {
+                Button("Add", image: "sy-plus") {
                     newAddress = ""
                     adding = true
                 }
@@ -127,10 +127,13 @@ struct PasswordSheet: View {
                     SecureField("Confirm Password", text: $confirmation)
                         .textContentType(.newPassword)
                 } footer: {
-                    if mismatch {
-                        Label("The passwords do not match.", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(Color.accessibleRed)
+                    Group {
+                        if mismatch {
+                            Label("The passwords do not match.", image: "sy-warning")
+                                .foregroundStyle(Color.accessibleRed)
+                        }
                     }
+                    .foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationTitle(isChange ? "Change Password" : "Set Password")

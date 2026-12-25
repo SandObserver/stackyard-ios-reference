@@ -41,7 +41,7 @@ struct DashboardScreen: View {
                     let results = config.matching(query, filter: filter)
                     if results.isEmpty {
                         ContentUnavailableView {
-                            Label("No matches.", systemImage: "magnifyingglass")
+                            Label("No matches.", image: "sy-search")
                         } actions: {
                             Button("Clear Filter") {
                                 query = ""
@@ -54,18 +54,21 @@ struct DashboardScreen: View {
                                 ItemRow(item: item, editing: $editing, actions: actions)
                             }
                         } footer: {
-                            Text(results.count == 1 ? "1 match" : "\(results.count) matches")
+                            Group {
+                                Text(results.count == 1 ? "1 match" : "\(results.count) matches")
+                            }
+                            .foregroundStyle(Color.accessibleSecondary)
                         }
                     }
                 } else if config.items.isEmpty {
                     ContentUnavailableView {
-                        Label("No Items", systemImage: "square.grid.2x2")
+                        Label("No Items", image: "sy-dashboard")
                     } description: {
                         Text("Apps, widgets and folders you add appear here and on your dashboard.")
                     }
                 } else {
-                    reorderableSection("Dock", items: config.dockItems, footer: "Shown at the bottom of every page.")
-                    reorderableSection("Dashboard", items: config.pageItems, footer: nil)
+                    reorderableSection(titled: "Dock", items: config.dockItems, footer: "Shown at the bottom of every page.")
+                    reorderableSection(titled: "Dashboard", items: config.pageItems, footer: nil)
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
@@ -109,9 +112,14 @@ struct DashboardScreen: View {
                 store.config.reorder(items, from: source, to: destination)
             }
         } header: {
-            Text(title)
+            Group {
+                Text(title)
+            }
+            .foregroundStyle(Color.accessibleSecondary)
         } footer: {
-            if let footer { Text(footer) }
+            if let footer {
+                Text(footer).foregroundStyle(Color.accessibleSecondary)
+            }
         }
     }
 }
@@ -122,13 +130,13 @@ struct AddMenu: View {
 
     var body: some View {
         Menu {
-            Button("App", systemImage: "app") { editing = .new(.app, folderID: folderID) }
+            Button("App", image: "sy-app") { editing = .new(.app, folderID: folderID) }
             if folderID == nil {
-                Button("Widget", systemImage: "square.text.square") { editing = .new(.widget, folderID: nil) }
-                Button("Folder", systemImage: "folder") { editing = .new(.folder, folderID: nil) }
+                Button("Widget", image: "sy-widget") { editing = .new(.widget, folderID: nil) }
+                Button("Folder", image: "sy-folder") { editing = .new(.folder, folderID: nil) }
             }
         } label: {
-            Label("Add New", systemImage: "plus")
+            Label("Add New", image: "sy-plus")
         }
     }
 }
@@ -159,17 +167,17 @@ struct ItemRow: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !item.isSystem {
-                Button("Delete", systemImage: "trash") { actions.deleting = item }
+                Button("Delete", image: "sy-trash") { actions.deleting = item }
                     .tint(Color.swipeRed)
             }
             if item.kind != .folder {
-                Button("Move", systemImage: "folder") { actions.moving = item }
+                Button("Move", image: "sy-folder") { actions.moving = item }
                     .tint(Color.swipeIndigo)
             }
         }
         .swipeActions(edge: .leading) {
             if item.kind == .app {
-                Button(item.isDocked ? "Undock" : "Dock", systemImage: item.isDocked ? "dock.arrow.down.rectangle" : "dock.rectangle") {
+                Button(item.isDocked ? "Undock" : "Dock", image: item.isDocked ? "sy-unpin" : "sy-pin") {
                     toggleDock()
                 }
                 .tint(Color.swipeOrange)

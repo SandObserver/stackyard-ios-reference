@@ -104,7 +104,7 @@ struct ItemEditor: View {
         }
 
         if !draft.isSystem {
-            Section("Color") {
+            Section(titled: "Color") {
                 Picker("Tile", selection: tileColor) {
                     Text("Auto").tag("auto")
                     Text("Dark").tag("dark")
@@ -128,9 +128,12 @@ struct ItemEditor: View {
                     healthCheckTargetField
                 }
             } footer: {
-                if !store.config.settings.healthChecks {
-                    Text("Health checks are off in General.")
+                Group {
+                    if !store.config.settings.healthChecks {
+                        Text("Health checks are off in General.")
+                    }
                 }
+                .foregroundStyle(Color.accessibleSecondary)
             }
 
             Section {
@@ -142,10 +145,13 @@ struct ItemEditor: View {
             Toggle("Show in Dock", isOn: $draft.isDocked)
                 .disabled(dockIsFull)
         } footer: {
-            if dockIsFull {
-                Text("Dock full (\(StackyardConfig.dockMax)/\(StackyardConfig.dockMax)). Remove an app first.")
+            Group {
+                if dockIsFull {
+                    Text("Dock full (\(StackyardConfig.dockMax)/\(StackyardConfig.dockMax)). Remove an app first.")
+                }
             }
-        }
+            .foregroundStyle(Color.accessibleSecondary)
+            }
     }
 
     @ViewBuilder private var healthCheckTargetField: some View {
@@ -217,11 +223,14 @@ struct ItemEditor: View {
         Section {
             FieldRow(title: "Folder Name", text: $draft.label, prompt: "Media")
         } footer: {
-            if !isNew {
-                let count = draft.children.count
-                Text(count == 1 ? "1 app" : "\(count) apps")
+            Group {
+                if !isNew {
+                    let count = draft.children.count
+                    Text(count == 1 ? "1 app" : "\(count) apps")
+                }
             }
-        }
+            .foregroundStyle(Color.accessibleSecondary)
+            }
     }
 
     // MARK: Actions

@@ -29,12 +29,16 @@ struct LoginServiceScreen: View {
                     UIPasteboard.general.string = Self.callbackURL
                 }
             } header: {
-                Text("Add Stackyard to your login service")
+                Group {
+                    Text("Add Stackyard to your login service")
+                }
+                .foregroundStyle(Color.accessibleSecondary)
             } footer: {
                 Text("In your login service, create a client for Stackyard. When it asks for a redirect or callback URL, paste this one.")
+                    .foregroundStyle(Color.accessibleSecondary)
             }
 
-            Section("Service Details") {
+            Section(titled: "Service Details") {
                 FieldRow(title: "Button Name", text: $buttonName)
                 FieldRow(title: "Issuer URL", text: $issuer, prompt: "https://auth.example.com")
                     .keyboardType(.URL)
@@ -47,7 +51,7 @@ struct LoginServiceScreen: View {
                 FieldRow(title: "Client Secret", text: $clientSecret, secure: true)
             }
 
-            Section("Accounts That Can Sign In") {
+            Section(titled: "Accounts That Can Sign In") {
                 ForEach(accounts, id: \.self) { account in
                     Text(account)
                         .swipeActions {

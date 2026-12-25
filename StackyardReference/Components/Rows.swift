@@ -20,7 +20,11 @@ struct ValueRow: View {
             }
             .accessibilityElement(children: .combine)
         } else {
-            LabeledContent(title, value: value)
+            LabeledContent {
+                Text(value).foregroundStyle(Color.accessibleSecondary)
+            } label: {
+                Text(title)
+            }
         }
     }
 }

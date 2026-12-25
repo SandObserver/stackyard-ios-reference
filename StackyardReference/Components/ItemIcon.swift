@@ -6,8 +6,9 @@ struct ItemIcon: View {
     let item: Item
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
 
+    private var side: CGFloat { min(size, 48) }
+
     var body: some View {
-        let side = min(size, 48)
         RoundedRectangle(cornerRadius: side * 0.225, style: .continuous)
             .fill(background)
             .frame(width: side, height: side)
@@ -22,16 +23,23 @@ struct ItemIcon: View {
     @ViewBuilder private var glyph: some View {
         switch item.kind {
         case .folder:
-            Image(systemName: "folder.fill")
+            tileIcon("folder")
         case .widget:
-            Image(systemName: Self.widgetSymbol(item.widgetType))
+            tileIcon(Self.widgetSymbol(item.widgetType))
         case .app:
             if item.isSystem {
-                Image(systemName: "gearshape.fill")
+                tileIcon("general")
             } else {
                 Text(item.label.prefix(1).uppercased())
             }
         }
+    }
+
+    private func tileIcon(_ name: String) -> some View {
+        Image("sy-\(name)")
+            .resizable()
+            .scaledToFit()
+            .frame(width: side * 0.6, height: side * 0.6)
     }
 
     private var background: Color {
@@ -55,13 +63,12 @@ struct ItemIcon: View {
 
     static func widgetSymbol(_ type: String?) -> String {
         switch type {
-        case "clock": "clock"
-        case "weather": "cloud.sun"
-        case "nowplaying": "music.note"
-        case "system-summary": "cpu"
-        case "dns": "shield.lefthalf.filled"
-        case "dashboard-switch": "rectangle.2.swap"
-        default: "square.text.square"
+        case "system-summary": "system"
+        case "dashboard-switch": "switcher"
+        case "disk-health": "disk"
+        case "backup", "books", "clock", "connections", "dns", "downloads", "github", "nowplaying", "upnext", "weather":
+            type ?? "widget"
+        default: "widget"
         }
     }
 

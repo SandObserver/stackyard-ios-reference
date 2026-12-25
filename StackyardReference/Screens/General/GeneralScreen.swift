@@ -24,13 +24,13 @@ struct GeneralScreen: View {
                     }
                 }
 
-                Section("Monitoring") {
+                Section(titled: "Monitoring") {
                     Toggle("Health Checks", isOn: $store.config.settings.healthChecks)
                     Toggle("Show Healthy Badge", isOn: $store.config.settings.showHealthyBadge)
                         .disabled(!settings.healthChecks)
                 }
 
-                Section("Connections") {
+                Section(titled: "Connections") {
                     FieldRow(title: "Host IP", text: $store.config.settings.hostIp)
                         .keyboardType(.numbersAndPunctuation)
                         .textInputAutocapitalization(.never)
@@ -47,7 +47,7 @@ struct GeneralScreen: View {
                     }
                 }
 
-                Section("Security") {
+                Section(titled: "Security") {
                     Toggle("Password Protection", isOn: passwordProtection)
                     if settings.passwordProtection {
                         Button("Change Password…") { settingPassword = true }
@@ -70,11 +70,11 @@ struct GeneralScreen: View {
                         .foregroundStyle(Color.accessibleRed)
                 }
 
-                Section("Backup") {
+                Section(titled: "Backup") {
                     if let data = try? store.backupData() {
                         ShareLink(
                             item: BackupFile(data: data),
-                            preview: SharePreview("Stackyard backup", image: Image(systemName: "doc.text"))
+                            preview: SharePreview("Stackyard backup", image: Image("sy-backup"))
                         ) {
                             Text("Export Backup")
                         }
@@ -84,7 +84,7 @@ struct GeneralScreen: View {
                     Button("Import from Docker Labels") { notice = .noDocker }
                 }
 
-                Section("Diagnostics") {
+                Section(titled: "Diagnostics") {
                     Picker("Logging Level", selection: $store.config.settings.logLevel) {
                         ForEach(LogLevel.allCases) { level in
                             Text(level.title).tag(level)
