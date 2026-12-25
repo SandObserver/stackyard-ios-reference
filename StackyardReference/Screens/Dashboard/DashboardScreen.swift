@@ -68,7 +68,7 @@ struct DashboardScreen: View {
                     reorderableSection("Dashboard", items: config.pageItems, footer: nil)
                 }
             }
-            .searchable(text: $query, prompt: "Search")
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
             .navigationTitle("Dashboard")
             .navigationDestination(for: String.self) { folderID in
                 FolderScreen(folderID: folderID, actions: actions)

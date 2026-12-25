@@ -25,6 +25,7 @@ final class ScreensAuditTests: XCTestCase {
 
         tabButton(app, "Dashboard").tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Jellyfin'")).firstMatch.tap()
+        XCTAssert(app.navigationBars["Edit App"].waitForExistence(timeout: 5))
         try check(app, name: "Editor")
         app.buttons["Cancel"].tap()
 
@@ -46,6 +47,7 @@ final class ScreensAuditTests: XCTestCase {
 
     @MainActor
     private func check(_ app: XCUIApplication, name: String) throws {
+        Thread.sleep(forTimeInterval: 0.8)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
