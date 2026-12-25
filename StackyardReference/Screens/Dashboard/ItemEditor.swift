@@ -89,14 +89,14 @@ struct ItemEditor: View {
 
     @ViewBuilder private var appFields: some View {
         Section {
-            TextField("Name", text: $draft.label, prompt: Text("My App"))
+            FieldRow(title: "Name", text: $draft.label, prompt: "My App")
             if !draft.isSystem {
-                TextField("URL", text: optional($draft.href), prompt: Text("https://app.example.com"))
+                FieldRow(title: "URL", text: optional($draft.href), prompt: "https://app.example.com")
                     .keyboardType(.URL)
                     .textContentType(.URL)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                TextField("Icon", text: optional($draft.iconUrl), prompt: Text("Name or full URL"))
+                FieldRow(title: "Icon", text: optional($draft.iconUrl), prompt: "Name or full URL")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
             }
@@ -150,11 +150,11 @@ struct ItemEditor: View {
     @ViewBuilder private var healthCheckTargetField: some View {
         switch draft.healthCheckKind {
         case .container:
-            TextField("Container", text: $draft.healthCheckTarget, prompt: Text("container-name"))
+            FieldRow(title: "Container", text: $draft.healthCheckTarget, prompt: "container-name")
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         case .ping:
-            TextField("Ping URL", text: $draft.healthCheckTarget, prompt: Text("http://your-server-ip:port"))
+            FieldRow(title: "Ping URL", text: $draft.healthCheckTarget, prompt: "http://your-server-ip:port")
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -201,7 +201,7 @@ struct ItemEditor: View {
 
     @ViewBuilder private var widgetFields: some View {
         Section {
-            TextField("Name", text: $draft.label, prompt: Text("Widget"))
+            FieldRow(title: "Name", text: $draft.label, prompt: "Widget")
             ValueRow("Type", value: ItemIcon.widgetTitle(draft.widgetType))
             Picker("Size", selection: $draft.widgetSize) {
                 Text("Small").tag(WidgetSize.small)
@@ -214,7 +214,7 @@ struct ItemEditor: View {
 
     @ViewBuilder private var folderFields: some View {
         Section {
-            TextField("Folder Name", text: $draft.label, prompt: Text("Folder Name"))
+            FieldRow(title: "Folder Name", text: $draft.label, prompt: "Media")
         } footer: {
             if !isNew {
                 let count = draft.children.count

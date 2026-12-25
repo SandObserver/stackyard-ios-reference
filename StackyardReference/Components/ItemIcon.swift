@@ -47,6 +47,7 @@ struct ItemIcon: View {
         switch item.color {
         case "light": return .black
         case nil where item.kind == .app && !item.isSystem: return .accentColor
+        case let hex? where item.kind == .app: return Color.inkWithMostContrast(onHex: hex)
         default: return .white
         }
     }
@@ -87,6 +88,20 @@ extension Color {
             green: Double((value >> 8) & 0xFF) / 255,
             blue: Double(value & 0xFF) / 255
         )
+    }
+
+    /// Black or white, whichever has the higher WCAG contrast on `#RRGGBB`.
+    static func inkWithMostContrast(onHex hex: String) -> Color {
+        let digits = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return .white }
+        func linear(_ shift: UInt32) -> Double {
+            let channel = Double((value >> shift) & 0xFF) / 255
+            return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+        let onWhite = 1.05 / (luminance + 0.05)
+        let onBlack = (luminance + 0.05) / 0.05
+        return onWhite >= onBlack ? .white : .black
     }
 
     /// Writes `#RRGGBB` in sRGB.
