@@ -1,0 +1,123 @@
+import PhotosUI
+import SwiftUI
+
+struct DisplayScreen: View {
+    @Environment(ConfigStore.self) private var store
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
+    @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
+    @AppStorage(PrefKey.iconStyle) private var iconStyle = IconStyle.standard
+    @AppStorage(PrefKey.glass) private var glass = 0.5
+    @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
+    @State private var unsplashKey = ""
+    @State private var photo: PhotosPickerItem?
+    @State private var photoName: String?
+
+    var body: some View {
+        @Bindable var store = store
+        let settings = store.config.settings
+
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Display Mode", selection: $displayMode) {
+                        ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Icons & Widgets", selection: $iconStyle) {
+                        ForEach(IconStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    Slider(value: $glass, in: 0...1) {
+                        Text("Glass")
+                    } minimumValueLabel: {
+                        Image(systemName: "circle.dotted").accessibilityHidden(true)
+                    } maximumValueLabel: {
+                        Image(systemName: "circle.fill").accessibilityHidden(true)
+                    }
+                    .accessibilityValue(glassValue)
+                } footer: {
+                    Text("Saved on this device only.")
+                }
+
+                Section("Home Screen") {
+                    Picker("Show App Names", selection: $store.config.settings.labelsMode) {
+                        ForEach(LabelsMode.allCases) { Text($0.title).tag($0) }
+                    }
+                    Toggle("Type to Search", isOn: $store.config.settings.typeToSearch)
+                    Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
+                }
+
+                Section("Wallpaper") {
+                    Picker("Source", selection: $store.config.settings.wallpaperSource) {
+                        ForEach(WallpaperSource.allCases) { Text($0.title).tag($0) }
+                    }
+                    switch settings.wallpaperSource {
+                    case .unsplash:
+                        FieldRow(title: "API Key", text: $unsplashKey, prompt: "Paste your Unsplash API key", secure: true)
+                        FieldRow(title: "Collection ID", text: $store.config.settings.wallpaperCollection)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        HStack {
+                            Text("Today's Photo")
+                            Spacer()
+                            ConfirmingButton(title: "Shuffle", doneTitle: "Shuffled") {}
+                                .buttonStyle(.bordered)
+                        }
+                    case .url:
+                        HStack {
+                            ValueRow("Image", value: photoName ?? "No image")
+                            Spacer(minLength: 8)
+                            PhotosPicker("Upload", selection: $photo, matching: .images)
+                                .buttonStyle(.bordered)
+                        }
+                        FieldRow(title: "Image URL", text: $store.config.settings.wallpaperUrl)
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Picker("Fit", selection: $store.config.settings.wallpaperFit) {
+                            ForEach(WallpaperFit.allCases) { Text($0.title).tag($0) }
+                        }
+                    case .color:
+                        ColorPicker("Color", selection: wallpaperColor, supportsOpacity: false)
+                    }
+                    Slider(value: $store.config.settings.wallpaperBrightness, in: 0...1) {
+                        Text("Brightness")
+                    } minimumValueLabel: {
+                        Image(systemName: "sun.min").accessibilityHidden(true)
+                    } maximumValueLabel: {
+                        Image(systemName: "sun.max").accessibilityHidden(true)
+                    }
+                    .accessibilityValue(Text(settings.wallpaperBrightness, format: .percent.precision(.fractionLength(0))))
+                }
+
+                Section {
+                    Toggle("Reduce Transparency", isOn: systemReduceTransparency ? .constant(true) : $reduceTransparency)
+                        .disabled(systemReduceTransparency)
+                } header: {
+                    Text("Accessibility")
+                } footer: {
+                    Text(systemReduceTransparency ? "On in iOS Settings." : "Saved on this device only.")
+                }
+            }
+            .navigationTitle("Display")
+            .onChange(of: photo) { _, item in
+                photoName = item == nil ? nil : "Photo"
+            }
+        }
+    }
+
+    private var glassValue: String {
+        switch glass {
+        case ..<0.34: "Clear"
+        case 0.67...: "Tinted"
+        default: "Between Clear and Tinted"
+        }
+    }
+
+    private var wallpaperColor: Binding<Color> {
+        Binding {
+            Color(hex: store.config.settings.wallpaperColor) ?? .black
+        } set: {
+            store.config.settings.wallpaperColor = $0.hexString
+        }
+    }
+}

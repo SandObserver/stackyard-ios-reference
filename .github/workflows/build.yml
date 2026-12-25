@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       output:
-        description: What to build
+        description: What to run
         type: choice
         options:
           - ipa
-          - screenshots
+          - test
+          - test-all-looks
         default: ipa
 
 permissions:
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   build:
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       PROJECT: StackyardReference.xcodeproj
       SCHEME: StackyardReference
@@ -31,7 +32,7 @@ jobs:
       - name: Show toolchain
         run: |
           xcodebuild -version
-          xcrun simctl list runtimes
+          swift --version
 
       - name: Build for device, unsigned
         if: inputs.output == 'ipa'
@@ -56,37 +57,59 @@ jobs:
           path: StackyardReference.ipa
           retention-days: 14
 
-      - name: Build and capture on the simulator
-        if: inputs.output == 'screenshots'
+      - name: Test on the simulator
+        if: inputs.output != 'ipa'
+        env:
+          ALL_LOOKS: ${{ inputs.output == 'test-all-looks' }}
         run: |
           RUNTIME=$(xcrun simctl list runtimes iOS -j | python3 -c 'import json,sys; r=[x["identifier"] for x in json.load(sys.stdin)["runtimes"] if x["version"].startswith("27.")]; print(r[-1])')
           UDID=$(xcrun simctl create "iPhone 14 Pro" com.apple.CoreSimulator.SimDeviceType.iPhone-14-Pro "$RUNTIME")
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID"
-          xcodebuild build \
+
+          xcodebuild build-for-testing \
             -project "$PROJECT" -scheme "$SCHEME" \
-            -configuration Release \
             -destination "id=$UDID" \
             -derivedDataPath build \
             > build.log 2>&1 || { grep -E 'error:' build.log; exit 1; }
-          APP=build/Build/Products/Release-iphonesimulator/StackyardReference.app
-          test -d "$APP"
-          xcrun simctl install "$UDID" "$APP"
-          mkdir -p shots
-          for mode in light dark; do
-            xcrun simctl ui "$UDID" appearance "$mode"
-            xcrun simctl terminate "$UDID" com.sandobserver.stackyardreference || true
-            xcrun simctl launch "$UDID" com.sandobserver.stackyardreference
-            sleep 4
-            xcrun simctl io "$UDID" screenshot "shots/launch-$mode.png"
-          done
 
-      - name: Upload screenshots
-        if: inputs.output == 'screenshots'
+          looks="light"
+          if [ "$ALL_LOOKS" = "true" ]; then looks="light dark largest-text rtl"; fi
+          failed=0
+          mkdir -p results shots
+          for look in $looks; do
+            xcrun simctl ui "$UDID" appearance light
+            xcrun simctl ui "$UDID" content_size large
+            unset TEST_RUNNER_SY_RTL
+            only=()
+            case "$look" in
+              dark) xcrun simctl ui "$UDID" appearance dark; only=(-only-testing:StackyardReferenceUITests) ;;
+              largest-text) xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large; only=(-only-testing:StackyardReferenceUITests) ;;
+              rtl) export TEST_RUNNER_SY_RTL=1; only=(-only-testing:StackyardReferenceUITests) ;;
+            esac
+            echo "::group::Tests, $look"
+            xcodebuild test-without-building \
+              -project "$PROJECT" -scheme "$SCHEME" \
+              -destination "id=$UDID" \
+              -derivedDataPath build \
+              -resultBundlePath "results/$look.xcresult" \
+              "${only[@]}" \
+              > "test-$look.log" 2>&1 || failed=1
+            grep -E "error:|Test Case .* (passed|failed)|Accessibility audit issues|^\[|Executed" "test-$look.log" || true
+            echo "::endgroup::"
+            xcrun xcresulttool export attachments --path "results/$look.xcresult" --output-path "shots/$look" || true
+          done
+          exit $failed
+
+      - name: Upload screenshots and logs
+        if: always() && inputs.output != 'ipa'
         uses: actions/upload-artifact@v4
         with:
-          name: StackyardReference-screenshots
-          path: shots
+          name: StackyardReference-test
+          path: |
+            shots
+            test-*.log
+          if-no-files-found: ignore
           retention-days: 14
 
       - name: Upload build log
