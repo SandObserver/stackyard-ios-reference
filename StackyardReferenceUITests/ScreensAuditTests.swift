@@ -14,16 +14,16 @@ final class ScreensAuditTests: XCTestCase {
         app.launch()
 
         for tab in ["General", "Display", "Dashboard", "About"] {
-            app.tabBars.buttons[tab].tap()
+            tabButton(app, tab).tap()
             try check(app, name: tab)
         }
 
-        app.tabBars.buttons["General"].tap()
+        tabButton(app, "General").tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Docker Socket'")).firstMatch.tap()
         try check(app, name: "Docker")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
-        app.tabBars.buttons["Dashboard"].tap()
+        tabButton(app, "Dashboard").tap()
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Grafana'")).firstMatch.tap()
         try check(app, name: "Editor")
         app.buttons["Cancel"].tap()
@@ -32,6 +32,13 @@ final class ScreensAuditTests: XCTestCase {
         try check(app, name: "Folder")
 
         XCTAssert(issues.isEmpty, "Accessibility audit issues:\n" + issues.joined(separator: "\n"))
+    }
+
+    /// The tab bar button, or the sidebar or top bar button on wide screens.
+    @MainActor
+    private func tabButton(_ app: XCUIApplication, _ title: String) -> XCUIElement {
+        let inBar = app.tabBars.buttons[title]
+        return inBar.waitForExistence(timeout: 2) ? inBar : app.buttons[title].firstMatch
     }
 
     @MainActor

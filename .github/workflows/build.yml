@@ -64,13 +64,17 @@ jobs:
         run: |
           read -r RUNTIME DEVICE < <(xcrun simctl list runtimes iOS -j | python3 -c '
           import json, sys
-          rt = [r for r in json.load(sys.stdin)["runtimes"] if r["version"].startswith("27.") and r.get("isAvailable", True)][-1]
-          names = [d["name"] for d in rt["supportedDeviceTypes"]]
-          print("Supported:", ", ".join(names), file=sys.stderr)
           prefer = ["iPhone 14 Pro", "iPhone 15 Pro", "iPhone 16", "iPhone 16 Pro", "iPhone 17", "iPhone 17 Pro"]
-          pick = next((n for n in prefer if n in names), [n for n in names if n.startswith("iPhone")][-1])
-          dt = next(d["identifier"] for d in rt["supportedDeviceTypes"] if d["name"] == pick)
-          print(rt["identifier"], dt)')
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r["version"].startswith("27.") and r.get("isAvailable", True)]
+          for r in runtimes:
+              print(r["identifier"], ":", ", ".join(d["name"] for d in r["supportedDeviceTypes"]), file=sys.stderr)
+          for name in prefer:
+              for r in reversed(runtimes):
+                  match = [d for d in r["supportedDeviceTypes"] if d["name"] == name]
+                  if match:
+                      print(r["identifier"], match[0]["identifier"])
+                      sys.exit()
+          sys.exit("No iOS 27 runtime supports a 393 pt iPhone")')
           echo "Runtime $RUNTIME, device $DEVICE"
           UDID=$(xcrun simctl create "Reference iPhone" "$DEVICE" "$RUNTIME")
           xcrun simctl boot "$UDID"
@@ -104,7 +108,7 @@ jobs:
               -resultBundlePath "results/$look.xcresult" \
               "${only[@]}" \
               > "test-$look.log" 2>&1 || failed=1
-            grep -E "error:|Test Case .* (passed|failed)|Accessibility audit issues|^\[|Executed" "test-$look.log" || true
+            grep -E "error:|Test Case .* (passed|failed)|Accessibility audit issues|^\[[A-Z][a-z]+\]|Executed|Test run with|✘" "test-$look.log" || true
             echo "::endgroup::"
             xcrun xcresulttool export attachments --path "results/$look.xcresult" --output-path "shots/$look" || true
           done
