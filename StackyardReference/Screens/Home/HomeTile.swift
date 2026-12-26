@@ -4,7 +4,6 @@ extension EnvironmentValues {
     @Entry var openFolder: (Item) -> Void = { _ in }
     @Entry var settingsZoom: Namespace.ID?
     @Entry var folderFrames: FolderFrames?
-    @Entry var folderReveal: Double = 1
     @Entry var hiddenFolderID: String?
 }
 
@@ -14,9 +13,41 @@ final class FolderFrames {
     var rects: [String: CGRect] = [:]
 }
 
-/// How far an open folder is shown, from 0 (closed into its icon) to 1.
-struct FolderReveal: ViewModifier, Animatable {
+/// The open folder's glass. It resizes from the folder icon's frame and
+/// corner at 0 to the panel's at 1.
+struct FolderGlass: View, Animatable {
     var progress: Double
+    let source: CGRect
+    let target: CGRect
+    let sourceCorner: CGFloat
+    let targetCorner: CGFloat
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let t = progress
+        let x = source.minX + (target.minX - source.minX) * t
+        let y = source.minY + (target.minY - source.minY) * t
+        let width = source.width + (target.width - source.width) * t
+        let height = source.height + (target.height - source.height) * t
+        let shape = RoundedRectangle(cornerRadius: sourceCorner + (targetCorner - sourceCorner) * t, style: .continuous)
+        Color.clear
+            .frame(width: max(width, 1), height: max(height, 1))
+            .contentShape(shape)
+            .homeGlass(shape)
+            .offset(x: x, y: y)
+            .accessibilityHidden(true)
+    }
+}
+
+/// At 0 the view lies exactly on `source`; at 1 it fills `target`.
+struct FolderZoom: ViewModifier, Animatable {
+    var progress: Double
+    let source: CGRect?
+    let target: CGRect
 
     var animatableData: Double {
         get { progress }
@@ -24,25 +55,15 @@ struct FolderReveal: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        content.environment(\.folderReveal, progress)
-    }
-}
-
-private extension View {
-    /// At 0 the view lies exactly on `source`; at 1 it fills `target`.
-    @ViewBuilder
-    func folderZoom(from source: CGRect?, to target: CGRect, progress: Double) -> some View {
-        if let source, source.width > 0, target.width > 0, target.height > 0 {
-            let sx = source.width / target.width
-            let sy = source.height / target.height
-            scaleEffect(x: 1 + (sx - 1) * (1 - progress), y: 1 + (sy - 1) * (1 - progress), anchor: .topLeading)
-                .offset(
-                    x: (source.minX - sx * target.minX) * (1 - progress),
-                    y: (source.minY - sy * target.minY) * (1 - progress)
-                )
-        } else {
-            self
-        }
+        let source = source.flatMap { $0.width > 0 && target.width > 0 && target.height > 0 ? $0 : nil } ?? target
+        let sx = source.width / target.width
+        let sy = source.height / target.height
+        content
+            .scaleEffect(x: 1 + (sx - 1) * (1 - progress), y: 1 + (sy - 1) * (1 - progress), anchor: .topLeading)
+            .offset(
+                x: (source.minX - sx * target.minX) * (1 - progress),
+                y: (source.minY - sy * target.minY) * (1 - progress)
+            )
     }
 }
 
@@ -155,7 +176,6 @@ struct FolderTile: View {
                     folderFrames?.rects[id] = rect
                 }
                 .opacity(hiddenFolderID == item.id ? 0 : 1)
-                .transaction { $0.animation = nil }
                 if showsLabel {
                     TileLabel(text: item.label)
                 }
@@ -329,6 +349,8 @@ struct TileMenu: View {
 /// closes it.
 struct FolderOverlay: View {
     let folderID: String
+    let shown: Bool
+    let titleShown: Bool
     let source: CGRect?
     let size: CGSize
     let insets: EdgeInsets
@@ -337,7 +359,6 @@ struct FolderOverlay: View {
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @State private var page: Int? = 0
-    @Environment(\.folderReveal) private var reveal
 
     var body: some View {
         let folder = store.config.items.first { $0.id == folderID }
@@ -360,16 +381,24 @@ struct FolderOverlay: View {
                 .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
                 .padding(.leading, f.boxLeft + f.titleInset)
                 .padding(.top, f.titleTop)
-                .opacity(max(0, reveal * 2 - 1))
+                .opacity(titleShown ? 1 : 0)
                 .accessibilityAddTraits(.isHeader)
-            panel(pages, f: f, labels: labels)
-                .padding(.leading, f.boxLeft)
-                .padding(.top, f.boxTop)
-                .folderZoom(
-                    from: source,
-                    to: CGRect(x: f.boxLeft, y: f.boxTop, width: f.boxWidth, height: f.boxHeight),
-                    progress: reveal
+            let target = CGRect(x: f.boxLeft, y: f.boxTop, width: f.boxWidth, height: f.boxHeight)
+            let start = source.flatMap { $0.width > 0 ? $0 : nil } ?? target
+            Group {
+                FolderGlass(
+                    progress: shown ? 1 : 0,
+                    source: start,
+                    target: target,
+                    sourceCorner: (start.width * homeIconCorner).rounded(),
+                    targetCorner: f.corner
                 )
+                panel(pages, f: f, labels: labels)
+                    .padding(.leading, f.boxLeft)
+                    .padding(.top, f.boxTop)
+                    .modifier(FolderZoom(progress: shown ? 1 : 0, source: source, target: target))
+            }
+            .opacity(source == nil && !shown ? 0 : 1)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .accessibilityAddTraits(.isModal)
@@ -412,7 +441,6 @@ struct FolderOverlay: View {
         .scrollIndicators(.hidden)
         .scrollDisabled(pages.count < 2)
         .frame(width: f.boxWidth, height: f.boxHeight)
-        .homeGlass(RoundedRectangle(cornerRadius: f.corner, style: .continuous))
         .overlay(alignment: .bottom) {
             if pages.count > 1 {
                 HStack(spacing: f.dotPitch - f.dot) {

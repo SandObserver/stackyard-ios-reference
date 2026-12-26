@@ -11,7 +11,10 @@ struct HomeScreen: View {
     @Environment(ConfigStore.self) private var store
     @State private var page: Int? = 0
     @State private var openFolder: Item?
-    @State private var closingFolder: String?
+    @State private var folderShown = false
+    @State private var folderBlurred = false
+    @State private var folderTitleShown = false
+    @State private var hiddenFolder: String?
     @State private var searching = false
     @State private var folderFrames = FolderFrames()
     @State private var editing: EditorTarget?
@@ -39,20 +42,17 @@ struct HomeScreen: View {
                             .accessibilityHidden(true)
                         home(size: size, insets: insets)
                     }
+                    .frame(width: size.width, height: size.height, alignment: .topLeading)
+                    .blur(radius: folderBlurred ? 9 : 0, opaque: true)
+                    .brightness(folderBlurred ? -0.16 : 0)
                     .accessibilityHidden(covered)
-                    if openFolder != nil {
-                        folderScrim
-                            .frame(width: size.width, height: size.height)
-                            .transition(.opacity)
-                    }
                     if searching {
                         scrim
                             .frame(width: size.width, height: size.height)
                             .transition(.opacity)
                     }
                     if let folder = openFolder {
-                        FolderOverlay(folderID: folder.id, source: reduceMotion ? nil : folderFrames.rects[folder.id], size: size, insets: insets) { setFolder(nil) }
-                            .transition(folderTransition(folder.id))
+                        FolderOverlay(folderID: folder.id, shown: folderShown, titleShown: folderTitleShown, source: reduceMotion ? nil : folderFrames.rects[folder.id], size: size, insets: insets) { setFolder(nil) }
                             .zIndex(1)
                     }
                 }
@@ -68,7 +68,7 @@ struct HomeScreen: View {
         }
         .environment(\.openFolder, { setFolder($0) })
         .environment(\.folderFrames, folderFrames)
-        .environment(\.hiddenFolderID, openFolder?.id ?? closingFolder)
+        .environment(\.hiddenFolderID, hiddenFolder)
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
     }
@@ -87,31 +87,45 @@ struct HomeScreen: View {
             .accessibilityHidden(true)
     }
 
-    private var folderScrim: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .overlay(Color.black.opacity(0.16))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
     private func setSearch(_ on: Bool) {
         withAnimation(.easeOut(duration: 0.3)) { searching = on }
     }
 
-    private func folderTransition(_ id: String) -> AnyTransition {
-        guard !reduceMotion, (folderFrames.rects[id]?.width ?? 0) > 0 else { return .opacity }
-        return .modifier(active: FolderReveal(progress: 0), identity: FolderReveal(progress: 1))
-    }
-
     private func setFolder(_ folder: Item?) {
-        let closing = folder == nil ? openFolder?.id : nil
-        closingFolder = closing
-        let motion: Animation = folder == nil ? .spring(duration: 0.2, bounce: 0) : .spring(duration: 0.25, bounce: 0.12)
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : motion) {
+        if reduceMotion {
+            let fade = Animation.easeInOut(duration: 0.2)
+            if let folder {
+                guard openFolder == nil else { return }
+                hiddenFolder = folder.id
+                openFolder = folder
+                Task { @MainActor in
+                    withAnimation(fade) { folderShown = true; folderTitleShown = true; folderBlurred = true }
+                }
+            } else {
+                guard folderShown else { return }
+                withAnimation(fade) { folderShown = false; folderTitleShown = false; folderBlurred = false } completion: {
+                    if !folderShown { openFolder = nil; hiddenFolder = nil }
+                }
+            }
+            return
+        }
+        // Open on the next frame. Opening in the same frame skips the zoom.
+        if let folder {
+            guard openFolder == nil else { return }
+            hiddenFolder = folder.id
             openFolder = folder
-        } completion: {
-            if closingFolder == closing { closingFolder = nil }
+            Task { @MainActor in
+                withAnimation(.easeOut(duration: 0.05)) { folderBlurred = true }
+                withAnimation(.spring(duration: 0.25, bounce: 0.15)) { folderShown = true }
+                withAnimation(.easeOut(duration: 0.15).delay(0.1)) { folderTitleShown = true }
+            }
+        } else {
+            guard folderShown else { return }
+            withAnimation(.easeOut(duration: 0.05).delay(0.02)) { folderTitleShown = false }
+            withAnimation(.easeInOut(duration: 0.1).delay(0.03)) { folderBlurred = false }
+            withAnimation(.easeInOut(duration: 0.14)) { folderShown = false } completion: {
+                if !folderShown { openFolder = nil; hiddenFolder = nil }
+            }
         }
     }
 
