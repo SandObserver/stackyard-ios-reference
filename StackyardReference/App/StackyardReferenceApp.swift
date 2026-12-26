@@ -16,13 +16,15 @@ struct StackyardReferenceApp: App {
 struct AppShell: View {
     @Environment(ConfigStore.self) private var store
     @Environment(\.layoutDirection) private var systemDirection
-    @AppStorage(PrefKey.stackyardAccent) private var stackyardAccent = false
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
 
     var body: some View {
+        // Rebuild every view when the direction changes. Switching it in place
+        // leaves text and controls mirrored.
         RootView()
-            .tint(stackyardAccent ? Color.stackyardAccent : Color.accessibleBlue)
+            .id(rightToLeft)
+            .tint(Color.accessibleBlue)
             .preferredColorScheme(displayMode.colorScheme)
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in

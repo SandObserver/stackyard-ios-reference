@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct AboutScreen: View {
-    @AppStorage(PrefKey.stackyardAccent) private var stackyardAccent = false
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
 
     private struct LinkRow: Identifiable {
@@ -42,7 +41,6 @@ struct AboutScreen: View {
                 }
 
                 Section {
-                    Toggle("Stackyard Accent", isOn: $stackyardAccent)
                     Toggle("Right to Left", isOn: $rightToLeft)
                 } header: {
                     Group {
@@ -50,7 +48,7 @@ struct AboutScreen: View {
                     }
                     .foregroundStyle(Color.accessibleSecondary)
                 } footer: {
-                    Text("Stackyard Accent swaps the accessible blue for Stackyard's teal. Right to Left mirrors the app for checking layout.")
+                    Text("Mirrors the app for checking layout.")
                         .foregroundStyle(Color.accessibleSecondary)
                 }
             }

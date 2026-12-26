@@ -7,7 +7,6 @@ enum PrefKey {
     static let iconStyle = "iconStyle"
     static let glass = "glass"
     static let reduceTransparency = "reduceTransparency"
-    static let stackyardAccent = "stackyardAccent"
     static let rightToLeft = "rightToLeft"
 }
 
@@ -55,7 +54,6 @@ struct Language: Identifiable {
 /// Text and control colours that reach WCAG 4.5:1 on every row and grouped
 /// background, in Light and Dark. Stock system grey, red and blue do not.
 extension Color {
-    static let stackyardAccent = dynamic(light: 0x0071A4, dark: 0x00D2E0)
     static let accessibleBlue = dynamic(light: 0x0040DD, dark: 0x5CB8FF)
     static let accessibleRed = dynamic(light: 0xD70015, dark: 0xFF6165)
     static let accessibleSecondary = dynamic(light: 0x6C6C70, dark: 0xA3A3A8)
