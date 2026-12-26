@@ -1,0 +1,562 @@
+import SwiftUI
+import UIKit
+
+/// The web's github widget: open pull requests, or a contribution calendar.
+/// Gitea, Forgejo and GitLab send the same shapes.
+struct GitHubWidget: View {
+    let item: Item
+
+    @Environment(\.serverClient) private var client
+    @State private var data: GitData?
+    @State private var failure: WidgetFailure?
+
+    private var config: [String: JSONValue] { item.raw["widgetConfig"]?.objectValue ?? [:] }
+    private var contributions: Bool { config["githubView"]?.stringValue == "contributions" }
+
+    var body: some View {
+        let size = item.widgetSize
+        let design = HomeLayout.design(of: size)
+        Group {
+            if contributions {
+                ContributionsView(size: size, data: data, failure: failure)
+            } else {
+                PullRequestsView(
+                    size: size,
+                    data: data,
+                    failure: failure,
+                    user: config["githubUser"]?.stringValue ?? "",
+                    gitlab: config["githubService"]?.stringValue == "gitlab"
+                )
+            }
+        }
+        .frame(width: design.width, height: design.height)
+        .task(id: client?.baseURL) { await poll() }
+    }
+
+    private func poll() async {
+        guard let client else {
+            data = GitData.demo()
+            return
+        }
+        while !Task.isCancelled {
+            do throws(ServerError) {
+                let raw = try await client.widgetData(id: item.id, endpoint: "data")
+                if let value = try? JSONDecoder().decode(JSONValue.self, from: raw) {
+                    data = GitData(value)
+                    failure = nil
+                }
+            } catch {
+                if data == nil { failure = WidgetFailure(error) }
+            }
+            try? await Task.sleep(for: .seconds(contributions ? 300 : 60))
+        }
+    }
+}
+
+nonisolated struct GitData: Sendable {
+    struct PullRequest: Sendable {
+        let number: Int?
+        let title: String
+        let repo: String
+        let url: String?
+    }
+
+    struct Day: Sendable {
+        let date: String
+        let count: Int
+    }
+
+    var total = 0
+    var filters: [String] = []
+    var allURL: String?
+    var items: [PullRequest] = []
+    var weeks: [[Day]] = []
+    var profileURL: String?
+
+    init(_ v: JSONValue) {
+        let o = v.objectValue ?? [:]
+        total = max(0, Int(o["totalCount"]?.doubleValue ?? o["totalContributions"]?.doubleValue ?? 0))
+        filters = (o["filters"]?.arrayValue ?? []).compactMap(\.stringValue)
+        allURL = o["allUrl"]?.stringValue
+        profileURL = o["profileUrl"]?.stringValue
+        items = (o["items"]?.arrayValue ?? []).compactMap { raw in
+            guard let pr = raw.objectValue else { return nil }
+            let number = pr["number"]?.doubleValue.map(Int.init)
+            let title = pr["title"]?.stringValue ?? ""
+            guard !title.isEmpty || number != nil else { return nil }
+            return PullRequest(number: number, title: title.isEmpty ? "#\(number ?? 0)" : title,
+                               repo: pr["repo"]?.stringValue ?? "", url: pr["url"]?.stringValue)
+        }
+        if let slots = o["slots"]?.arrayValue {
+            (weeks, total) = Self.slotWeeks(slots)
+        } else {
+            weeks = (o["weeks"]?.arrayValue ?? []).map { week in
+                (week.objectValue?["contributionDays"]?.arrayValue ?? []).compactMap { d in
+                    guard let day = d.objectValue, let date = day["date"]?.stringValue else { return nil }
+                    return Day(date: date, count: max(0, Int(day["contributionCount"]?.doubleValue ?? 0)))
+                }
+            }
+        }
+    }
+
+    private init() {}
+
+    /// The web's demo: a seeded calendar that ends today.
+    static func demo() -> GitData {
+        var g = GitData()
+        var seed: Int64 = 1337
+        func rnd() -> Double {
+            seed = (seed &* 1103515245 &+ 12345) & 0x7fffffff
+            return Double(seed) / Double(0x7fffffff)
+        }
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: .now)
+        var day = cal.date(byAdding: .day, value: -52 * 7 - (cal.component(.weekday, from: today) - 1), to: today)!
+        while day <= today {
+            if cal.component(.weekday, from: day) == 1 { g.weeks.append([]) }
+            let count = rnd() < 0.45 ? 0 : Int(rnd() * 14) + 1
+            g.total += count
+            g.weeks[g.weeks.count - 1].append(Day(date: isoDay(day), count: count))
+            day = cal.date(byAdding: .day, value: 1, to: day)!
+        }
+        return g
+    }
+
+    static func isoDay(_ d: Date) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+    }
+
+    /// The web's slotWeeks: [unix seconds, count] pairs into Sunday-first weeks.
+    static func slotWeeks(_ slots: [JSONValue]) -> ([[Day]], Int) {
+        var perDay: [String: Int] = [:]
+        for s in slots {
+            guard let pair = s.arrayValue, pair.count >= 2, let t = pair[0].doubleValue, let c = pair[1].doubleValue, c > 0 else { continue }
+            perDay[isoDay(Date(timeIntervalSince1970: t)), default: 0] += Int(c)
+        }
+        let cal = Calendar.current
+        let now = Date.now
+        let offset = -52 * 7 - (cal.component(.weekday, from: now) - 1)
+        var weeks: [[Day]] = []
+        var total = 0
+        for d in offset...0 {
+            let day = cal.date(byAdding: .day, value: d, to: cal.date(bySettingHour: 12, minute: 0, second: 0, of: now)!)!
+            if cal.component(.weekday, from: day) == 1 || weeks.isEmpty { weeks.append([]) }
+            let date = isoDay(day)
+            let count = perDay[date] ?? 0
+            total += count
+            weeks[weeks.count - 1].append(Day(date: date, count: count))
+        }
+        return (weeks, total)
+    }
+}
+
+/// Shared colours and type for both views.
+private struct GitInk {
+    let dark: Bool
+    let more: Bool
+
+    var background: Color { dark ? hex(0x1C1C1E) : .white }
+    var primary: Color { dark ? .white : .black }
+    var secondary: Color {
+        if more { return dark ? hex(0xEBEBF5) : hex(0x3C3C43) }
+        return dark ? hex(0x8E8E93) : hex(0x6C6C70)
+    }
+}
+
+/// The head: a 14 pt label, then the figure and its 14 pt line.
+private struct GitHead: View {
+    let label: String
+    let figure: String
+    let sub: String
+    let numberSize: CGFloat
+    let spread: Bool
+    let subLines: Int
+    let width: CGFloat
+    let ink: GitInk
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(ink.secondary)
+                .lineLimit(1)
+            if spread { Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 2) {
+                let px = Self.fit(figure, numberSize, width)
+                Text(figure)
+                    .font(.system(size: px, weight: .bold))
+                    .monospacedDigit()
+                    .kerning(-0.03 * px)
+                    .foregroundStyle(ink.primary)
+                    .lineLimit(1)
+                    .frame(height: px * 1.05)
+                Text(sub)
+                    .font(.system(size: 14))
+                    .foregroundStyle(ink.secondary)
+                    .lineLimit(subLines)
+                    .lineSpacing(18 - 16.7)
+                    .frame(minHeight: 18, alignment: .top)
+            }
+        }
+        .frame(width: width, alignment: .leading)
+    }
+
+    /// The web's fitText: one point smaller at a time, down to 20, until it fits.
+    static func fit(_ text: String, _ size: CGFloat, _ width: CGFloat) -> CGFloat {
+        var px = size
+        while px > 20 {
+            let font = UIFont.monospacedDigitSystemFont(ofSize: px, weight: .bold)
+            let w = (text as NSString).size(withAttributes: [.font: font, .kern: -0.03 * px]).width
+            if w <= width { break }
+            px -= 1
+        }
+        return px
+    }
+}
+
+/// Opens a link with the web's pressed state: a soft fill reaching 4 pt past the row.
+private struct GitLink<Label: View>: View {
+    let url: String?
+    let spoken: String
+    let dark: Bool
+    @ViewBuilder let label: Label
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let url, let target = URL(string: url) {
+            Button { openURL(target) } label: { label }
+                .buttonStyle(GitPress(dark: dark))
+                .accessibilityLabel(spoken)
+                .accessibilityAddTraits(.isLink)
+        } else {
+            label
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
+        }
+    }
+}
+
+private struct GitPress: ButtonStyle {
+    let dark: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .contentShape(.rect)
+            .background {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(dark ? Color.white.opacity(0.08) : hex(0x3C3C43).opacity(0.08))
+                    .padding(-4)
+                    .opacity(configuration.isPressed ? 1 : 0)
+            }
+    }
+}
+
+private struct PullRequestsView: View {
+    let size: WidgetSize
+    let data: GitData?
+    let failure: WidgetFailure?
+    let user: String
+    let gitlab: Bool
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var rows: Int { size == .small ? 0 : size == .medium ? 3 : 4 }
+    private var noun: String { gitlab ? "Merge requests" : "Pull requests" }
+    private var numberSize: CGFloat { size == .small ? 44 : size == .medium ? 40 : 50 }
+
+    var body: some View {
+        let ink = GitInk(dark: colorScheme == .dark, more: contrast == .increased)
+        let design = HomeLayout.design(of: size)
+        let inner = design.width - 40
+        VStack(spacing: 4) {
+            Group {
+                if size == .medium {
+                    HStack(alignment: .top, spacing: 20) {
+                        head(ink, width: 124, spread: true)
+                        list(ink, width: inner - 144)
+                    }
+                } else if size == .small {
+                    head(ink, width: inner, spread: true)
+                } else {
+                    VStack(alignment: .leading, spacing: 13) {
+                        head(ink, width: inner, spread: false)
+                        list(ink, width: inner)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .opacity(failure == nil ? 1 : 0.5)
+            .saturation(failure == nil ? 1 : 0.1)
+            if let failure { WidgetFailureCaption(failure: failure) }
+        }
+        .padding(.vertical, 18)
+        .padding(.horizontal, 20)
+        .background(ink.background)
+    }
+
+    private var filterLine: String {
+        let names = ["created": "Created", "assigned": "Assigned", "mentioned": "Mentioned", "review-requested": "Review requested"]
+        let list = (data?.filters.isEmpty ?? true) ? ["created"] : data!.filters
+        return list.map { names[$0] ?? $0 }.formatted(.list(type: .and, width: .narrow))
+    }
+
+    private func head(_ ink: GitInk, width: CGFloat, spread: Bool) -> some View {
+        let total = data.map { $0.total.formatted() } ?? "\u{2014}"
+        return GitLink(url: data?.allURL, spoken: "\(noun), \(total) \(filterLine), view all", dark: ink.dark) {
+            GitHead(label: noun, figure: total, sub: data == nil ? "" : filterLine, numberSize: numberSize,
+                    spread: spread, subLines: 2, width: width, ink: ink)
+                .frame(maxHeight: spread ? .infinity : nil, alignment: .topLeading)
+        }
+    }
+
+    private func repoName(_ repo: String) -> String {
+        let own = user.lowercased() + "/"
+        return !user.isEmpty && repo.lowercased().hasPrefix(own) ? String(repo.dropFirst(own.count)) : repo
+    }
+
+    @ViewBuilder private func list(_ ink: GitInk, width: CGFloat) -> some View {
+        let items = Array((data?.items ?? []).prefix(rows))
+        if data != nil && items.isEmpty {
+            Text(gitlab ? "No open merge requests" : "No open pull requests")
+                .font(.system(size: 14))
+                .foregroundStyle(ink.secondary)
+                .multilineTextAlignment(.center)
+                .frame(width: width)
+                .frame(maxHeight: .infinity)
+        } else {
+            VStack(alignment: .leading, spacing: size == .medium ? 7 : 13) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, pr in
+                    let repo = repoName(pr.repo)
+                    let ref = pr.number.map { "\(repo) #\($0)" } ?? repo
+                    GitLink(url: pr.url, spoken: "\(ref): \(pr.title)", dark: ink.dark) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(pr.title)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(ink.primary)
+                                .frame(height: 14 * 1.3)
+                            Text(repo)
+                                .font(.system(size: 12))
+                                .foregroundStyle(ink.secondary)
+                                .frame(height: 12 * 1.3)
+                        }
+                        .lineLimit(1)
+                        .frame(width: width, alignment: .leading)
+                    }
+                }
+            }
+            .frame(width: width, alignment: .leading)
+            .frame(maxHeight: size == .medium ? .infinity : nil, alignment: size == .medium ? .center : .top)
+        }
+    }
+}
+
+private struct ContributionsView: View {
+    let size: WidgetSize
+    let data: GitData?
+    let failure: WidgetFailure?
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @State private var marked: GitData.Day?
+    @State private var markedAt: CGRect = .zero
+
+    private var grid: (cols: Int, bands: Int) { size == .small ? (0, 0) : size == .medium ? (10, 1) : (26, 2) }
+    private var numberSize: CGFloat { size == .small ? 44 : size == .medium ? 40 : 50 }
+    private var gap: CGFloat { size == .medium ? 3 : 2 }
+
+    var body: some View {
+        let ink = GitInk(dark: colorScheme == .dark, more: contrast == .increased)
+        let design = HomeLayout.design(of: size)
+        let inner = design.width - 40
+        let total = data.map { $0.total.formatted() } ?? "\u{2014}"
+        let spoken = data == nil ? "Contributions" : failure?.line ?? "Contributions: \(total) in the past 12 months"
+        VStack(spacing: 4) {
+            GitLink(url: data?.profileURL, spoken: spoken, dark: ink.dark) {
+                Group {
+                    if size == .medium {
+                        HStack(alignment: .top, spacing: 20) {
+                            head(ink, total, width: 124, spread: true)
+                            plot(ink, width: inner - 144).frame(maxHeight: .infinity)
+                        }
+                    } else if size == .small {
+                        head(ink, total, width: inner, spread: true)
+                    } else {
+                        VStack(alignment: .leading, spacing: 13) {
+                            head(ink, total, width: inner, spread: false)
+                            plot(ink, width: inner).frame(maxHeight: .infinity, alignment: .bottom)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .opacity(failure == nil ? 1 : 0.5)
+            .saturation(failure == nil ? 1 : 0.1)
+            if let failure { WidgetFailureCaption(failure: failure) }
+        }
+        .padding(.vertical, 18)
+        .padding(.horizontal, 20)
+        .background(ink.background)
+        .coordinateSpace(.named("widget"))
+        .overlay(alignment: .topLeading) { tip(ink, in: design) }
+    }
+
+    private func head(_ ink: GitInk, _ total: String, width: CGFloat, spread: Bool) -> some View {
+        GitHead(label: "Contributions", figure: total, sub: "Past 12 months", numberSize: numberSize,
+                spread: spread, subLines: 1, width: width, ink: ink)
+            .frame(maxHeight: spread ? .infinity : nil, alignment: .topLeading)
+    }
+
+    private func colour(_ level: Int, _ dark: Bool) -> Color {
+        switch level {
+        case 1: dark ? hex(0x0E4429) : hex(0x9BE9A8)
+        case 2: dark ? hex(0x006D32) : hex(0x40C463)
+        case 3: dark ? hex(0x26A641) : hex(0x30A14E)
+        case 4: dark ? hex(0x39D353) : hex(0x216E39)
+        default: dark ? Color.white.opacity(0.07) : Color.black.opacity(0.06)
+        }
+    }
+
+    /// The web's levelsOf: quartiles of the non-zero days.
+    private static func levels(_ weeks: [[GitData.Day]]) -> (Int) -> Int {
+        let nz = weeks.flatMap { $0 }.map(\.count).filter { $0 > 0 }.sorted()
+        func q(_ p: Double) -> Int { nz.isEmpty ? 1 : nz[Int(floor(p * Double(nz.count - 1)))] }
+        let cut = [q(0.25), q(0.5), q(0.75)]
+        return { c in c <= 0 ? 0 : c <= cut[0] ? 1 : c <= cut[1] ? 2 : c <= cut[2] ? 3 : 4 }
+    }
+
+    private enum Cell { case empty, future, day(GitData.Day, Int) }
+
+    private func columns() -> [[Cell]] {
+        let weeks = data?.weeks ?? []
+        let level = Self.levels(weeks)
+        let today = GitData.isoDay(.now)
+        let count = grid.cols * grid.bands
+        var shown: [[GitData.Day]?] = Array(weeks.suffix(count)).map { $0 }
+        while shown.count < count { shown.insert(nil, at: 0) }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let parse = DateFormatter()
+        parse.calendar = utc
+        parse.timeZone = utc.timeZone
+        parse.dateFormat = "yyyy-MM-dd"
+        return shown.map { week in
+            var slots: [GitData.Day?] = Array(repeating: nil, count: 7)
+            for d in week ?? [] where d.date <= today {
+                if let date = parse.date(from: d.date) { slots[utc.component(.weekday, from: date) - 1] = d }
+            }
+            let known = slots.contains { $0 != nil }
+            return slots.map { d in d.map { .day($0, level($0.count)) } ?? (known ? .future : .empty) }
+        }
+    }
+
+    @ViewBuilder private func plot(_ ink: GitInk, width: CGFloat) -> some View {
+        if grid.cols > 0 {
+            let cols = columns()
+            let cell = (width - gap * CGFloat(grid.cols - 1)) / CGFloat(grid.cols)
+            let radius: CGFloat = size == .medium ? 3 : 2
+            VStack(spacing: 14) {
+                ForEach(0..<grid.bands, id: \.self) { b in
+                    HStack(spacing: gap) {
+                        ForEach(0..<grid.cols, id: \.self) { c in
+                            VStack(spacing: gap) {
+                                ForEach(0..<7, id: \.self) { r in
+                                    switch cols[b * grid.cols + c][r] {
+                                    case .future: Color.clear.frame(width: cell, height: cell)
+                                    case .empty: RoundedRectangle(cornerRadius: radius).fill(colour(0, ink.dark)).frame(width: cell, height: cell)
+                                    case .day(let d, let l):
+                                        RoundedRectangle(cornerRadius: radius)
+                                            .fill(colour(l, ink.dark))
+                                            .frame(width: cell, height: cell)
+                                            .overlay {
+                                                if marked?.date == d.date {
+                                                    RoundedRectangle(cornerRadius: radius + 1.5)
+                                                        .stroke(ink.dark ? Color.white : .black, lineWidth: 1.5)
+                                                        .padding(-0.75)
+                                                }
+                                            }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(width: width)
+            .coordinateSpace(.named("plot"))
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(key: PlotFrame.self, value: proxy.frame(in: .named("widget")))
+                }
+            }
+            .onPreferenceChange(PlotFrame.self) { plotFrame = $0 }
+            .highPriorityGesture(
+                LongPressGesture(minimumDuration: 0.25)
+                    .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("plot")))
+                    .onChanged { value in
+                        if case .second(true, let drag?) = value { hit(drag.location, cols: cols, cell: cell) }
+                    }
+                    .onEnded { _ in marked = nil }
+            )
+            .accessibilityHidden(true)
+        }
+    }
+
+    @State private var plotFrame: CGRect = .zero
+
+    private func hit(_ p: CGPoint, cols: [[Cell]], cell: CGFloat) {
+        let step = cell + gap
+        let bandH = 7 * cell + 6 * gap + 14
+        let b = Int(p.y / bandH)
+        let c = Int(p.x / step)
+        let r = Int((p.y - CGFloat(b) * bandH) / step)
+        guard b >= 0, b < grid.bands, c >= 0, c < grid.cols, r >= 0, r < 7 else { marked = nil; return }
+        if case .day(let d, _) = cols[b * grid.cols + c][r] {
+            marked = d
+            markedAt = CGRect(x: plotFrame.minX + CGFloat(c) * step, y: plotFrame.minY + CGFloat(b) * bandH + CGFloat(r) * step,
+                              width: cell, height: cell)
+        } else {
+            marked = nil
+        }
+    }
+
+    @ViewBuilder private func tip(_ ink: GitInk, in design: (width: Double, height: Double)) -> some View {
+        if let d = marked {
+            let text = "\(d.count) \(d.count == 1 ? "contribution" : "contributions") on \(Self.dayName(d.date))"
+            let font = UIFont.systemFont(ofSize: 12, weight: .semibold)
+            let w = (text as NSString).size(withAttributes: [.font: font]).width + 16
+            let h: CGFloat = 23
+            let x = min(max(8, markedAt.midX - w / 2), design.width - w - 8)
+            let above = markedAt.minY - h - 6
+            Text(text)
+                .font(.system(size: 12, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(ink.dark ? Color.white : .black)
+                .padding(.horizontal, 8)
+                .frame(height: h)
+                .background(ink.dark ? hex(0x3A3A3C) : .white, in: .rect(cornerRadius: 8))
+                .shadow(color: ink.dark ? .clear : .black.opacity(0.18), radius: 3, y: 1)
+                .fixedSize()
+                .offset(x: x, y: above >= 4 ? above : markedAt.maxY + 6)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    static func dayName(_ iso: String) -> String {
+        let p = DateFormatter()
+        p.timeZone = TimeZone(identifier: "UTC")
+        p.dateFormat = "yyyy-MM-dd"
+        guard let d = p.date(from: iso) else { return iso }
+        return d.formatted(Date.FormatStyle(locale: Locale(identifier: "en"), timeZone: TimeZone(identifier: "UTC")!).month(.abbreviated).day())
+    }
+}
+
+private struct PlotFrame: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+private func hex(_ v: UInt32) -> Color {
+    Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+}
