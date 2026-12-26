@@ -243,6 +243,7 @@ struct WidgetCard: View {
         case "connections": ConnectionsWidget(item: item)
         case "books": BooksWidget(item: item)
         case "disk-health": DiskHealthWidget(item: item)
+        case "downloads": DownloadsWidget(item: item)
         default:
             VStack(spacing: 8) {
                 StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)
