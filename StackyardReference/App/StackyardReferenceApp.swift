@@ -34,7 +34,6 @@ struct AppShell: View {
             }
             .id(rightToLeft)
             .tint(Color.accent)
-            .toggleStyle(SuccessSwitch())
             .preferredColorScheme(displayMode.colorScheme)
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
@@ -69,15 +68,6 @@ struct RootView: View {
         .tint(Color.accentStrong)
         .sidebarOnWideScreens()
         .accessibilityAction(.escape) { close() }
-    }
-}
-
-/// The iOS switch in the web's success green.
-struct SuccessSwitch: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Toggle(configuration)
-            .toggleStyle(.switch)
-            .tint(Color.success)
     }
 }
 

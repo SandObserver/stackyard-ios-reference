@@ -42,6 +42,7 @@ struct AboutScreen: View {
 
                 Section {
                     Toggle("Right to Left", isOn: $rightToLeft)
+                    .tint(Color.success)
                 } header: {
                     Group {
                         Text("Reference")

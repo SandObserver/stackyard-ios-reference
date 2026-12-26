@@ -12,6 +12,7 @@ struct HomeScreen: View {
     @State private var page: Int? = 0
     @State private var openFolder: Item?
     @State private var searching = false
+    @State private var folderFrames = FolderFrames()
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -47,7 +48,7 @@ struct HomeScreen: View {
                     }
                     if let folder = openFolder {
                         FolderOverlay(folderID: folder.id, size: size, insets: insets) { setFolder(nil) }
-                            .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+                            .transition(folderTransition(folder.id, size: size, insets: insets))
                             .zIndex(1)
                     }
                 }
@@ -62,6 +63,7 @@ struct HomeScreen: View {
             }
         }
         .environment(\.openFolder, { setFolder($0) })
+        .environment(\.folderFrames, folderFrames)
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
     }
@@ -81,7 +83,18 @@ struct HomeScreen: View {
     }
 
     private func setSearch(_ on: Bool) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { searching = on }
+        withAnimation(.easeOut(duration: 0.3)) { searching = on }
+    }
+
+    private func folderTransition(_ id: String, size: CGSize, insets: EdgeInsets) -> AnyTransition {
+        let scale = HomeMetrics(width: size.width, height: size.height, docked: true).scale
+        let f = FolderGeometry(scale: scale, screenWidth: size.width, screenHeight: size.height, topInset: insets.top)
+        let target = CGRect(x: f.boxLeft, y: f.boxTop, width: f.boxWidth, height: f.boxHeight)
+        guard !reduceMotion, let source = folderFrames.rects[id], source.width > 0 else { return .opacity }
+        return .modifier(
+            active: FolderZoom(progress: 0, source: source, target: target),
+            identity: FolderZoom(progress: 1, source: source, target: target)
+        )
     }
 
     private func setFolder(_ folder: Item?) {

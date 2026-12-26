@@ -27,7 +27,9 @@ struct GeneralScreen: View {
 
                 Section(titled: "Monitoring") {
                     Toggle("Health Checks", isOn: $store.config.settings.healthChecks)
+                    .tint(Color.success)
                     Toggle("Show Healthy Badge", isOn: $store.config.settings.showHealthyBadge)
+                    .tint(Color.success)
                         .disabled(!settings.healthChecks)
                 }
 
@@ -50,6 +52,7 @@ struct GeneralScreen: View {
 
                 Section(titled: "Security") {
                     Toggle("Password Protection", isOn: passwordProtection)
+                    .tint(Color.success)
                     if settings.passwordProtection {
                         Button("Change Password…") { settingPassword = true }
                     }

@@ -3,6 +3,41 @@ import SwiftUI
 extension EnvironmentValues {
     @Entry var openFolder: (Item) -> Void = { _ in }
     @Entry var settingsZoom: Namespace.ID?
+    @Entry var folderFrames: FolderFrames?
+    @Entry var folderReveal: Double = 1
+}
+
+/// Where each folder icon sits on screen. Written while the grid scrolls, so
+/// it is a plain class: writes must not redraw the home screen.
+final class FolderFrames {
+    var rects: [String: CGRect] = [:]
+}
+
+/// Grows an open folder out of its icon: at 0 the folder panel lies exactly
+/// on the icon, at 1 it is in place.
+struct FolderZoom: ViewModifier, Animatable {
+    var progress: Double
+    let source: CGRect
+    let target: CGRect
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let sx = source.width / target.width
+        let sy = source.height / target.height
+        let x = 1 + (sx - 1) * (1 - progress)
+        let y = 1 + (sy - 1) * (1 - progress)
+        content
+            .environment(\.folderReveal, progress)
+            .scaleEffect(x: x, y: y, anchor: .topLeading)
+            .offset(
+                x: (source.minX - sx * target.minX) * (1 - progress),
+                y: (source.minY - sy * target.minY) * (1 - progress)
+            )
+    }
 }
 
 /// Corner of a home screen icon as a share of its side. Same as ICON_R.
@@ -83,6 +118,7 @@ struct FolderTile: View {
     let actions: RowActions
     @Environment(ConfigStore.self) private var store
     @Environment(\.openFolder) private var openFolder
+    @Environment(\.folderFrames) private var folderFrames
 
     var body: some View {
         let children = Array(store.config.children(of: item.id).prefix(9))
@@ -108,6 +144,9 @@ struct FolderTile: View {
                 .padding(padding)
                 .frame(width: iconSide, height: iconSide)
                 .homeGlass(RoundedRectangle(cornerRadius: (iconSide * homeIconCorner).rounded(), style: .continuous))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [id = item.id] rect in
+                    folderFrames?.rects[id] = rect
+                }
                 if showsLabel {
                     TileLabel(text: item.label)
                 }
@@ -288,6 +327,7 @@ struct FolderOverlay: View {
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @State private var page: Int? = 0
+    @Environment(\.folderReveal) private var reveal
 
     var body: some View {
         let folder = store.config.items.first { $0.id == folderID }
@@ -310,6 +350,7 @@ struct FolderOverlay: View {
                 .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
                 .padding(.leading, f.boxLeft + f.titleInset)
                 .padding(.top, f.titleTop)
+                .opacity(max(0, reveal * 2 - 1))
                 .accessibilityAddTraits(.isHeader)
             panel(pages, f: f, labels: labels)
                 .padding(.leading, f.boxLeft)

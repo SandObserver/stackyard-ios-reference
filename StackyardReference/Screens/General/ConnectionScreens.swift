@@ -46,6 +46,7 @@ struct ProxmoxScreen: View {
                     .autocorrectionDisabled()
                 FieldRow(title: "Secret", text: $secret, secure: true)
                 Toggle("Allow Self-Signed Certificate", isOn: $store.config.settings.proxmoxSelfSigned)
+                .tint(Color.success)
             }
             Section {
                 ConnectionTest(

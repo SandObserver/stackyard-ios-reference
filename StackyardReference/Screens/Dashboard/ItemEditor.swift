@@ -119,6 +119,7 @@ struct ItemEditor: View {
 
             Section {
                 Toggle("Health Check", isOn: $draft.healthCheckEnabled)
+                .tint(Color.success)
                 if draft.healthCheckEnabled {
                     Picker("Type", selection: $draft.healthCheckKind) {
                         Text("Container").tag(HealthCheckKind.container)
@@ -139,11 +140,13 @@ struct ItemEditor: View {
 
             Section {
                 Toggle("Live Activity", isOn: $draft.liveActivity)
+                .tint(Color.success)
             }
         }
 
         Section {
             Toggle("Show in Dock", isOn: $draft.isDocked)
+            .tint(Color.success)
                 .disabled(dockIsFull)
         } footer: {
             Group {

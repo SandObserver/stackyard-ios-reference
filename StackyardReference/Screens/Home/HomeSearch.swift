@@ -28,12 +28,12 @@ struct HomeSearch: View {
             .background {
                 Color.clear
                     .contentShape(Rectangle())
-                    .onTapGesture { close() }
+                    .onTapGesture { dismiss() }
             }
             field
         }
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { close() }
+        .accessibilityAction(.escape) { dismiss() }
         .onAppear { focused = true }
     }
 
@@ -53,7 +53,7 @@ struct HomeSearch: View {
                 .onSubmit { if let first = matches.first { open(first) } }
                 .accessibilityLabel("Search apps and folders")
             Button {
-                if query.isEmpty { close() } else { query = "" }
+                if query.isEmpty { dismiss() } else { query = "" }
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.title3)
@@ -200,8 +200,13 @@ struct HomeSearch: View {
             .accessibilityHidden(true)
     }
 
-    private func open(_ item: Item) {
+    private func dismiss() {
+        focused = false
         close()
+    }
+
+    private func open(_ item: Item) {
+        dismiss()
         switch item.kind {
         case .folder:
             openFolder(item)

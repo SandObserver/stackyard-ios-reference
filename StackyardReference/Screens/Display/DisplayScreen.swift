@@ -48,7 +48,9 @@ struct DisplayScreen: View {
                     }
                     .tint(Color.accessibleSecondary)
                     Toggle("Type to Search", isOn: $store.config.settings.typeToSearch)
+                    .tint(Color.success)
                     Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
+                    .tint(Color.success)
                 }
 
                 Section(titled: "Wallpaper") {
@@ -99,6 +101,7 @@ struct DisplayScreen: View {
 
                 Section {
                     Toggle("Reduce Transparency", isOn: systemReduceTransparency ? .constant(true) : $reduceTransparency)
+                    .tint(Color.success)
                         .disabled(systemReduceTransparency)
                 } header: {
                     Group {
