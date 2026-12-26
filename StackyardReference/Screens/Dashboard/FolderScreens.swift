@@ -27,14 +27,14 @@ struct FolderScreen: View {
                 .foregroundStyle(Color.accessibleSecondary)
             }
             Section {
-                Button("Add Apps", image: "sy-plus") { addingApps = true }
+                Button { addingApps = true } label: { Label("Add Apps", image: "sy-plus") }
             }
         }
         .navigationTitle(folder?.label ?? "Folder")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if let folder {
-                    Button("Edit Folder", image: "sy-edit") { editing = .edit(folder) }
+                    Button { editing = .edit(folder) } label: { Label("Edit Folder", image: "sy-edit") }
                 }
             }
         }

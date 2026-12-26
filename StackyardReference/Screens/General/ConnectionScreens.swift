@@ -85,9 +85,11 @@ struct AllowedAddressesScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button("Add", image: "sy-plus") {
+                Button {
                     newAddress = ""
                     adding = true
+                } label: {
+                    Label("Add", image: "sy-plus")
                 }
             }
         }

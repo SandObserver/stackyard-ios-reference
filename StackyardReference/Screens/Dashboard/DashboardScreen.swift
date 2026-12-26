@@ -67,8 +67,8 @@ struct DashboardScreen: View {
                         Text("Apps, widgets and folders you add appear here and on your dashboard.")
                     }
                 } else {
-                    reorderableSection(titled: "Dock", items: config.dockItems, footer: "Shown at the bottom of every page.")
-                    reorderableSection(titled: "Dashboard", items: config.pageItems, footer: nil)
+                    reorderableSection("Dock", items: config.dockItems, footer: "Shown at the bottom of every page.")
+                    reorderableSection("Dashboard", items: config.pageItems, footer: nil)
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
@@ -130,10 +130,10 @@ struct AddMenu: View {
 
     var body: some View {
         Menu {
-            Button("App", image: "sy-app") { editing = .new(.app, folderID: folderID) }
+            Button { editing = .new(.app, folderID: folderID) } label: { Label("App", image: "sy-app") }
             if folderID == nil {
-                Button("Widget", image: "sy-widget") { editing = .new(.widget, folderID: nil) }
-                Button("Folder", image: "sy-folder") { editing = .new(.folder, folderID: nil) }
+                Button { editing = .new(.widget, folderID: nil) } label: { Label("Widget", image: "sy-widget") }
+                Button { editing = .new(.folder, folderID: nil) } label: { Label("Folder", image: "sy-folder") }
             }
         } label: {
             Label("Add New", image: "sy-plus")
@@ -167,18 +167,20 @@ struct ItemRow: View {
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !item.isSystem {
-                Button("Delete", image: "sy-trash") { actions.deleting = item }
+                Button { actions.deleting = item } label: { Label("Delete", image: "sy-trash") }
                     .tint(Color.swipeRed)
             }
             if item.kind != .folder {
-                Button("Move", image: "sy-folder") { actions.moving = item }
+                Button { actions.moving = item } label: { Label("Move", image: "sy-folder") }
                     .tint(Color.swipeIndigo)
             }
         }
         .swipeActions(edge: .leading) {
             if item.kind == .app {
-                Button(item.isDocked ? "Undock" : "Dock", image: item.isDocked ? "sy-unpin" : "sy-pin") {
+                Button {
                     toggleDock()
+                } label: {
+                    Label(item.isDocked ? "Undock" : "Dock", image: item.isDocked ? "sy-unpin" : "sy-pin")
                 }
                 .tint(Color.swipeOrange)
             }
