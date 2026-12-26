@@ -86,7 +86,7 @@ struct HomeScreen: View {
 }
 
 /// Every size of one home grid, worked out once per layout pass.
-struct HomeGrid {
+nonisolated struct HomeGrid {
     let metrics: HomeMetrics
     let columns: Int
     let rows: Int
@@ -132,13 +132,13 @@ struct HomeGrid {
     }
 }
 
-private struct PlacementKey: LayoutValueKey {
+private nonisolated struct PlacementKey: LayoutValueKey {
     static let defaultValue = HomePlacement(id: "", column: 0, row: 0, width: 1, height: 1)
 }
 
 /// Places each tile in its grid cells. SwiftUI mirrors the placement in
 /// right-to-left layouts.
-private struct HomeGridLayout: Layout {
+private nonisolated struct HomeGridLayout: Layout {
     let grid: HomeGrid
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
