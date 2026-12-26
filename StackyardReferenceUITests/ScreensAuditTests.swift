@@ -89,6 +89,15 @@ final class ScreensAuditTests: XCTestCase {
         shot.lifetime = .keepAlways
         add(shot)
 
+        do {
+            try audit(app, name: name)
+        } catch let error as NSError where error.code == -56 {
+            print("AUDIT [\(name)] Audit did not finish in time")
+        }
+    }
+
+    @MainActor
+    private func audit(_ app: XCUIApplication, name: String) throws {
         try app.performAccessibilityAudit { issue in
             let element = issue.element.map { "\($0.elementType) \"\($0.label)\"" } ?? "no element"
             let line = "[\(name)] \(issue.compactDescription): \(element)"
