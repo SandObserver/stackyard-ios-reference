@@ -242,6 +242,7 @@ struct WidgetCard: View {
         case "upnext": UpNextWidget(item: item)
         case "connections": ConnectionsWidget(item: item)
         case "books": BooksWidget(item: item)
+        case "disk-health": DiskHealthWidget(item: item)
         default:
             VStack(spacing: 8) {
                 StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)
@@ -256,17 +257,17 @@ struct WidgetCard: View {
         }
     }
 
-    /// Now Playing keeps its dark look in Light, as its manifest asks.
-    private var fixedDark: Bool { item.widgetType == "nowplaying" }
+    /// Now Playing and Disk Health keep their graphite card in Light, as their manifests ask.
+    private var fixedDark: Bool { item.widgetType == "nowplaying" || item.widgetType == "disk-health" }
 
     private var dark: Bool { fixedDark || colorScheme == .dark }
 
-    /// --card-graphite for Now Playing; the weather frame paints its own day
+    /// --card-graphite for Now Playing and Disk Health; the weather frame paints its own day
     /// white; every other demo widget sits on --card-dark or --glass-bg, which
     /// are both #1C1C1E in Dark and white in Light.
     private var fill: Color {
         switch item.widgetType {
-        case "nowplaying": Color(red: 0x2C / 255, green: 0x2C / 255, blue: 0x2E / 255)
+        case "nowplaying", "disk-health": Color(red: 0x2C / 255, green: 0x2C / 255, blue: 0x2E / 255)
         case "weather": .white
         default: dark ? Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255) : .white
         }

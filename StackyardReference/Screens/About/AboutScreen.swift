@@ -72,7 +72,7 @@ struct AboutScreen: View {
                     }
                     .foregroundStyle(Color.accessibleSecondary)
                 } footer: {
-                    Text("Right to Left mirrors the app for checking layout. Demo Widget Data shows Stackyard's demo data in Books, Downloads and Disk Health when their data does not load.")
+                    Text("Right to Left mirrors the app for checking layout. Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.")
                         .foregroundStyle(Color.accessibleSecondary)
                 }
             }
