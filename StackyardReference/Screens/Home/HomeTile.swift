@@ -131,7 +131,7 @@ private struct TileLabel: View {
         Text(text)
             .font(.caption)
             .foregroundStyle(onGlass ? Color.primary : Color.white)
-            .shadow(color: .black.opacity(onGlass ? 0 : 0.7), radius: 2, y: 1)
+            .shadow(color: .black.opacity(onGlass ? 0 : 0.7), radius: onGlass ? 0 : 2, y: onGlass ? 0 : 1)
             .lineLimit(1)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)
