@@ -237,6 +237,7 @@ struct WidgetCard: View {
         case "system-summary": SystemSummaryWidget(item: item)
         case "dns": DNSWidget(item: item)
         case "dashboard-switch": DashboardSwitchWidget(item: item)
+        case "backup": BackupWidget(item: item)
         default:
             VStack(spacing: 8) {
                 StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)
