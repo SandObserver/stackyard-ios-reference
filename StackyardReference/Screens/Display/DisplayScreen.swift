@@ -106,6 +106,7 @@ struct DisplayScreen: View {
                 }
             }
             .navigationTitle("Display")
+            .settingsCloseButton()
             .onChange(of: photo) { _, item in
                 photoName = item == nil ? nil : "Photo"
             }

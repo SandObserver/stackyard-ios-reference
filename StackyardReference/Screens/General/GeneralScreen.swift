@@ -93,6 +93,7 @@ struct GeneralScreen: View {
                 }
             }
             .navigationTitle("General")
+            .settingsCloseButton()
             .sheet(isPresented: $settingPassword) {
                 PasswordSheet(isChange: settings.passwordProtection) {
                     store.config.settings.passwordProtection = true

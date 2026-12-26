@@ -5,12 +5,13 @@ import SwiftUI
 struct ItemIcon: View {
     let item: Item
     var fixedSide: CGFloat?
+    var cornerRatio: CGFloat = 0.225
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
 
     private var side: CGFloat { fixedSide ?? min(size, 48) }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: side * 0.225, style: .continuous)
+        RoundedRectangle(cornerRadius: side * cornerRatio, style: .continuous)
             .fill(background)
             .frame(width: side, height: side)
             .overlay {

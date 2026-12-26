@@ -54,4 +54,34 @@ struct HomeLayoutTests {
         let pages = HomeLayout.pack(config.pageItems, columns: 4, rows: 6)
         #expect(pages.flatMap { $0 }.count == config.pageItems.count)
     }
+
+    @Test func `the column fills the width when the rows are tall enough`() {
+        let width = HomeLayout.columnWidth(gridWidth: 357, rowHeight: 93, rowGap: 9, columns: 4, sizes: [.small, .medium])
+        #expect(width == 74)
+    }
+
+    @Test func `short rows narrow the column so a small card stays square`() {
+        let width = HomeLayout.columnWidth(gridWidth: 357, rowHeight: 60, rowGap: 9, columns: 4, sizes: [.small])
+        #expect(width == 56)
+    }
+
+    @Test func `the Dock matches the web on an iPhone 14 Pro`() {
+        let metrics = HomeMetrics(width: 393, height: 852, docked: true)
+        let dock = DockGeometry(metrics: metrics, screenWidth: 393, iconSize: 74, count: 4)
+        #expect(dock.iconSide == 74)
+        #expect(dock.width == 375)
+        #expect(dock.height == 108)
+        #expect(dock.padding == 14)
+        #expect(dock.spacing == 17)
+        #expect(dock.bottom == 9)
+    }
+
+    @Test func `the open folder matches the web on an iPhone 14 Pro`() {
+        let folder = FolderGeometry(scale: 1, screenWidth: 393, screenHeight: 852, topInset: 59)
+        #expect(folder.boxWidth == 298)
+        #expect(folder.boxHeight == 315)
+        #expect(folder.boxLeft == 48)
+        #expect(folder.boxTop == 269)
+        #expect(folder.titleTop == 207)
+    }
 }

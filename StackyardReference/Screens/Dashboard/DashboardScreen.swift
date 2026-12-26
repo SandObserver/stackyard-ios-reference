@@ -73,6 +73,7 @@ struct DashboardScreen: View {
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
             .navigationTitle("Dashboard")
+            .settingsCloseButton()
             .navigationDestination(for: String.self) { folderID in
                 FolderScreen(folderID: folderID, actions: actions)
             }

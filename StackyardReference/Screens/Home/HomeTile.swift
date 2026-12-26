@@ -2,7 +2,11 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var openFolder: (Item) -> Void = { _ in }
+    @Entry var settingsZoom: Namespace.ID?
 }
+
+/// Corner of a home screen icon as a share of its side. Same as ICON_R.
+let homeIconCorner: CGFloat = 0.26
 
 /// One item on the home grid, drawn by its kind.
 struct HomeTile: View {
@@ -16,10 +20,18 @@ struct HomeTile: View {
         case .app:
             AppTile(item: item, iconSide: grid.iconSide, showsLabel: grid.labels, editing: $editing, actions: actions)
         case .folder:
-            FolderTile(item: item, iconSide: grid.iconSide, showsLabel: grid.labels, editing: $editing, actions: actions)
+            FolderTile(item: item, iconSide: grid.folderSide, showsLabel: grid.labels, editing: $editing, actions: actions)
         case .widget:
             WidgetCard(item: item, corner: grid.widgetCorner, editing: $editing, actions: actions)
+                .aspectRatio(widgetShape, contentMode: .fit)
         }
+    }
+}
+
+private extension HomeTile {
+    var widgetShape: CGFloat {
+        let design = HomeLayout.design(of: item.widgetSize)
+        return design.width / design.height
     }
 }
 
@@ -30,10 +42,12 @@ struct AppTile: View {
     let iconSide: Double
     let showsLabel: Bool
     var labelOnGlass = false
+    var alignment: Alignment = .center
     @Binding var editing: EditorTarget?
     let actions: RowActions
     @Environment(\.openURL) private var openURL
     @Environment(\.openStackyardSettings) private var openSettings
+    @Environment(\.settingsZoom) private var settingsZoom
 
     var body: some View {
         Button {
@@ -44,12 +58,13 @@ struct AppTile: View {
             }
         } label: {
             VStack(spacing: 4) {
-                ItemIcon(item: item, fixedSide: iconSide)
+                ItemIcon(item: item, fixedSide: iconSide, cornerRatio: homeIconCorner)
+                    .settingsZoomSource(item.isSystem ? settingsZoom : nil, corner: iconSide * homeIconCorner)
                 if showsLabel {
                     TileLabel(text: item.label, onGlass: labelOnGlass)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -58,7 +73,8 @@ struct AppTile: View {
     }
 }
 
-/// A folder: up to nine of its apps in a glass square. Opens the folder.
+/// A folder: up to nine of its apps in a 3 by 3 grid on glass. Opens the
+/// folder.
 struct FolderTile: View {
     let item: Item
     let iconSide: Double
@@ -69,17 +85,29 @@ struct FolderTile: View {
     @Environment(\.openFolder) private var openFolder
 
     var body: some View {
-        let children = store.config.children(of: item.id)
-        let mini = (iconSide * 0.22).rounded()
+        let children = Array(store.config.children(of: item.id).prefix(9))
+        let padding = (iconSide * 0.1).rounded()
+        let gap = (iconSide * 0.04).rounded()
+        let cell = (iconSide - padding * 2 - gap * 2) / 3
         Button { openFolder(item) } label: {
             VStack(spacing: 4) {
-                LazyVGrid(columns: Array(repeating: GridItem(.fixed(mini), spacing: iconSide * 0.06), count: 3), spacing: iconSide * 0.06) {
-                    ForEach(children.prefix(9)) { child in
-                        ItemIcon(item: child, fixedSide: mini)
+                VStack(spacing: gap) {
+                    ForEach(0..<3, id: \.self) { row in
+                        HStack(spacing: gap) {
+                            ForEach(0..<3, id: \.self) { column in
+                                let index = row * 3 + column
+                                if index < children.count {
+                                    ItemIcon(item: children[index], fixedSide: cell, cornerRatio: 0.28)
+                                } else {
+                                    Color.clear.frame(width: cell, height: cell)
+                                }
+                            }
+                        }
                     }
                 }
-                .frame(width: iconSide, height: iconSide, alignment: .center)
-                .homeGlass(RoundedRectangle(cornerRadius: iconSide * 0.225, style: .continuous))
+                .padding(padding)
+                .frame(width: iconSide, height: iconSide)
+                .homeGlass(RoundedRectangle(cornerRadius: (iconSide * homeIconCorner).rounded(), style: .continuous))
                 if showsLabel {
                     TileLabel(text: item.label)
                 }
@@ -89,7 +117,7 @@ struct FolderTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.label)
-        .accessibilityValue(children.count == 1 ? "1 app" : "\(children.count) apps")
+        .accessibilityValue(children.count == 1 ? "1 app" : "\(store.config.children(of: item.id).count) apps")
         .accessibilityHint("Opens the folder.")
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
     }
@@ -181,44 +209,50 @@ struct TileMenu: View {
     }
 }
 
-/// An open folder: its name and apps over the blurred dashboard. A tap
-/// outside the panel or the VoiceOver escape gesture closes it.
+/// An open folder: its name and apps over the blurred dashboard, at the web
+/// app's panel sizes. A tap outside the panel or the VoiceOver escape gesture
+/// closes it.
 struct FolderOverlay: View {
     let folderID: String
     let close: () -> Void
     @Environment(ConfigStore.self) private var store
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
-    @ScaledMetric private var iconSide: CGFloat = 60
+    @State private var page: Int? = 0
 
     var body: some View {
         let folder = store.config.items.first { $0.id == folderID }
         let children = folder.map { store.config.children(of: $0.id) } ?? []
-        ZStack {
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { close() }
-                .accessibilityHidden(true)
-            VStack(spacing: 24) {
-                Text(folder?.label ?? "")
-                    .font(.largeTitle.bold())
-                    .foregroundStyle(.primary)
-                    .accessibilityAddTraits(.isHeader)
-                ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 20) {
-                        ForEach(children) { child in
-                            AppTile(item: child, iconSide: min(iconSide, 72), showsLabel: true, labelOnGlass: true, editing: $editing, actions: actions)
-                        }
-                    }
-                    .padding(24)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxWidth: 340, maxHeight: 420)
-                .fixedSize(horizontal: false, vertical: true)
-                .homeGlass(RoundedRectangle(cornerRadius: 38, style: .continuous))
-            }
-            .padding(24)
+        let pages = stride(from: 0, to: max(children.count, 1), by: 9).map {
+            Array(children[$0..<min($0 + 9, children.count)])
         }
+        let labels = store.config.settings.labelsMode.showsOnPhones
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let width = proxy.size.width + insets.leading + insets.trailing
+            let height = proxy.size.height + insets.top + insets.bottom
+            let scale = HomeMetrics(width: width, height: height, docked: true).scale
+            let f = FolderGeometry(scale: scale, screenWidth: width, screenHeight: height, topInset: insets.top)
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { close() }
+                    .accessibilityHidden(true)
+                Text(folder?.label ?? "")
+                    .font(.system(size: f.titleSize, weight: .bold))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
+                    .padding(.leading, f.boxLeft + f.titleInset)
+                    .padding(.top, f.titleTop)
+                    .accessibilityAddTraits(.isHeader)
+                panel(pages, f: f, labels: labels)
+                    .padding(.leading, f.boxLeft)
+                    .padding(.top, f.boxTop)
+            }
+            .frame(width: width, height: height, alignment: .topLeading)
+        }
+        .ignoresSafeArea()
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
         .onChange(of: folder == nil) { _, gone in
@@ -227,4 +261,71 @@ struct FolderOverlay: View {
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
     }
+
+    private func panel(_ pages: [[Item]], f: FolderGeometry, labels: Bool) -> some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(Array(pages.enumerated()), id: \.offset) { index, apps in
+                    VStack(spacing: f.gap) {
+                        ForEach(0..<3, id: \.self) { row in
+                            HStack(spacing: f.gap) {
+                                ForEach(0..<3, id: \.self) { column in
+                                    let i = row * 3 + column
+                                    if i < apps.count {
+                                        AppTile(item: apps[i], iconSide: f.iconSide, showsLabel: labels, labelOnGlass: true, alignment: .top, editing: $editing, actions: actions)
+                                            .frame(width: f.iconSide, height: f.iconSide, alignment: .top)
+                                    } else {
+                                        Color.clear.frame(width: f.iconSide, height: f.iconSide)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .padding(.top, f.topPadding)
+                    .frame(width: f.boxWidth, height: f.boxHeight, alignment: .top)
+                    .id(index)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $page)
+        .scrollIndicators(.hidden)
+        .scrollDisabled(pages.count < 2)
+        .frame(width: f.boxWidth, height: f.boxHeight)
+        .homeGlass(RoundedRectangle(cornerRadius: f.corner, style: .continuous))
+        .overlay(alignment: .bottom) {
+            if pages.count > 1 {
+                HStack(spacing: f.dotPitch - f.dot) {
+                    ForEach(0..<pages.count, id: \.self) { index in
+                        Circle()
+                            .fill(Color.primary.opacity(index == (page ?? 0) ? 1 : 0.35))
+                            .frame(width: f.dot, height: f.dot)
+                    }
+                }
+                .padding(.bottom, f.dotsFromBottom)
+                .accessibilityElement()
+                .accessibilityLabel("Page")
+                .accessibilityValue("\((page ?? 0) + 1) of \(pages.count)")
+            }
+        }
+    }
+}
+
+private extension View {
+    /// The Settings icon is where Settings zooms open from and back into.
+    @ViewBuilder
+    func settingsZoomSource(_ namespace: Namespace.ID?, corner: CGFloat) -> some View {
+        if let namespace {
+            matchedTransitionSource(id: SettingsZoom.id, in: namespace) {
+                $0.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            }
+        } else {
+            self
+        }
+    }
+}
+
+enum SettingsZoom {
+    static let id = "settings"
 }

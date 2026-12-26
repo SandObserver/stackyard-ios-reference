@@ -2,6 +2,7 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var openStackyardSettings: () -> Void = {}
+    @Entry var closeStackyardSettings: () -> Void = {}
 }
 
 /// Stackyard's phone dashboard: pages of apps, folders and widgets on the
@@ -60,18 +61,24 @@ struct HomeScreen: View {
                 items: config.pageItems
             )
 
-            VStack(spacing: 0) {
-                pages(grid, config: config)
-                    .frame(height: grid.height)
-                Spacer(minLength: 0)
-                PageIndicator(count: grid.pages.count, page: $page)
-                    .frame(height: metrics.pillHeight)
-                    .padding(.bottom, metrics.pillGap)
-                if !config.dockItems.isEmpty {
-                    Dock(items: config.dockItems, metrics: metrics, iconSide: grid.dockIconSide, editing: $editing, actions: actions)
-                        .frame(height: metrics.dockHeight)
+            let dock = DockGeometry(metrics: metrics, screenWidth: width, iconSize: grid.iconSize, count: config.dockItems.count)
+
+            pages(grid, config: config)
+                .frame(height: grid.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .overlay(alignment: .bottom) {
+                    // Measured from the screen's bottom edge, over the home
+                    // indicator, like the iOS Dock.
+                    VStack(spacing: metrics.pillGap) {
+                        PageIndicator(count: grid.pages.count, page: $page)
+                            .frame(height: metrics.pillHeight)
+                        if !config.dockItems.isEmpty {
+                            Dock(items: config.dockItems, geometry: dock, editing: $editing, actions: actions)
+                        }
+                    }
+                    .padding(.bottom, dock.bottom + (config.dockItems.isEmpty ? metrics.pillGap : 0))
+                    .ignoresSafeArea(.container, edges: .bottom)
                 }
-            }
         }
     }
 
@@ -111,7 +118,10 @@ nonisolated struct HomeGrid {
     let rowHeight: Double
     let width: Double
     let height: Double
+    /// The icon size before labels shrink it. The Dock uses this one.
+    let iconSize: Double
     let iconSide: Double
+    let folderSide: Double
     let labels: Bool
     let pages: [[HomePlacement]]
 
@@ -124,18 +134,18 @@ nonisolated struct HomeGrid {
         rows = count.rows
         rowGap = metrics.rowGap
         rowHeight = (gridHeight - rowGap * Double(rows - 1)) / Double(rows)
-        let fitWidth = gridWidth / (Double(columns) + HomeMetrics.columnGap * Double(columns - 1))
-        cellWidth = min(fitWidth, rowHeight)
+        let sizes = Set(items.filter { $0.kind == .widget }.map(\.widgetSize))
+        cellWidth = HomeLayout.columnWidth(gridWidth: gridWidth, rowHeight: rowHeight, rowGap: rowGap, columns: columns, sizes: sizes)
         columnGap = cellWidth * HomeMetrics.columnGap
         width = cellWidth * Double(columns) + columnGap * Double(columns - 1)
         height = gridHeight
-        let side = min(cellWidth, gridHeight / Double(rows) * 0.8, 74 * metrics.scale).rounded()
-        iconSide = labels ? (side * 0.82).rounded() : side
+        iconSize = min(cellWidth, gridHeight / Double(rows) * 0.8, (74 * metrics.scale).rounded()).rounded()
+        iconSide = labels ? (iconSize * 0.82).rounded() : iconSize
+        folderSide = labels ? (iconSize * 0.85).rounded() : iconSize
         pages = HomeLayout.pack(items, columns: columns, rows: rows)
     }
 
-    var dockIconSide: Double { min((HomeMetrics.dockIcon * metrics.scale).rounded(), iconSide) }
-    var widgetCorner: Double { (iconSide * 0.392).rounded() }
+    var widgetCorner: Double { (iconSize * 0.392).rounded() }
 
     func frame(of placement: HomePlacement) -> CGRect {
         CGRect(
@@ -164,14 +174,15 @@ private nonisolated struct HomeGridLayout: Layout {
         for subview in subviews {
             let frame = grid.frame(of: subview[PlacementKey.self])
             subview.place(
-                at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                at: CGPoint(x: bounds.minX + frame.midX, y: bounds.minY + frame.midY),
+                anchor: .center,
                 proposal: ProposedViewSize(frame.size)
             )
         }
     }
 }
 
-private extension LabelsMode {
+extension LabelsMode {
     var showsOnPhones: Bool { self == .always || self == .phone }
 }
 
@@ -209,24 +220,20 @@ private struct PageIndicator: View {
 
 private struct Dock: View {
     let items: [Item]
-    let metrics: HomeMetrics
-    let iconSide: Double
+    let geometry: DockGeometry
     @Binding var editing: EditorTarget?
     let actions: RowActions
 
     var body: some View {
-        let inset = (9 * metrics.scale).rounded()
-        HStack {
+        HStack(spacing: geometry.spacing) {
             ForEach(items) { item in
-                AppTile(item: item, iconSide: iconSide, showsLabel: false, editing: $editing, actions: actions)
-                    .frame(maxWidth: .infinity)
+                AppTile(item: item, iconSide: geometry.iconSide, showsLabel: false, editing: $editing, actions: actions)
+                    .frame(width: geometry.iconSide)
             }
         }
-        .padding(.horizontal, inset)
-        .frame(maxHeight: .infinity)
-        .homeGlass(RoundedRectangle(cornerRadius: (38 * metrics.scale).rounded(), style: .continuous))
-        .padding(.horizontal, inset)
-        .padding(.bottom, inset)
+        .padding(.horizontal, geometry.padding)
+        .frame(width: geometry.width, height: geometry.height)
+        .homeGlass(RoundedRectangle(cornerRadius: geometry.corner, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Dock")
     }

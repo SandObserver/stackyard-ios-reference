@@ -53,6 +53,7 @@ struct AboutScreen: View {
                 }
             }
             .navigationTitle("About")
+            .settingsCloseButton()
         }
     }
 }

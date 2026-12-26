@@ -19,13 +19,19 @@ struct AppShell: View {
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
     @State private var settingsOpen = false
+    @Namespace private var settingsZoom
 
     var body: some View {
         // Rebuild every view when the direction changes. Switching it in place
         // leaves text and controls mirrored.
         HomeScreen()
             .environment(\.openStackyardSettings, { settingsOpen = true })
-            .sheet(isPresented: $settingsOpen) { RootView() }
+            .environment(\.settingsZoom, settingsZoom)
+            .fullScreenCover(isPresented: $settingsOpen) {
+                RootView()
+                    .environment(\.closeStackyardSettings, { settingsOpen = false })
+                    .navigationTransition(.zoom(sourceID: SettingsZoom.id, in: settingsZoom))
+            }
             .id(rightToLeft)
             .tint(Color.accessibleBlue)
             .preferredColorScheme(displayMode.colorScheme)
@@ -42,6 +48,7 @@ enum AppTab: String {
 
 struct RootView: View {
     @SceneStorage("tab") private var tab = AppTab.general
+    @Environment(\.closeStackyardSettings) private var close
 
     var body: some View {
         TabView(selection: $tab) {
@@ -59,5 +66,25 @@ struct RootView: View {
             }
         }
         .defaultTabBarPlacement(.sidebar)
+        .accessibilityAction(.escape) { close() }
+    }
+}
+
+extension View {
+    /// The button that closes Settings and returns to the home screen.
+    func settingsCloseButton() -> some View {
+        modifier(SettingsCloseButton())
+    }
+}
+
+private struct SettingsCloseButton: ViewModifier {
+    @Environment(\.closeStackyardSettings) private var close
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(role: .close) { close() }
+            }
+        }
     }
 }
