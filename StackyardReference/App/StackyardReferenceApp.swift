@@ -18,11 +18,14 @@ struct AppShell: View {
     @Environment(\.layoutDirection) private var systemDirection
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
+    @State private var settingsOpen = false
 
     var body: some View {
         // Rebuild every view when the direction changes. Switching it in place
         // leaves text and controls mirrored.
-        RootView()
+        HomeScreen()
+            .environment(\.openStackyardSettings, { settingsOpen = true })
+            .sheet(isPresented: $settingsOpen) { RootView() }
             .id(rightToLeft)
             .tint(Color.accessibleBlue)
             .preferredColorScheme(displayMode.colorScheme)

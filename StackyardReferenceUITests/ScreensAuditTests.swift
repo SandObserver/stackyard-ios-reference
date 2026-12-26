@@ -16,6 +16,25 @@ final class ScreensAuditTests: XCTestCase {
             XCUIDevice.shared.orientation = .landscapeLeft
         }
 
+        XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 10))
+        try check(app, name: "Home")
+
+        let folder = app.buttons["Media"].firstMatch
+        for _ in 0..<3 where !(folder.exists && folder.isHittable) {
+            app.swipeLeft()
+        }
+        try check(app, name: "Home Page 2")
+        folder.tap()
+        XCTAssert(app.buttons["Sonarr"].waitForExistence(timeout: 5))
+        try check(app, name: "Home Folder")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        XCTAssert(app.buttons["Media"].waitForExistence(timeout: 5))
+
+        for _ in 0..<3 where !app.buttons["Settings"].isHittable {
+            app.swipeRight()
+        }
+        app.buttons["Settings"].tap()
+
         for tab in ["General", "Display", "Dashboard", "About"] {
             tabButton(app, tab).tap()
             try check(app, name: tab)

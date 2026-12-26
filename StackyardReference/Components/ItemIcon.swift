@@ -4,9 +4,10 @@ import SwiftUI
 /// or a symbol for widgets and folders. Decorative; the row's text names it.
 struct ItemIcon: View {
     let item: Item
+    var fixedSide: CGFloat?
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
 
-    private var side: CGFloat { min(size, 48) }
+    private var side: CGFloat { fixedSide ?? min(size, 48) }
 
     var body: some View {
         RoundedRectangle(cornerRadius: side * 0.225, style: .continuous)
