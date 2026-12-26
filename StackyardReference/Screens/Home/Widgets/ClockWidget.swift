@@ -6,6 +6,7 @@ struct ClockWidget: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(ConfigStore.self) private var store
 
     private var config: [String: JSONValue] { item.raw["widgetConfig"]?.objectValue ?? [:] }
 
@@ -16,24 +17,50 @@ struct ClockWidget: View {
 
     private var showDate: Bool { config["clockShowDate"]?.boolValue != false }
 
+    private var style: String { config["clockStyle"]?.stringValue ?? "digital" }
+
     var body: some View {
         Group {
             if let zone = timeZone {
+                if style == "analog" {
+                    analog(zone)
+                } else {
+                    TimelineView(.everyMinute) { timeline in
+                        let text = ClockText(language: store.config.settings.language, zone: zone)
+                        Group {
+                            if style == "captain" {
+                                CaptainClockFace(date: timeline.date, text: text, showDate: showDate)
+                            } else {
+                                DigitalClockFace(date: timeline.date, text: text, showDate: showDate)
+                            }
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Clock")
+                        .accessibilityValue(spoken(timeline.date, zone: zone))
+                    }
+                }
+            } else {
+                unknown
+            }
+        }
+        .frame(width: 170, height: 170)
+    }
+
+    private func analog(_ zone: TimeZone) -> some View {
                 TimelineView(schedule) { timeline in
                     face(at: timeline.date, zone: zone)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Clock")
                         .accessibilityValue(spoken(timeline.date, zone: zone))
                 }
-            } else {
+    }
+
+    private var unknown: some View {
                 Text("Unknown timezone")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Clock")
                     .accessibilityValue("Unknown timezone")
-            }
-        }
-        .frame(width: 170, height: 170)
     }
 
     private var schedule: PeriodicTimelineSchedule {
