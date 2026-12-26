@@ -60,10 +60,12 @@ final class ScreensAuditTests: XCTestCase {
         XCTAssert(issues.isEmpty, "Accessibility audit issues:\n" + issues.joined(separator: "\n"))
     }
 
-    /// Scrolls until the row is clear of the tab bar, then taps it.
+    /// Scrolls the Settings list until the row is clear of the tab bar, then
+    /// taps it. The home screen under the Settings sheet has buttons with the
+    /// same names.
     @MainActor
     private func tapRow(_ app: XCUIApplication, startingWith label: String) {
-        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        let row = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
         let limit = app.frame.maxY - 140
         for _ in 0..<10 where !(row.exists && row.isHittable && row.frame.maxY < limit) {
             app.swipeUp()

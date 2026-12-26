@@ -133,6 +133,7 @@ private struct TileLabel: View {
             .foregroundStyle(.white)
             .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
             .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)
     }
 }
