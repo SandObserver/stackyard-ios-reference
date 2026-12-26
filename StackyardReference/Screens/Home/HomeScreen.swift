@@ -42,10 +42,16 @@ struct HomeScreen: View {
                             .accessibilityHidden(true)
                         home(size: size, insets: insets)
                     }
-                    .frame(width: size.width, height: size.height, alignment: .topLeading)
-                    .blur(radius: folderBlurred ? 9 : 0, opaque: true)
-                    .brightness(folderBlurred ? -0.16 : 0)
                     .accessibilityHidden(covered)
+                    FolderBackdrop(
+                        blurred: folderBlurred,
+                        duration: reduceMotion ? 0.2 : (folderBlurred ? 0.05 : 0.1),
+                        delay: reduceMotion || folderBlurred ? 0 : 0.03
+                    )
+                    .overlay(Color.black.opacity(folderBlurred ? 0.16 : 0))
+                    .frame(width: size.width, height: size.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                     if searching {
                         scrim
                             .frame(width: size.width, height: size.height)
@@ -401,6 +407,27 @@ private struct HomeGlass<S: Shape>: ViewModifier {
             content.background(Color(.secondarySystemBackground), in: shape)
         } else {
             content.glassEffect(glass < 0.5 ? .clear : .regular, in: shape)
+        }
+    }
+}
+
+/// A system blur whose strength animates between none and full.
+private struct FolderBackdrop: UIViewRepresentable {
+    let blurred: Bool
+    let duration: Double
+    let delay: Double
+
+    func makeUIView(context: Context) -> UIVisualEffectView {
+        let view = UIVisualEffectView(effect: nil)
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: UIVisualEffectView, context: Context) {
+        guard blurred != (view.effect != nil) else { return }
+        let effect = blurred ? UIBlurEffect(style: .systemUltraThinMaterial) : nil
+        UIView.animate(withDuration: duration, delay: delay, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            view.effect = effect
         }
     }
 }
