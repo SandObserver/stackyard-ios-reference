@@ -12,9 +12,39 @@ struct HomeScreen: View {
     @State private var openFolder: Item?
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
-    @Namespace private var zoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        ZStack {
+            home
+                .blur(radius: openFolder == nil ? 0 : 9)
+                .brightness(openFolder == nil ? 0 : -0.16)
+                .accessibilityHidden(openFolder != nil)
+            if let folder = openFolder {
+                FolderOverlay(folderID: folder.id) { setFolder(nil) }
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+                    .zIndex(1)
+            }
+        }
+        .background {
+            Image("Wallpaper")
+                .resizable()
+                .scaledToFill()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
+        }
+        .environment(\.openFolder, { setFolder($0) })
+        .sheet(item: $editing) { ItemEditor(target: $0) }
+        .rowActionPresenters(actions)
+    }
+
+    private func setFolder(_ folder: Item?) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.15)) {
+            openFolder = folder
+        }
+    }
+
+    private var home: some View {
         GeometryReader { proxy in
             let config = store.config
             let insets = proxy.safeAreaInsets
@@ -43,21 +73,6 @@ struct HomeScreen: View {
                 }
             }
         }
-        .background {
-            Image("Wallpaper")
-                .resizable()
-                .scaledToFill()
-                .ignoresSafeArea()
-                .accessibilityHidden(true)
-        }
-        .environment(\.openFolder, { openFolder = $0 })
-        .environment(\.folderZoom, zoom)
-        .fullScreenCover(item: $openFolder) { folder in
-            FolderOverlay(folderID: folder.id)
-                .navigationTransition(.zoom(sourceID: folder.id, in: zoom))
-        }
-        .sheet(item: $editing) { ItemEditor(target: $0) }
-        .rowActionPresenters(actions)
     }
 
     private func pages(_ grid: HomeGrid, config: StackyardConfig) -> some View {

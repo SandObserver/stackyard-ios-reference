@@ -19,11 +19,12 @@ final class ScreensAuditTests: XCTestCase {
         XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 10))
         try check(app, name: "Home")
 
-        let folder = app.buttons["Media"].firstMatch
-        for _ in 0..<3 where !(folder.exists && folder.isHittable) {
-            app.swipeLeft()
-        }
+        app.swipeLeft()
         try check(app, name: "Home Page 2")
+        app.swipeRight()
+
+        let folder = app.buttons["Media"].firstMatch
+        XCTAssert(folder.waitForExistence(timeout: 5))
         folder.tap()
         XCTAssert(app.buttons["Sonarr"].waitForExistence(timeout: 5))
         try check(app, name: "Home Folder")

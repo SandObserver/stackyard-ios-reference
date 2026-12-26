@@ -2,7 +2,6 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var openFolder: (Item) -> Void = { _ in }
-    @Entry var folderZoom: Namespace.ID?
 }
 
 /// One item on the home grid, drawn by its kind.
@@ -30,6 +29,7 @@ struct AppTile: View {
     let item: Item
     let iconSide: Double
     let showsLabel: Bool
+    var labelOnGlass = false
     @Binding var editing: EditorTarget?
     let actions: RowActions
     @Environment(\.openURL) private var openURL
@@ -46,7 +46,7 @@ struct AppTile: View {
             VStack(spacing: 4) {
                 ItemIcon(item: item, fixedSide: iconSide)
                 if showsLabel {
-                    TileLabel(text: item.label)
+                    TileLabel(text: item.label, onGlass: labelOnGlass)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -67,7 +67,6 @@ struct FolderTile: View {
     let actions: RowActions
     @Environment(ConfigStore.self) private var store
     @Environment(\.openFolder) private var openFolder
-    @Environment(\.folderZoom) private var zoom
 
     var body: some View {
         let children = store.config.children(of: item.id)
@@ -81,7 +80,6 @@ struct FolderTile: View {
                 }
                 .frame(width: iconSide, height: iconSide, alignment: .center)
                 .homeGlass(RoundedRectangle(cornerRadius: iconSide * 0.225, style: .continuous))
-                .zoomSource(id: item.id, in: zoom)
                 if showsLabel {
                     TileLabel(text: item.label)
                 }
@@ -123,15 +121,17 @@ struct WidgetCard: View {
     }
 }
 
-/// An app or folder name on the wallpaper.
+/// An app or folder name: white with a shadow on the wallpaper, the primary
+/// text colour on glass.
 private struct TileLabel: View {
     let text: String
+    var onGlass = false
 
     var body: some View {
         Text(text)
             .font(.caption)
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
+            .foregroundStyle(onGlass ? Color.primary : Color.white)
+            .shadow(color: .black.opacity(onGlass ? 0 : 0.7), radius: 2, y: 1)
             .lineLimit(1)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)
@@ -181,23 +181,12 @@ struct TileMenu: View {
     }
 }
 
-private extension View {
-    @ViewBuilder
-    func zoomSource(id: String, in namespace: Namespace.ID?) -> some View {
-        if let namespace {
-            matchedTransitionSource(id: id, in: namespace)
-        } else {
-            self
-        }
-    }
-}
-
 /// An open folder: its name and apps over the blurred dashboard. A tap
-/// outside the panel, a swipe down or the VoiceOver escape gesture closes it.
+/// outside the panel or the VoiceOver escape gesture closes it.
 struct FolderOverlay: View {
     let folderID: String
+    let close: () -> Void
     @Environment(ConfigStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @ScaledMetric private var iconSide: CGFloat = 60
@@ -208,7 +197,7 @@ struct FolderOverlay: View {
         ZStack {
             Color.clear
                 .contentShape(Rectangle())
-                .onTapGesture { dismiss() }
+                .onTapGesture { close() }
                 .accessibilityHidden(true)
             VStack(spacing: 24) {
                 Text(folder?.label ?? "")
@@ -219,7 +208,7 @@ struct FolderOverlay: View {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 20) {
                         ForEach(children) { child in
-                            AppTile(item: child, iconSide: min(iconSide, 72), showsLabel: true, editing: $editing, actions: actions)
+                            AppTile(item: child, iconSide: min(iconSide, 72), showsLabel: true, labelOnGlass: true, editing: $editing, actions: actions)
                         }
                     }
                     .padding(24)
@@ -231,10 +220,10 @@ struct FolderOverlay: View {
             }
             .padding(24)
         }
-        .presentationBackground(.ultraThinMaterial)
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) { close() }
         .onChange(of: folder == nil) { _, gone in
-            if gone { dismiss() }
+            if gone { close() }
         }
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
