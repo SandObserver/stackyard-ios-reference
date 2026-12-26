@@ -11,6 +11,7 @@ struct HomeScreen: View {
     @Environment(ConfigStore.self) private var store
     @State private var page: Int? = 0
     @State private var openFolder: Item?
+    @State private var closingFolder: String?
     @State private var searching = false
     @State private var folderFrames = FolderFrames()
     @State private var editing: EditorTarget?
@@ -37,10 +38,13 @@ struct HomeScreen: View {
                             .clipped()
                             .accessibilityHidden(true)
                         home(size: size, insets: insets)
-                            .blur(radius: openFolder == nil ? 0 : 9)
-                            .brightness(openFolder == nil ? 0 : -0.16)
                     }
                     .accessibilityHidden(covered)
+                    if openFolder != nil {
+                        folderScrim
+                            .frame(width: size.width, height: size.height)
+                            .transition(.opacity)
+                    }
                     if searching {
                         scrim
                             .frame(width: size.width, height: size.height)
@@ -64,6 +68,7 @@ struct HomeScreen: View {
         }
         .environment(\.openFolder, { setFolder($0) })
         .environment(\.folderFrames, folderFrames)
+        .environment(\.hiddenFolderID, openFolder?.id ?? closingFolder)
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
     }
@@ -78,6 +83,14 @@ struct HomeScreen: View {
             .overlay(colorScheme == .dark
                 ? Color.black.opacity(0.62)
                 : Color(red: 242 / 255, green: 242 / 255, blue: 247 / 255).opacity(0.9))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private var folderScrim: some View {
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .overlay(Color.black.opacity(0.16))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -98,8 +111,12 @@ struct HomeScreen: View {
     }
 
     private func setFolder(_ folder: Item?) {
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.35, bounce: 0.15)) {
+        let closing = folder == nil ? openFolder?.id : nil
+        closingFolder = closing
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.45)) {
             openFolder = folder
+        } completion: {
+            if closingFolder == closing { closingFolder = nil }
         }
     }
 

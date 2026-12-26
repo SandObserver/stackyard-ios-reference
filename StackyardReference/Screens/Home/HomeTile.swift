@@ -5,6 +5,7 @@ extension EnvironmentValues {
     @Entry var settingsZoom: Namespace.ID?
     @Entry var folderFrames: FolderFrames?
     @Entry var folderReveal: Double = 1
+    @Entry var hiddenFolderID: String?
 }
 
 /// Where each folder icon sits on screen. Written while the grid scrolls, so
@@ -119,6 +120,7 @@ struct FolderTile: View {
     @Environment(ConfigStore.self) private var store
     @Environment(\.openFolder) private var openFolder
     @Environment(\.folderFrames) private var folderFrames
+    @Environment(\.hiddenFolderID) private var hiddenFolderID
 
     var body: some View {
         let children = Array(store.config.children(of: item.id).prefix(9))
@@ -147,6 +149,8 @@ struct FolderTile: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [id = item.id] rect in
                     folderFrames?.rects[id] = rect
                 }
+                .opacity(hiddenFolderID == item.id ? 0 : 1)
+                .transaction { $0.animation = nil }
                 if showsLabel {
                     TileLabel(text: item.label)
                 }
