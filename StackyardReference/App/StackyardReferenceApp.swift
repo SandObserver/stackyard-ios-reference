@@ -53,6 +53,8 @@ struct AppShell: View {
                 guard scenePhase == .active, store.client != nil else { return }
                 await store.pollLive()
             }
+            .onChange(of: store.config) { store.scheduleSave() }
+            .saveNoticeAlert()
             .onChange(of: store.source) { _, source in
                 if source == nil { settingsOpen = false }
             }
@@ -89,6 +91,7 @@ struct RootView: View {
         }
         .tint(Color.accentStrong)
         .sidebarOnWideScreens()
+        .saveNoticeAlert()
         .accessibilityAction(.escape) { close() }
     }
 }
@@ -134,7 +137,7 @@ private struct ServerProblem: View {
     @Environment(ConfigStore.self) private var store
 
     var body: some View {
-        if store.isReadOnly, store.config.items.isEmpty {
+        if store.isServer, store.config.items.isEmpty {
             if let error = store.lastError {
                 ContentUnavailableView {
                     Label("Can't Load Dashboard", systemImage: "exclamationmark.triangle")
@@ -151,6 +154,26 @@ private struct ServerProblem: View {
                     .padding(24)
                     .background(.regularMaterial, in: .rect(cornerRadius: 20))
             }
+        }
+    }
+}
+
+extension View {
+    /// Shows what went wrong with the last save to the server.
+    func saveNoticeAlert() -> some View {
+        modifier(SaveNoticeAlert())
+    }
+}
+
+private struct SaveNoticeAlert: ViewModifier {
+    @Environment(ConfigStore.self) private var store
+
+    func body(content: Content) -> some View {
+        @Bindable var store = store
+        content.alert(store.notice?.title ?? "", isPresented: Binding { store.notice != nil } set: { if !$0 { store.notice = nil } }, presenting: store.notice) { _ in
+            Button("OK") {}
+        } message: { notice in
+            Text(notice.message)
         }
     }
 }

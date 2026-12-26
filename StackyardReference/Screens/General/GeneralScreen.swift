@@ -51,16 +51,19 @@ struct GeneralScreen: View {
                 }
 
                 Section(titled: "Security") {
-                    Toggle("Password Protection", isOn: passwordProtection)
-                    .tint(Color.success)
-                    if settings.passwordProtection {
-                        Button("Change Password…") { settingPassword = true }
+                    Group {
+                        Toggle("Password Protection", isOn: passwordProtection)
+                        .tint(Color.success)
+                        if settings.passwordProtection {
+                            Button("Change Password…") { settingPassword = true }
+                        }
+                        NavigationLink {
+                            LoginServiceScreen()
+                        } label: {
+                            ValueRow("Login Service", value: "Not set")
+                        }
                     }
-                    NavigationLink {
-                        LoginServiceScreen()
-                    } label: {
-                        ValueRow("Login Service", value: "Not set")
-                    }
+                    .disabled(store.isServer)
                     NavigationLink {
                         AllowedAddressesScreen()
                     } label: {
@@ -71,7 +74,13 @@ struct GeneralScreen: View {
                         )
                     }
                     Button("Sign Out All Devices", role: .destructive) { confirmSignOutAll = true }
-                        .foregroundStyle(Color.accessibleRed)
+                        .foregroundStyle(store.isServer ? Color.accessibleSecondary : Color.accessibleRed)
+                        .disabled(store.isServer)
+                    if store.isServer {
+                        Text("Change the password, login service and sign-ins in Stackyard on the web.")
+                            .font(.footnote)
+                            .foregroundStyle(Color.accessibleSecondary)
+                    }
                 }
 
                 Section(titled: "Backup") {
@@ -83,9 +92,12 @@ struct GeneralScreen: View {
                             Text("Export Backup")
                         }
                     }
-                    Button("Import Backup…") { importingBackup = true }
-                    Button("Import from Another Dashboard…") { importingForeign = true }
-                    Button("Import from Docker Labels") { notice = .noDocker }
+                    Group {
+                        Button("Import Backup…") { importingBackup = true }
+                        Button("Import from Another Dashboard…") { importingForeign = true }
+                        Button("Import from Docker Labels") { notice = .noDocker }
+                    }
+                    .disabled(store.isServer)
                 }
 
                 Section(titled: "Diagnostics") {
@@ -97,8 +109,6 @@ struct GeneralScreen: View {
                     .tint(Color.accessibleSecondary)
                 }
             }
-            .disabled(store.isReadOnly)
-            .navigationSubtitle(store.isReadOnly ? "View Only" : "")
             .navigationTitle("General")
             .settingsCloseButton()
             .sheet(isPresented: $settingPassword) {

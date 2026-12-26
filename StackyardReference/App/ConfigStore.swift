@@ -7,8 +7,8 @@ nonisolated enum DashboardSource: Equatable, Sendable {
     case server(URL)
 }
 
-/// Owns the config the screens read. It is either the bundled demo or a
-/// Stackyard server's dashboard, which is read only for now.
+/// Owns the config the screens read and edit. It is either the bundled demo
+/// or a Stackyard server's dashboard, which saves back to the server.
 @Observable
 final class ConfigStore {
     var config: StackyardConfig
@@ -20,7 +20,11 @@ final class ConfigStore {
     private(set) var iconLoader: IconLoader?
     private(set) var badges: [String: BadgeReading] = [:]
     private(set) var unhealthy: Set<String> = []
+    private(set) var saving = false
+    var notice: SaveNotice?
     private var etag: String?
+    private var baseline: StackyardConfig?
+    private var saveTask: Task<Void, Never>?
 
     private static let serverKey = "server.url"
     private static let demoKey = "server.demo"
@@ -30,10 +34,9 @@ final class ConfigStore {
         self.source = source
     }
 
-    var isReadOnly: Bool {
-        if case .server = source { return true }
-        return false
-    }
+    var isServer: Bool { client != nil }
+
+    private var isDirty: Bool { baseline != nil && config != baseline }
 
     /// The store for this launch: the saved server, the demo, or nothing yet.
     static func restored() -> ConfigStore {
@@ -75,6 +78,8 @@ final class ConfigStore {
         UserDefaults.standard.set(true, forKey: Self.demoKey)
         client = nil
         iconLoader = nil
+        baseline = nil
+        saveTask?.cancel()
         etag = nil
         lastError = nil
         config = Self.demoConfig()
@@ -96,6 +101,7 @@ final class ConfigStore {
         UserDefaults.standard.removeObject(forKey: Self.demoKey)
         self.client = client
         config = loaded.config
+        baseline = loaded.config
         etag = loaded.etag
         serverVersion = loaded.version
         lastError = nil
@@ -122,6 +128,8 @@ final class ConfigStore {
         UserDefaults.standard.removeObject(forKey: Self.demoKey)
         client = nil
         iconLoader = nil
+        baseline = nil
+        saveTask?.cancel()
         etag = nil
         lastError = nil
         config = StackyardConfig()
@@ -131,7 +139,7 @@ final class ConfigStore {
     /// Reloads the server's dashboard. Signs in again with the saved password
     /// when the session has ended.
     func refresh() async {
-        guard let client, !loading else { return }
+        guard let client, !loading, !saving, !isDirty else { return }
         loading = true
         defer { loading = false }
         do {
@@ -153,8 +161,54 @@ final class ConfigStore {
         }
     }
 
+    // MARK: Saving
+
+    /// Saves a server dashboard shortly after the last edit, as iOS Settings
+    /// applies changes without a Save button.
+    func scheduleSave() {
+        guard isServer, isDirty else { return }
+        saveTask?.cancel()
+        saveTask = Task {
+            try? await Task.sleep(for: .milliseconds(800))
+            guard !Task.isCancelled else { return }
+            await save()
+        }
+    }
+
+    private func save() async {
+        guard let client, let base = baseline, config != base, !saving else { return }
+        saving = true
+        defer { saving = false }
+        let sending = config
+        do {
+            let reply = try await client.saveConfig(sending)
+            var saved = sending
+            saved.rev = reply.rev
+            if config == sending { config = saved } else { config.rev = reply.rev }
+            baseline = saved
+            let lost = (reply.withheld ?? []) + (reply.missing ?? [])
+            if !lost.isEmpty {
+                notice = .secretsNotKept(lost.map(\.label))
+            }
+            if config != saved { scheduleSave() }
+        } catch {
+            if case .server(409, _) = error {
+                notice = .changedElsewhere
+            } else {
+                notice = .notSaved(error.message)
+            }
+            baseline = nil
+            etag = nil
+            if let loaded = try? await client.config(etag: nil) {
+                config = loaded.config
+                baseline = loaded.config
+                etag = loaded.etag
+            }
+        }
+    }
+
     func badge(for item: Item) -> BadgeVisual? {
-        guard isReadOnly else { return nil }
+        guard isServer else { return nil }
         return BadgeVisual.of(item, settings: config.settings, unhealthy: unhealthy, badges: badges, items: config.items)
     }
 
@@ -211,10 +265,38 @@ final class ConfigStore {
     private func reload(_ client: ServerClient) async throws(ServerError) {
         if let loaded = try await client.config(etag: etag) {
             config = loaded.config
+            baseline = loaded.config
             etag = loaded.etag
             serverVersion = loaded.version
         }
         lastError = nil
         if iconLoader == nil { await loadIcons(client) }
+    }
+}
+
+nonisolated enum SaveNotice: Identifiable, Equatable, Sendable {
+    case changedElsewhere
+    case notSaved(String)
+    case secretsNotKept([String])
+
+    var id: String { title }
+
+    var title: String {
+        switch self {
+        case .changedElsewhere: "Changed Somewhere Else"
+        case .notSaved: "Change Not Saved"
+        case .secretsNotKept: "Enter Credentials Again"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .changedElsewhere:
+            "The dashboard was changed on another device. Your last change wasn't saved. The latest dashboard is shown."
+        case .notSaved(let reason):
+            "\(reason) The dashboard was reloaded from the server."
+        case .secretsNotKept(let labels):
+            "The stored credentials for \(labels.formatted(.list(type: .and))) weren't kept, because where they are sent changed. Enter them again in Stackyard on the web."
+        }
     }
 }

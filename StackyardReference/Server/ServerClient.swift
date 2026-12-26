@@ -170,6 +170,29 @@ nonisolated final class ServerClient: Sendable {
         }
     }
 
+    nonisolated struct SaveReply: Decodable, Sendable {
+        struct Named: Decodable, Sendable {
+            let id: String
+            let label: String
+        }
+        let rev: Int
+        let withheld: [Named]?
+        let missing: [Named]?
+    }
+
+    /// Replaces the server's config. Fails with status 409 when the server's
+    /// revision is newer than `config.rev`.
+    func saveConfig(_ config: StackyardConfig) async throws(ServerError) -> SaveReply {
+        let body: Data
+        do { body = try JSONEncoder().encode(config) } catch { throw .server(status: 0, message: "The dashboard couldn't be prepared for saving.") }
+        let (data, response) = try await send("/api/config", method: "POST", body: body)
+        try check(data, response)
+        guard let reply = try? JSONDecoder().decode(SaveReply.self, from: data) else {
+            throw .server(status: response.statusCode, message: "The server's answer couldn't be read.")
+        }
+        return reply
+    }
+
     /// Bytes at a URL, or nil on any failure.
     func data(at url: URL) async -> Data? {
         var request = URLRequest(url: url)

@@ -52,7 +52,6 @@ struct DisplayScreen: View {
                     Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
                     .tint(Color.success)
                 }
-                .disabled(store.isReadOnly)
 
                 Section(titled: "Wallpaper") {
                     Picker("Source", selection: $store.config.settings.wallpaperSource) {
@@ -62,6 +61,7 @@ struct DisplayScreen: View {
                     switch settings.wallpaperSource {
                     case .unsplash:
                         FieldRow(title: "API Key", text: $unsplashKey, prompt: "Paste your Unsplash API key", secure: true)
+                            .disabled(store.isServer)
                         FieldRow(title: "Collection ID", text: $store.config.settings.wallpaperCollection)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
@@ -70,6 +70,7 @@ struct DisplayScreen: View {
                             Spacer()
                             ConfirmingButton(title: "Shuffle", doneTitle: "Shuffled") {}
                                 .buttonStyle(.borderless)
+                                .disabled(store.isServer)
                         }
                     case .url:
                         HStack {
@@ -77,6 +78,7 @@ struct DisplayScreen: View {
                             Spacer(minLength: 8)
                             PhotosPicker("Upload", selection: $photo, matching: .images)
                                 .buttonStyle(.borderless)
+                                .disabled(store.isServer)
                         }
                         FieldRow(title: "Image URL", text: $store.config.settings.wallpaperUrl)
                             .keyboardType(.URL)
@@ -99,7 +101,6 @@ struct DisplayScreen: View {
                     }
                     .accessibilityValue(Text(settings.wallpaperBrightness, format: .percent.precision(.fractionLength(0))))
                 }
-                .disabled(store.isReadOnly)
 
                 Section {
                     Toggle("Reduce Transparency", isOn: systemReduceTransparency ? .constant(true) : $reduceTransparency)

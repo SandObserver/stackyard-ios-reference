@@ -62,6 +62,12 @@ nonisolated struct StackyardConfig: Codable, Hashable, Sendable {
 
     var schemaVersion: Int { Int(rest["_schemaVersion"]?.doubleValue ?? 1) }
 
+    /// The server's revision. A save must send the one it last read.
+    var rev: Int? {
+        get { rest["_rev"]?.doubleValue.map { Int($0) } }
+        set { rest["_rev"] = newValue.map { .number(Double($0)) } }
+    }
+
     // MARK: Reading
 
     func item(_ id: String) -> Item? {

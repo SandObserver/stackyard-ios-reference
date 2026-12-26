@@ -35,8 +35,8 @@ struct AboutScreen: View {
                         Button("Connect to a Server") { Task { await store.disconnect() } }
                     }
                 } footer: {
-                    if store.isReadOnly {
-                        Text("A server's dashboard is view only here. Edit it in Stackyard on the web.")
+                    if store.isServer {
+                        Text(store.saving ? "Saving…" : "Changes save to this server.")
                             .foregroundStyle(Color.accessibleSecondary)
                     }
                 }

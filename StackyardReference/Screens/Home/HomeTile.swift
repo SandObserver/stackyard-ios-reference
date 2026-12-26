@@ -317,16 +317,6 @@ struct TileMenu: View {
     @Environment(ConfigStore.self) private var store
 
     var body: some View {
-        if store.isReadOnly {
-            if let href = item.href, let url = URL(string: href) {
-                ShareLink(item: url) { Label("Share Link", image: "sy-external") }
-            }
-        } else {
-            editActions
-        }
-    }
-
-    @ViewBuilder private var editActions: some View {
         Button { editing = .edit(item) } label: {
             Label(editTitle, image: "sy-edit")
         }
