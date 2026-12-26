@@ -239,6 +239,7 @@ struct WidgetCard: View {
         case "dashboard-switch": DashboardSwitchWidget(item: item)
         case "backup": BackupWidget(item: item)
         case "github": GitHubWidget(item: item)
+        case "upnext": UpNextWidget(item: item)
         default:
             VStack(spacing: 8) {
                 StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)

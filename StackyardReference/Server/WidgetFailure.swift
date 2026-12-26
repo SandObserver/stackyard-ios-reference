@@ -49,22 +49,39 @@ nonisolated struct WidgetFailure: Equatable, Sendable {
     }
 }
 
-/// The web's .wt-cap: a 12 pt glyph and a bold 11 pt line.
+/// The web's .wt-cap: a 12 pt glyph and an 11 pt medium line, cut after two lines.
 struct WidgetFailureCaption: View {
-    let failure: WidgetFailure
+    let glyph: String?
+    let line: String
+    var center = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
+    init(failure: WidgetFailure) {
+        glyph = failure.glyph
+        line = failure.line
+    }
+
+    init(glyph: String?, line: String, center: Bool = false) {
+        self.glyph = glyph
+        self.line = line
+        self.center = center
+    }
+
     var body: some View {
         HStack(spacing: 5) {
-            Image(failure.glyph)
-                .resizable()
-                .frame(width: 12, height: 12)
-                .opacity(0.85)
-                .accessibilityHidden(true)
-            Text(failure.line)
-                .font(.system(size: 11, weight: .bold))
-                .lineLimit(1)
+            if let glyph {
+                Image(glyph)
+                    .resizable()
+                    .frame(width: 12, height: 12)
+                    .opacity(0.85)
+                    .accessibilityHidden(true)
+            }
+            Text(line)
+                .font(.system(size: 11, weight: .medium))
+                .lineSpacing(11 * 1.3 - 13.1)
+                .lineLimit(2)
+                .multilineTextAlignment(center ? .center : .leading)
         }
         .foregroundStyle(ink)
     }
