@@ -15,44 +15,50 @@ struct HomeScreen: View {
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        // Measure the screen once. Every position below is from the screen's
-        // edges, so the Dock and an open folder never move after they appear.
-        GeometryReader { proxy in
-            let insets = proxy.safeAreaInsets
-            let size = CGSize(
-                width: proxy.size.width + insets.leading + insets.trailing,
-                height: proxy.size.height + insets.top + insets.bottom
-            )
-            ZStack(alignment: .topLeading) {
-                home(size: size, insets: insets)
-                    .blur(radius: covered ? (searching ? 20 : 9) : 0)
-                    .brightness(covered ? -0.16 : 0)
+        ZStack {
+            // Measure the screen once. Every position below is from the screen's
+            // edges, so the Dock and an open folder never move after they appear.
+            GeometryReader { proxy in
+                let insets = proxy.safeAreaInsets
+                let size = CGSize(
+                    width: proxy.size.width + insets.leading + insets.trailing,
+                    height: proxy.size.height + insets.top + insets.bottom
+                )
+                ZStack(alignment: .topLeading) {
+                    ZStack(alignment: .topLeading) {
+                        Image("Wallpaper")
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: size.width, height: size.height)
+                            .clipped()
+                            .accessibilityHidden(true)
+                        home(size: size, insets: insets)
+                            .blur(radius: openFolder == nil ? 0 : 9)
+                            .brightness(openFolder == nil ? 0 : -0.16)
+                    }
+                    .blur(radius: searching ? 20 : 0, opaque: true)
+                    .saturation(searching ? 1.8 : 1)
+                    .colorMultiply(searching && colorScheme == .dark ? Color(white: 0.76) : .white)
+                    .overlay { if searching { scrim } }
                     .accessibilityHidden(covered)
-                if searching {
-                    HomeSearch { setSearch(false) }
-                        .padding(.top, insets.top)
-                        .padding(.bottom, insets.bottom > 0 ? 0 : 8)
-                        .frame(width: size.width, height: size.height)
-                        .transition(.opacity)
-                        .zIndex(2)
+                    if let folder = openFolder {
+                        FolderOverlay(folderID: folder.id, size: size, insets: insets) { setFolder(nil) }
+                            .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+                            .zIndex(1)
+                    }
                 }
-                if let folder = openFolder {
-                    FolderOverlay(folderID: folder.id, size: size, insets: insets) { setFolder(nil) }
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
-                        .zIndex(1)
-                }
-            }
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .ignoresSafeArea()
-        }
-        .background {
-            Image("Wallpaper")
-                .resizable()
-                .scaledToFill()
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .ignoresSafeArea()
-                .accessibilityHidden(true)
+            }
+            .ignoresSafeArea(.keyboard)
+            if searching {
+                HomeSearch { setSearch(false) }
+                    .transition(.opacity)
+                    .zIndex(2)
+            }
         }
         .environment(\.openFolder, { setFolder($0) })
         .sheet(item: $editing) { ItemEditor(target: $0) }
@@ -60,6 +66,14 @@ struct HomeScreen: View {
     }
 
     private var covered: Bool { openFolder != nil || searching }
+
+    /// The web's --spot-scrim over the blurred screen.
+    private var scrim: some View {
+        (colorScheme == .dark
+            ? Color.black.opacity(0.62)
+            : Color(red: 242 / 255, green: 242 / 255, blue: 247 / 255).opacity(0.9))
+            .allowsHitTesting(false)
+    }
 
     private func setSearch(_ on: Bool) {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { searching = on }

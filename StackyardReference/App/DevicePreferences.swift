@@ -52,9 +52,12 @@ struct Language: Identifiable {
 }
 
 /// Text and control colours that reach WCAG 4.5:1 on every row and grouped
-/// background, in Light and Dark. Stock system grey, red and blue do not.
+/// background, in Light and Dark. Accent, strong accent and success are the
+/// web's --accent, --accent-strong and success green.
 extension Color {
-    static let accessibleBlue = dynamic(light: 0x0040DD, dark: 0x5CB8FF)
+    static let accent = dynamic(light: 0x0071A4, dark: 0x00D2E0)
+    static let accentStrong = dynamic(light: 0x00587E, dark: 0x3BDDEC)
+    static let success = dynamic(light: 0x238539, dark: 0x30D158)
     static let accessibleRed = dynamic(light: 0xD70015, dark: 0xFF6165)
     static let accessibleSecondary = dynamic(light: 0x6C6C70, dark: 0xA3A3A8)
 

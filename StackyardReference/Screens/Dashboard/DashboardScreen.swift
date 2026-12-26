@@ -171,7 +171,7 @@ struct ItemRow: View {
                 Button { actions.deleting = item } label: { Label("Delete", image: "sy-trash") }
                     .tint(Color.swipeRed)
             }
-            if item.kind != .folder {
+            if item.kind == .app {
                 Button { actions.moving = item } label: { Label("Move", image: "sy-folder") }
                     .tint(Color.swipeIndigo)
             }

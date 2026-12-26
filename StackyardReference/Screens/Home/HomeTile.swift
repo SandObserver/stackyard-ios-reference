@@ -255,7 +255,7 @@ struct TileMenu: View {
                 Label(item.isDocked ? "Remove from Dock" : "Add to Dock", image: item.isDocked ? "sy-unpin" : "sy-pin")
             }
         }
-        if item.kind != .folder && !item.isSystem {
+        if item.kind == .app && !item.isSystem {
             Button { actions.moving = item } label: {
                 Label("Move to Folder", image: "sy-folder")
             }

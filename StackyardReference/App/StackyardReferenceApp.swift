@@ -33,7 +33,8 @@ struct AppShell: View {
                     .navigationTransition(.zoom(sourceID: SettingsZoom.id, in: settingsZoom))
             }
             .id(rightToLeft)
-            .tint(Color.accessibleBlue)
+            .tint(Color.accent)
+            .toggleStyle(SuccessSwitch())
             .preferredColorScheme(displayMode.colorScheme)
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
@@ -53,20 +54,30 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $tab) {
             Tab("General", image: "sy-general", value: AppTab.general) {
-                GeneralScreen()
+                GeneralScreen().tint(Color.accent)
             }
             Tab("Display", image: "sy-appearance", value: AppTab.display) {
-                DisplayScreen()
+                DisplayScreen().tint(Color.accent)
             }
             Tab("Dashboard", image: "sy-dashboard", value: AppTab.dashboard) {
-                DashboardScreen()
+                DashboardScreen().tint(Color.accent)
             }
             Tab("About", image: "sy-info", value: AppTab.about) {
-                AboutScreen()
+                AboutScreen().tint(Color.accent)
             }
         }
+        .tint(Color.accentStrong)
         .sidebarOnWideScreens()
         .accessibilityAction(.escape) { close() }
+    }
+}
+
+/// The iOS switch in the web's success green.
+struct SuccessSwitch: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Toggle(configuration)
+            .toggleStyle(.switch)
+            .tint(Color.success)
     }
 }
 
