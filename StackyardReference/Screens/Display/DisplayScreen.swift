@@ -22,9 +22,11 @@ struct DisplayScreen: View {
                     Picker("Display Mode", selection: $displayMode) {
                         ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     Picker("Icons & Widgets", selection: $iconStyle) {
                         ForEach(IconStyle.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     Slider(value: $glass, in: 0...1) {
                         Text("Glass")
                     } minimumValueLabel: {
@@ -44,6 +46,7 @@ struct DisplayScreen: View {
                     Picker("Show App Names", selection: $store.config.settings.labelsMode) {
                         ForEach(LabelsMode.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     Toggle("Type to Search", isOn: $store.config.settings.typeToSearch)
                     Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
                 }
@@ -52,6 +55,7 @@ struct DisplayScreen: View {
                     Picker("Source", selection: $store.config.settings.wallpaperSource) {
                         ForEach(WallpaperSource.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     switch settings.wallpaperSource {
                     case .unsplash:
                         FieldRow(title: "API Key", text: $unsplashKey, prompt: "Paste your Unsplash API key", secure: true)
@@ -79,6 +83,7 @@ struct DisplayScreen: View {
                         Picker("Fit", selection: $store.config.settings.wallpaperFit) {
                             ForEach(WallpaperFit.allCases) { Text($0.title).tag($0) }
                         }
+                        .tint(Color.accessibleSecondary)
                     case .color:
                         ColorPicker("Color", selection: wallpaperColor, supportsOpacity: false)
                     }

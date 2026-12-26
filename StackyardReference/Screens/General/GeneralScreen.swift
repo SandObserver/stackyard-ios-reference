@@ -22,6 +22,7 @@ struct GeneralScreen: View {
                             Text(language.name).tag(language.code)
                         }
                     }
+                    .tint(Color.accessibleSecondary)
                 }
 
                 Section(titled: "Monitoring") {
@@ -90,6 +91,7 @@ struct GeneralScreen: View {
                             Text(level.title).tag(level)
                         }
                     }
+                    .tint(Color.accessibleSecondary)
                 }
             }
             .navigationTitle("General")

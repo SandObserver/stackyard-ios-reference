@@ -39,11 +39,12 @@ struct HomeScreen: View {
                             .blur(radius: openFolder == nil ? 0 : 9)
                             .brightness(openFolder == nil ? 0 : -0.16)
                     }
-                    .blur(radius: searching ? 20 : 0, opaque: true)
-                    .saturation(searching ? 1.8 : 1)
-                    .colorMultiply(searching && colorScheme == .dark ? Color(white: 0.76) : .white)
-                    .overlay { if searching { scrim } }
                     .accessibilityHidden(covered)
+                    if searching {
+                        scrim
+                            .frame(width: size.width, height: size.height)
+                            .transition(.opacity)
+                    }
                     if let folder = openFolder {
                         FolderOverlay(folderID: folder.id, size: size, insets: insets) { setFolder(nil) }
                             .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
@@ -67,12 +68,16 @@ struct HomeScreen: View {
 
     private var covered: Bool { openFolder != nil || searching }
 
-    /// The web's --spot-scrim over the blurred screen.
+    /// One frosted sheet over the whole screen, tinted with the web's
+    /// --spot-scrim.
     private var scrim: some View {
-        (colorScheme == .dark
-            ? Color.black.opacity(0.62)
-            : Color(red: 242 / 255, green: 242 / 255, blue: 247 / 255).opacity(0.9))
+        Rectangle()
+            .fill(.ultraThinMaterial)
+            .overlay(colorScheme == .dark
+                ? Color.black.opacity(0.62)
+                : Color(red: 242 / 255, green: 242 / 255, blue: 247 / 255).opacity(0.9))
             .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private func setSearch(_ on: Bool) {

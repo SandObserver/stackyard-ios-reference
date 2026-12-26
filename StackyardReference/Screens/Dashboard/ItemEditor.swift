@@ -111,6 +111,7 @@ struct ItemEditor: View {
                     Text("Light").tag("light")
                     Text("Custom").tag("custom")
                 }
+                .tint(Color.accessibleSecondary)
                 if tileColor.wrappedValue == "custom" {
                     ColorPicker("Custom Color", selection: customColor, supportsOpacity: false)
                 }
@@ -172,6 +173,7 @@ struct ItemEditor: View {
                     Text("Guest \(guest)").tag(guest)
                 }
             }
+            .tint(Color.accessibleSecondary)
         }
     }
 
@@ -216,6 +218,7 @@ struct ItemEditor: View {
                 Text("Large").tag(WidgetSize.large)
                 Text("Extra Large").tag(WidgetSize.xlarge)
             }
+            .tint(Color.accessibleSecondary)
         }
     }
 
