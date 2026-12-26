@@ -13,9 +13,14 @@ struct DNSWidget: View {
         let color: Color
     }
 
-    private let total = 49_000
-    private var blocked: Int { Int((Double(total) * 0.19).rounded()) }
-    private var cached: Int { Int((Double(total) * 0.31).rounded()) }
+    @State private var live: DNSStats?
+
+    private var total: Int { live?.num_dns_queries ?? 49_000 }
+    private var blocked: Int {
+        guard let live else { return Int((Double(total) * 0.19).rounded()) }
+        return live.num_blocked_filtering + (live.num_replaced_safebrowsing ?? 0) + (live.num_replaced_parental ?? 0)
+    }
+    private var cached: Int { live.map { $0.num_cached ?? 0 } ?? Int((Double(total) * 0.31).rounded()) }
     private var allowed: Int { max(0, total - blocked - cached) }
     private var percent: Int { total > 0 ? Int((Double(blocked) / Double(total) * 100).rounded()) : 0 }
 
@@ -98,6 +103,7 @@ struct DNSWidget: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.label.isEmpty ? "DNS filtering" : item.label)
         .accessibilityValue("\(percent) percent of queries blocked")
+        .widgetPoll(item, endpoint: "stats", every: .seconds(30), into: $live)
     }
 
     private var flow: some View {
@@ -215,4 +221,12 @@ private struct LegendLayout: Layout {
         if !current.indices.isEmpty { rows.append(current) }
         return rows
     }
+}
+
+nonisolated private struct DNSStats: Decodable, Sendable {
+    let num_dns_queries: Int
+    let num_blocked_filtering: Int
+    let num_replaced_safebrowsing: Int?
+    let num_replaced_parental: Int?
+    let num_cached: Int?
 }

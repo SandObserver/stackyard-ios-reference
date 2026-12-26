@@ -2,6 +2,8 @@ import SwiftUI
 
 struct AboutScreen: View {
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
+    @Environment(ConfigStore.self) private var store
+    @State private var confirmSignOut = false
 
     private struct LinkRow: Identifiable {
         let title: String
@@ -21,7 +23,25 @@ struct AboutScreen: View {
         NavigationStack {
             Form {
                 Section {
-                    ValueRow("Version", value: "1.28.0 (sample)")
+                    switch store.source {
+                    case .server(let url):
+                        ValueRow("Server", value: url.absoluteString)
+                        if let version = store.serverVersion {
+                            ValueRow("Version", value: version)
+                        }
+                        Button("Sign Out", role: .destructive) { confirmSignOut = true }
+                    default:
+                        ValueRow("Dashboard", value: "Demo")
+                        Button("Connect to a Server") { Task { await store.disconnect() } }
+                    }
+                } footer: {
+                    if store.isReadOnly {
+                        Text("A server's dashboard is view only here. Edit it in Stackyard on the web.")
+                            .foregroundStyle(Color.accessibleSecondary)
+                    }
+                }
+                .confirmationDialog("Sign out of this server?", isPresented: $confirmSignOut, titleVisibility: .visible) {
+                    Button("Sign Out", role: .destructive) { Task { await store.disconnect() } }
                 }
 
                 Section {

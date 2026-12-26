@@ -2,11 +2,13 @@ import SwiftUI
 
 struct WeatherWidget: View {
     let item: Item
+    @State private var live: WeatherReading?
 
-    private let city = "San Francisco"
-    private let condition = "Mostly Clear"
-    private let temp = 21
-    private let isDay = true
+    private var city: String { live?.city ?? "San Francisco" }
+    private var condition: String { live.map { WeatherReading.label(code: $0.code, condition: $0.condition) } ?? "Mostly Clear" }
+    private var temp: Int { live?.temp ?? 21 }
+    private var isDay: Bool { live?.isDay ?? true }
+    private var celsius: Double { live?.units == "f" ? (Double(temp) - 32) * 5 / 9 : Double(temp) }
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -25,7 +27,7 @@ struct WeatherWidget: View {
                     .font(.system(size: 42, weight: .bold))
                     .monospacedDigit()
                     .tracking(-0.42)
-                    .foregroundStyle(WeatherArt.tempColor(Double(temp), lightCard: isDay))
+                    .foregroundStyle(WeatherArt.tempColor(celsius, lightCard: isDay))
                     .lineLimit(1)
                     .frame(height: 42)
             }
@@ -37,6 +39,51 @@ struct WeatherWidget: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Weather")
         .accessibilityValue("\(city), \(condition), \(temp) degrees")
+        .widgetPoll(item, endpoint: "weather", every: .seconds(600), into: $live)
+    }
+}
+
+nonisolated private struct WeatherReading: Decodable, Sendable {
+    let temp: Int
+    let units: String?
+    let code: Int
+    let condition: String?
+    let isDay: Bool
+    let city: String?
+
+    /// Same mapping as the web widget's mapCode.
+    static func label(code: Int, condition: String?) -> String {
+        switch code {
+        case 0: return "Clear"
+        case 1: return "Mostly Clear"
+        case 2: return "Partly Cloudy"
+        case 3: return "Cloudy"
+        case 4: return condition == "ash" ? "Volcanic Ash" : "Smoke"
+        case 5: return "Haze"
+        default: break
+        }
+        if condition == "sand" { return "Sand" }
+        switch code {
+        case 6...9, 30...35: return "Dust"
+        case 10: return "Mist"
+        case 18: return "Squalls"
+        case 19: return "Tornado"
+        case 45: return "Fog"
+        case 48: return "Rime Fog"
+        case 56, 57: return "Freezing Drizzle"
+        case 51...55: return "Drizzle"
+        case 66, 67: return "Freezing Rain"
+        case 68, 69: return "Rain and Snow"
+        case 61...65: return "Rain"
+        case 77: return "Snow Grains"
+        case 79: return "Sleet"
+        case 80...82: return "Showers"
+        case 71...76: return "Snow"
+        case 85, 86: return "Snow Showers"
+        case 96, 99: return "Hailstorm"
+        case 95...: return "Thunderstorm"
+        default: return "Cloudy"
+        }
     }
 }
 

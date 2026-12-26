@@ -34,12 +34,7 @@ struct HomeScreen: View {
                 )
                 ZStack(alignment: .topLeading) {
                     ZStack(alignment: .topLeading) {
-                        Image("Wallpaper")
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: size.width, height: size.height)
-                            .clipped()
-                            .accessibilityHidden(true)
+                        HomeWallpaper(size: size)
                         home(size: size, insets: insets)
                     }
                     .accessibilityHidden(covered)
@@ -63,6 +58,7 @@ struct HomeScreen: View {
                     }
                 }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .environment(\.homeScale, HomeMetrics(width: size.width, height: size.height, docked: true).scale)
                 .ignoresSafeArea()
             }
             .ignoresSafeArea(.keyboard)

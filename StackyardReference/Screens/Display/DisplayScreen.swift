@@ -52,6 +52,7 @@ struct DisplayScreen: View {
                     Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
                     .tint(Color.success)
                 }
+                .disabled(store.isReadOnly)
 
                 Section(titled: "Wallpaper") {
                     Picker("Source", selection: $store.config.settings.wallpaperSource) {
@@ -98,6 +99,7 @@ struct DisplayScreen: View {
                     }
                     .accessibilityValue(Text(settings.wallpaperBrightness, format: .percent.precision(.fractionLength(0))))
                 }
+                .disabled(store.isReadOnly)
 
                 Section {
                     Toggle("Reduce Transparency", isOn: systemReduceTransparency ? .constant(true) : $reduceTransparency)

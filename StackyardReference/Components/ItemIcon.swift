@@ -7,6 +7,8 @@ struct ItemIcon: View {
     var fixedSide: CGFloat?
     var cornerRatio: CGFloat = 0.225
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
+    @Environment(\.iconLoader) private var loader
+    @State private var image: UIImage?
 
     private var side: CGFloat { fixedSide ?? min(size, 48) }
 
@@ -15,11 +17,30 @@ struct ItemIcon: View {
             .fill(background)
             .frame(width: side, height: side)
             .overlay {
-                glyph
-                    .font(.system(size: side * 0.5, weight: .semibold))
-                    .foregroundStyle(foreground)
+                if let image, item.kind == .app {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: side * 0.64, height: side * 0.64)
+                } else {
+                    glyph
+                        .font(.system(size: side * 0.5, weight: .semibold))
+                        .foregroundStyle(foreground)
+                }
+            }
+            .task(id: TaskKey(raw: item.iconUrl, loader: loader.map(ObjectIdentifier.init))) {
+                guard let loader, let raw = item.iconUrl, item.kind == .app, !item.isSystem else {
+                    image = nil
+                    return
+                }
+                image = await loader.image(for: raw)
             }
             .accessibilityHidden(true)
+    }
+
+    private struct TaskKey: Equatable {
+        let raw: String?
+        let loader: ObjectIdentifier?
     }
 
     @ViewBuilder private var glyph: some View {

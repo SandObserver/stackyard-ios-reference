@@ -108,6 +108,7 @@ struct AppTile: View {
     @Binding var editing: EditorTarget?
     let actions: RowActions
     @Environment(\.openURL) private var openURL
+    @Environment(ConfigStore.self) private var store
     @Environment(\.openStackyardSettings) private var openSettings
     @Environment(\.settingsZoom) private var settingsZoom
 
@@ -121,6 +122,9 @@ struct AppTile: View {
         } label: {
             VStack(spacing: 4) {
                 ItemIcon(item: item, fixedSide: iconSide, cornerRatio: homeIconCorner)
+                    .overlay(alignment: .topTrailing) {
+                        if let badge = store.badge(for: item) { TileBadge(visual: badge) }
+                    }
                     .settingsZoomSource(item.isSystem ? settingsZoom : nil, corner: iconSide * homeIconCorner)
                 if showsLabel {
                     TileLabel(text: item.label, onGlass: labelOnGlass)
@@ -131,6 +135,7 @@ struct AppTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.label)
+        .accessibilityValue(store.badge(for: item)?.spoken ?? "")
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
     }
 }
@@ -172,6 +177,9 @@ struct FolderTile: View {
                 .padding(padding)
                 .frame(width: iconSide, height: iconSide)
                 .homeGlass(RoundedRectangle(cornerRadius: (iconSide * homeIconCorner).rounded(), style: .continuous))
+                .overlay(alignment: .topTrailing) {
+                    if let badge = store.badge(for: item) { TileBadge(visual: badge) }
+                }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [id = item.id] rect in
                     folderFrames?.rects[id] = rect
                 }
@@ -309,6 +317,16 @@ struct TileMenu: View {
     @Environment(ConfigStore.self) private var store
 
     var body: some View {
+        if store.isReadOnly {
+            if let href = item.href, let url = URL(string: href) {
+                ShareLink(item: url) { Label("Share Link", image: "sy-external") }
+            }
+        } else {
+            editActions
+        }
+    }
+
+    @ViewBuilder private var editActions: some View {
         Button { editing = .edit(item) } label: {
             Label(editTitle, image: "sy-edit")
         }

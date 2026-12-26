@@ -7,6 +7,8 @@ struct SystemSummaryWidget: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date.now
+    @State private var live: SystemLive?
+    @Environment(\.serverClient) private var client
 
     private static let columnCount = 24
     private static let tickSeconds = 10.0
@@ -28,9 +30,18 @@ struct SystemSummaryWidget: View {
                 type: raw["type"]?.stringValue ?? "",
                 primary: raw["primary"]?.stringValue ?? "/",
                 secondary: raw["secondary"]?.stringValue,
-                rgb: picked
+                rgb: picked,
+                sensorKey: Self.sensorKey(raw, remote: (config["statProvider"]?.stringValue ?? "system") != "system")
             )
         }
+    }
+
+    /// Same key as tempKey in the web widget.
+    private static func sensorKey(_ raw: [String: JSONValue], remote: Bool) -> String {
+        let named = remote ? raw["sensor"]?.stringValue : raw["localSensor"]?.stringValue
+        if let named, !named.isEmpty { return named }
+        if let zone = raw["thermalZone"]?.doubleValue, zone == zone.rounded() { return String(Int(zone)) }
+        return "0"
     }
 
     private var showsNetwork: Bool {
@@ -43,13 +54,16 @@ struct SystemSummaryWidget: View {
             let tick = context.date.timeIntervalSince1970
             let elapsed = max(0, context.date.timeIntervalSince(start))
             let speedAt = start.timeIntervalSince1970 + (elapsed / Self.speedSeconds).rounded(.down) * Self.speedSeconds
-            let speed = SummaryDemo.speed(at: speedAt)
-            let readings = slots.map { reading(for: $0, at: tick) }
+            let speed = live.map { SummaryDemo.Speed(download: $0.download ?? 0, upload: $0.upload ?? 0) } ?? SummaryDemo.speed(at: speedAt)
+            let readings = slots.enumerated().map { index, slot in
+                live.map { liveReading(for: slot, index: index, from: $0) } ?? reading(for: slot, at: tick)
+            }
             content(readings: readings, speed: speed)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(item.label.isEmpty ? "System" : item.label)
                 .accessibilityValue(spoken(readings: readings, speed: speed))
         }
+        .task(id: client?.baseURL) { await poll() }
     }
 
     private func content(readings: [SlotReading], speed: SummaryDemo.Speed) -> some View {
@@ -171,6 +185,52 @@ struct SystemSummaryWidget: View {
         return light ? Color.black.opacity(0.25) : Color.white.opacity(0.35)
     }
 
+    private var refresh: Duration {
+        let seconds = config["refresh"]?.doubleValue ?? 10
+        return .seconds([5.0, 10, 30, 60].contains(seconds) ? seconds : 10)
+    }
+
+    /// Polls the server like the web widget: asks for the seeded past once,
+    /// then appends one reading per poll to each slot's columns.
+    private func poll() async {
+        guard let client else { return }
+        var state = SystemLive(columns: Self.columnCount)
+        var seed = true
+        var lastSpeed = Date.distantPast
+        while !Task.isCancelled {
+            if let data = try? await client.widgetData(id: item.id, endpoint: "system", query: seed ? ["seed": "1"] : [:]),
+               let stats = try? JSONDecoder().decode(SystemStats.self, from: data) {
+                state.apply(stats, slots: slots, seed: seed)
+                seed = false
+            }
+            if showsNetwork, Date().timeIntervalSince(lastSpeed) >= 60,
+               let data = try? await client.widgetData(id: item.id, endpoint: "speed"),
+               let speed = try? JSONDecoder().decode(SpeedStats.self, from: data) {
+                state.download = speed.download
+                state.upload = speed.upload
+                lastSpeed = Date()
+            }
+            live = state
+            try? await Task.sleep(for: refresh)
+        }
+    }
+
+    private func liveReading(for slot: SummarySlot, index: Int, from live: SystemLive) -> SlotReading {
+        let label = SummaryDemo.label(slot.type)
+        if slot.type == "disk" {
+            let first = live.disks[slot.primary]
+            let second = slot.secondary.flatMap { live.disks[$0] }
+            return SlotReading(type: slot.type, label: label, rgb: slot.rgb, value: first,
+                               text: Self.valueText(slot.type, first), secondValue: second,
+                               history: [], scale: .percent)
+        }
+        let history = index < live.history.count ? live.history[index] : Array(repeating: nil, count: Self.columnCount)
+        let latest = history.last ?? nil
+        return SlotReading(type: slot.type, label: label, rgb: slot.rgb, value: latest,
+                           text: Self.valueText(slot.type, latest), secondValue: nil,
+                           history: history, scale: SummaryScale.for(slot.type, history))
+    }
+
     private func reading(for slot: SummarySlot, at tick: TimeInterval) -> SlotReading {
         let label = SummaryDemo.label(slot.type)
         if slot.type == "disk" {
@@ -237,6 +297,7 @@ private struct SummarySlot {
     let primary: String
     let secondary: String?
     let rgb: SummaryColor.RGB
+    var sensorKey = "0"
 }
 
 private struct SlotReading {
@@ -470,5 +531,89 @@ private enum SummaryColor {
             k += 1
         }
         return color(x.r.rounded(), x.g.rounded(), x.b.rounded())
+    }
+}
+
+nonisolated private struct SystemStats: Decodable, Sendable {
+    struct Disk: Decodable, Sendable {
+        let mount: String
+        let usedPct: Double?
+    }
+    struct Past: Decodable, Sendable {
+        let cpu: [Double?]?
+        let ram: [Double?]?
+        let iowait: [Double?]?
+        let procs: [Double?]?
+        let temps: [String: [Double?]]?
+    }
+    let cpu: Double?
+    let ram: Double?
+    let iowait: Double?
+    let procs: Double?
+    let temp: Double?
+    let temps: [String: Double]?
+    let disks: [Disk]?
+    let history: Past?
+}
+
+nonisolated private struct SpeedStats: Decodable, Sendable {
+    let download: Double?
+    let upload: Double?
+}
+
+private struct SystemLive {
+    var history: [[Double?]] = []
+    var disks: [String: Double] = [:]
+    var download: Double?
+    var upload: Double?
+    let columns: Int
+
+    init(columns: Int) {
+        self.columns = columns
+    }
+
+    private static func reading(_ value: Double?) -> Double? {
+        guard let value, value.isFinite, value >= 0 else { return nil }
+        return value
+    }
+
+    private static func tempKey(_ slot: SummarySlot) -> String { slot.sensorKey }
+
+    mutating func apply(_ stats: SystemStats, slots: [SummarySlot], seed: Bool) {
+        disks = [:]
+        for disk in stats.disks ?? [] {
+            if let pct = Self.reading(disk.usedPct) { disks[disk.mount] = min(pct, 100) }
+        }
+        while history.count < slots.count { history.append(Array(repeating: nil, count: columns)) }
+        for (index, slot) in slots.enumerated() where slot.type != "disk" {
+            if seed, history[index].allSatisfy({ $0 == nil }), let past = Self.past(for: slot, in: stats.history), !past.isEmpty {
+                let tail = Array(past.suffix(columns - 1))
+                history[index] = Array(repeating: nil, count: columns - tail.count) + tail
+            }
+            history[index].append(Self.value(for: slot, in: stats))
+            history[index].removeFirst()
+        }
+    }
+
+    private static func past(for slot: SummarySlot, in past: SystemStats.Past?) -> [Double?]? {
+        switch slot.type {
+        case "cpu": past?.cpu
+        case "ram": past?.ram
+        case "iowait": past?.iowait
+        case "procs": past?.procs
+        case "temp": past?.temps?[tempKey(slot)]
+        default: nil
+        }
+    }
+
+    private static func value(for slot: SummarySlot, in stats: SystemStats) -> Double? {
+        switch slot.type {
+        case "cpu": reading(stats.cpu)
+        case "ram": reading(stats.ram)
+        case "iowait": reading(stats.iowait)
+        case "procs": reading(stats.procs)
+        case "temp": reading(stats.temps?[tempKey(slot)] ?? stats.temp)
+        default: nil
+        }
     }
 }

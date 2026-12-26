@@ -17,10 +17,21 @@ struct NowPlayingWidget: View {
     @State private var spinBase: Double = 0
     @State private var spinStart = Date()
 
-    private let sessions = NowPlayingSession.demo
+    @State private var live: NowPlayingFeed?
     private typealias G = NowPlayingGeometry
 
-    private var session: NowPlayingSession { sessions[index] }
+    private var sessions: [NowPlayingSession] {
+        guard let live else { return NowPlayingSession.demo }
+        let mapped = live.sessions.map(NowPlayingSession.init)
+        return mapped.isEmpty ? [NowPlayingSession.idle] : mapped
+    }
+
+    private func session(at i: Int) -> NowPlayingSession {
+        let all = sessions
+        return all[min(max(i, 0), all.count - 1)]
+    }
+
+    private var session: NowPlayingSession { session(at: index) }
     private var spinning: Bool { session.playing && !reduceMotion }
 
     var body: some View {
@@ -33,6 +44,7 @@ struct NowPlayingWidget: View {
         }
         .frame(width: 170, height: 170)
         .environment(\.colorScheme, .dark)
+        .widgetPoll(item, endpoint: nil, every: .seconds(10), into: $live)
         .onChange(of: reduceMotion) { wasCalm, _ in
             let now = Date()
             spinBase = angle(at: now, spinning: session.playing && !wasCalm).truncatingRemainder(dividingBy: 360)
@@ -186,7 +198,7 @@ struct NowPlayingWidget: View {
 
     private func swappingLabel<Content: View>(@ViewBuilder _ content: @escaping (NowPlayingSession) -> Content) -> some View {
         KeyframeAnimator(initialValue: NowPlayingLabelPhase(), trigger: swapCount) { phase in
-            content(sessions[phase.swapped < 0.5 ? previousIndex : index])
+            content(session(at: phase.swapped < 0.5 ? previousIndex : index))
                 .opacity(phase.opacity)
                 .offset(x: phase.offset)
         } keyframes: { _ in
@@ -250,6 +262,19 @@ struct NowPlayingWidget: View {
     }
 }
 
+nonisolated private struct NowPlayingFeed: Decodable, Sendable {
+    struct Session: Decodable, Sendable {
+        let title: String?
+        let subtitle: String?
+        let season: Int?
+        let episode: Int?
+        let progress: Double?
+        let state: String?
+        let player: String?
+    }
+    let sessions: [Session]
+}
+
 private struct NowPlayingSession {
     let title: String
     let subtitle: String
@@ -257,6 +282,41 @@ private struct NowPlayingSession {
     let progress: Double
     let playing: Bool
     let spoken: String
+
+    init(title: String, subtitle: String, player: String, progress: Double, playing: Bool, spoken: String) {
+        self.title = title
+        self.subtitle = subtitle
+        self.player = player
+        self.progress = progress
+        self.playing = playing
+        self.spoken = spoken
+    }
+
+    /// Same text as the web widget's withCode, subline and describe.
+    init(_ feed: NowPlayingFeed.Session) {
+        var base = feed.subtitle ?? ""
+        if let season = feed.season, let episode = feed.episode {
+            let code = "S\(season), E\(episode)"
+            base = base.isEmpty ? code : "\(base), \(code)"
+        }
+        let paused = feed.state == "paused"
+        let title = feed.title ?? ""
+        let player = feed.player ?? ""
+        var spoken = "Now playing: \(title)"
+        if !base.isEmpty { spoken += ", \(base)" }
+        if !player.isEmpty { spoken += " on \(player)" }
+        if paused { spoken += " (paused)" }
+        self.init(
+            title: title,
+            subtitle: paused ? (base.isEmpty ? "Paused" : "Paused, \(base)") : base,
+            player: player,
+            progress: feed.progress ?? 0,
+            playing: !paused,
+            spoken: spoken
+        )
+    }
+
+    static let idle = NowPlayingSession(title: "Nothing playing", subtitle: "", player: "", progress: 0, playing: false, spoken: "Nothing playing")
 
     static let demo: [NowPlayingSession] = [
         NowPlayingSession(

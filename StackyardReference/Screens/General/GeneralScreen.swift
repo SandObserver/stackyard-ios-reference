@@ -97,6 +97,8 @@ struct GeneralScreen: View {
                     .tint(Color.accessibleSecondary)
                 }
             }
+            .disabled(store.isReadOnly)
+            .navigationSubtitle(store.isReadOnly ? "View Only" : "")
             .navigationTitle("General")
             .settingsCloseButton()
             .sheet(isPresented: $settingPassword) {

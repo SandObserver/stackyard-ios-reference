@@ -71,6 +71,8 @@ struct DashboardScreen: View {
                     reorderableSection("Dashboard", items: config.pageItems, footer: nil)
                 }
             }
+            .disabled(store.isReadOnly)
+            .navigationSubtitle(store.isReadOnly ? "View Only" : "")
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
             .navigationTitle("Dashboard")
             .settingsCloseButton()

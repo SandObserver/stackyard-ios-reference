@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct StackyardReferenceApp: App {
-    @State private var store = ConfigStore.demo()
+    @State private var store = ConfigStore.restored()
 
     var body: some Scene {
         WindowGroup {
@@ -19,12 +19,22 @@ struct AppShell: View {
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
     @State private var settingsOpen = false
+    @Environment(\.scenePhase) private var scenePhase
     @Namespace private var settingsZoom
 
     var body: some View {
         // Rebuild every view when the direction changes. Switching it in place
         // leaves text and controls mirrored.
-        HomeScreen()
+        Group {
+            if store.source == nil {
+                ConnectScreen()
+            } else {
+                HomeScreen()
+                    .overlay { ServerProblem() }
+            }
+        }
+            .environment(\.serverClient, store.client)
+            .environment(\.iconLoader, store.iconLoader)
             .environment(\.openStackyardSettings, { settingsOpen = true })
             .environment(\.settingsZoom, settingsZoom)
             .fullScreenCover(isPresented: $settingsOpen) {
@@ -39,7 +49,19 @@ struct AppShell: View {
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
                 UIApplication.shared.isIdleTimerDisabled = keepAwake
             }
+            .task(id: LiveKey(active: scenePhase == .active, client: store.client.map(ObjectIdentifier.init))) {
+                guard scenePhase == .active, store.client != nil else { return }
+                await store.pollLive()
+            }
+            .onChange(of: store.source) { _, source in
+                if source == nil { settingsOpen = false }
+            }
     }
+}
+
+private struct LiveKey: Equatable {
+    let active: Bool
+    let client: ObjectIdentifier?
 }
 
 enum AppTab: String {
@@ -102,6 +124,32 @@ private struct SettingsCloseButton: ViewModifier {
         content.toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(role: .close) { close() }
+            }
+        }
+    }
+}
+
+/// Shown over an empty home screen when the server can't be loaded.
+private struct ServerProblem: View {
+    @Environment(ConfigStore.self) private var store
+
+    var body: some View {
+        if store.isReadOnly, store.config.items.isEmpty {
+            if let error = store.lastError {
+                ContentUnavailableView {
+                    Label("Can't Load Dashboard", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text(error.message)
+                } actions: {
+                    Button("Try Again") { Task { await store.refresh() } }
+                        .buttonStyle(.glassProminent)
+                    Button("Sign Out") { Task { await store.disconnect() } }
+                }
+                .background(.regularMaterial)
+            } else {
+                ProgressView("Loading Dashboard")
+                    .padding(24)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 20))
             }
         }
     }
