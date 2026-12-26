@@ -51,8 +51,8 @@ struct HomeScreen: View {
                             .transition(.opacity)
                     }
                     if let folder = openFolder {
-                        FolderOverlay(folderID: folder.id, size: size, insets: insets) { setFolder(nil) }
-                            .transition(folderTransition(folder.id, size: size, insets: insets))
+                        FolderOverlay(folderID: folder.id, source: reduceMotion ? nil : folderFrames.rects[folder.id], size: size, insets: insets) { setFolder(nil) }
+                            .transition(folderTransition(folder.id))
                             .zIndex(1)
                     }
                 }
@@ -99,21 +99,16 @@ struct HomeScreen: View {
         withAnimation(.easeOut(duration: 0.3)) { searching = on }
     }
 
-    private func folderTransition(_ id: String, size: CGSize, insets: EdgeInsets) -> AnyTransition {
-        let scale = HomeMetrics(width: size.width, height: size.height, docked: true).scale
-        let f = FolderGeometry(scale: scale, screenWidth: size.width, screenHeight: size.height, topInset: insets.top)
-        let target = CGRect(x: f.boxLeft, y: f.boxTop, width: f.boxWidth, height: f.boxHeight)
-        guard !reduceMotion, let source = folderFrames.rects[id], source.width > 0 else { return .opacity }
-        return .modifier(
-            active: FolderZoom(progress: 0, source: source, target: target),
-            identity: FolderZoom(progress: 1, source: source, target: target)
-        )
+    private func folderTransition(_ id: String) -> AnyTransition {
+        guard !reduceMotion, (folderFrames.rects[id]?.width ?? 0) > 0 else { return .opacity }
+        return .modifier(active: FolderReveal(progress: 0), identity: FolderReveal(progress: 1))
     }
 
     private func setFolder(_ folder: Item?) {
         let closing = folder == nil ? openFolder?.id : nil
         closingFolder = closing
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.45)) {
+        let motion: Animation = folder == nil ? .spring(duration: 0.2, bounce: 0) : .spring(duration: 0.25, bounce: 0.12)
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : motion) {
             openFolder = folder
         } completion: {
             if closingFolder == closing { closingFolder = nil }

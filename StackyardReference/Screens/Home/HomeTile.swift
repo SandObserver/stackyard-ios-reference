@@ -14,12 +14,9 @@ final class FolderFrames {
     var rects: [String: CGRect] = [:]
 }
 
-/// Grows an open folder out of its icon: at 0 the folder panel lies exactly
-/// on the icon, at 1 it is in place.
-struct FolderZoom: ViewModifier, Animatable {
+/// How far an open folder is shown, from 0 (closed into its icon) to 1.
+struct FolderReveal: ViewModifier, Animatable {
     var progress: Double
-    let source: CGRect
-    let target: CGRect
 
     var animatableData: Double {
         get { progress }
@@ -27,17 +24,25 @@ struct FolderZoom: ViewModifier, Animatable {
     }
 
     func body(content: Content) -> some View {
-        let sx = source.width / target.width
-        let sy = source.height / target.height
-        let x = 1 + (sx - 1) * (1 - progress)
-        let y = 1 + (sy - 1) * (1 - progress)
-        content
-            .environment(\.folderReveal, progress)
-            .scaleEffect(x: x, y: y, anchor: .topLeading)
-            .offset(
-                x: (source.minX - sx * target.minX) * (1 - progress),
-                y: (source.minY - sy * target.minY) * (1 - progress)
-            )
+        content.environment(\.folderReveal, progress)
+    }
+}
+
+private extension View {
+    /// At 0 the view lies exactly on `source`; at 1 it fills `target`.
+    @ViewBuilder
+    func folderZoom(from source: CGRect?, to target: CGRect, progress: Double) -> some View {
+        if let source, source.width > 0, target.width > 0, target.height > 0 {
+            let sx = source.width / target.width
+            let sy = source.height / target.height
+            scaleEffect(x: 1 + (sx - 1) * (1 - progress), y: 1 + (sy - 1) * (1 - progress), anchor: .topLeading)
+                .offset(
+                    x: (source.minX - sx * target.minX) * (1 - progress),
+                    y: (source.minY - sy * target.minY) * (1 - progress)
+                )
+        } else {
+            self
+        }
     }
 }
 
@@ -324,6 +329,7 @@ struct TileMenu: View {
 /// closes it.
 struct FolderOverlay: View {
     let folderID: String
+    let source: CGRect?
     let size: CGSize
     let insets: EdgeInsets
     let close: () -> Void
@@ -359,6 +365,11 @@ struct FolderOverlay: View {
             panel(pages, f: f, labels: labels)
                 .padding(.leading, f.boxLeft)
                 .padding(.top, f.boxTop)
+                .folderZoom(
+                    from: source,
+                    to: CGRect(x: f.boxLeft, y: f.boxTop, width: f.boxWidth, height: f.boxHeight),
+                    progress: reveal
+                )
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .accessibilityAddTraits(.isModal)
