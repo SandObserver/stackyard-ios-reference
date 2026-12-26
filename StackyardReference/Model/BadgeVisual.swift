@@ -80,31 +80,65 @@ extension EnvironmentValues {
 struct TileBadge: View {
     let visual: BadgeVisual
     @Environment(\.homeScale) private var sc
+    @Environment(\.colorScheme) private var scheme
 
-    private var background: Color {
-        if let fill = visual.fill, let color = Color(hex: fill) { return color }
+    /// The web's badge fill: a palette name for the theme, a fixed name, or `#RRGGBB`.
+    private var fillHex: String {
+        let dark = scheme == .dark
+        if let name = visual.fill, let hex = BadgePalette.hex(for: name, dark: dark) { return hex }
         switch visual.tone {
-        case .red: return Color(.systemRed)
-        case .blue: return Color(.systemBlue)
-        case .green: return Color.success
+        case .red: return dark ? "#FF4245" : "#D70015"
+        case .blue: return dark ? "#0091FF" : "#0040DD"
+        case .green: return dark ? "#30D158" : "#238539"
         }
     }
 
-    private var ink: Color {
-        if let fill = visual.fill, Color(hex: fill) != nil { return Color.inkWithMostContrast(onHex: fill) }
-        return .white
-    }
-
     var body: some View {
+        let hex = fillHex
         Text(visual.text)
             .font(.system(size: 16 * sc, weight: .medium))
             .monospacedDigit()
             .lineLimit(1)
-            .foregroundStyle(ink)
+            .foregroundStyle(BadgePalette.needsDarkInk(hex) ? Color(hex: "#1C1C1E")! : .white)
             .padding(.horizontal, visual.text.isEmpty ? 0 : 7 * sc)
             .frame(minWidth: 24 * sc, minHeight: 24 * sc, maxHeight: 24 * sc)
-            .background(background, in: Capsule())
+            .background(Color(hex: hex) ?? .blue, in: Capsule())
             .offset(x: 11 * sc, y: -11 * sc)
             .accessibilityHidden(true)
+    }
+}
+
+/// Stackyard's colour names, from ui/js/palette.js and badge-logic.js.
+nonisolated enum BadgePalette {
+    private static let hues: [String: (light: String, dark: String)] = [
+        "red": ("#FF383C", "#FF4245"), "orange": ("#FF8D28", "#FF9230"), "yellow": ("#FFCC00", "#FFD600"),
+        "green": ("#34C759", "#30D158"), "mint": ("#00C8B3", "#00DAC3"), "teal": ("#00C3D0", "#00D2E0"),
+        "cyan": ("#00C0E8", "#3CD3FE"), "blue": ("#0088FF", "#0091FF"), "indigo": ("#6155F5", "#6D7CFF"),
+        "purple": ("#CB30E0", "#DB34F2"), "pink": ("#FF2D55", "#FF375F"), "brown": ("#AC7F5E", "#B78A66"),
+        "gray": ("#8E8E93", "#8E8E93"),
+        "accent": ("#0071A4", "#00D2E0"), "success": ("#238539", "#30D158"), "warning": ("#C93400", "#FF9230"),
+        "danger": ("#D70015", "#FF4245"), "info": ("#0040DD", "#0091FF"),
+    ]
+
+    static func hex(for name: String, dark: Bool) -> String? {
+        if let pair = hues[name] { return dark ? pair.dark : pair.light }
+        let digits = name.hasPrefix("#") ? String(name.dropFirst()) : name
+        switch digits.count {
+        case 6 where UInt32(digits, radix: 16) != nil: return "#" + digits
+        case 3 where UInt32(digits, radix: 16) != nil: return "#" + digits.map { "\($0)\($0)" }.joined()
+        default: return nil
+        }
+    }
+
+    /// White unless white fails 4.5:1 on the fill, as the web decides.
+    static func needsDarkInk(_ hex: String) -> Bool {
+        let digits = String(hex.dropFirst())
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return false }
+        func linear(_ shift: UInt32) -> Double {
+            let channel = Double((value >> shift) & 0xFF) / 255
+            return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
+        return 1.05 / (luminance + 0.05) < 4.5
     }
 }

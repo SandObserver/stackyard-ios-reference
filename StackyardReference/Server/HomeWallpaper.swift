@@ -25,14 +25,23 @@ struct HomeWallpaper: View {
         return value.isFinite ? value : 0.62
     }
 
+    /// The web's --bg-base, shown when the settings name no wallpaper.
+    private var baseColor: Color {
+        colorScheme == .dark ? Color(red: 13 / 255, green: 17 / 255, blue: 23 / 255) : Color(red: 229 / 255, green: 229 / 255, blue: 234 / 255)
+    }
+
     var body: some View {
         Group {
             if store.client == nil {
                 Image("Wallpaper")
                     .resizable()
                     .scaledToFill()
-            } else if type == "color", let hex = background["color"]?.stringValue {
-                Color(hex: hex) ?? Self.backdrop
+            } else if type == "color" {
+                if let hex = background["color"]?.stringValue, !hex.isEmpty {
+                    Color(hex: hex) ?? Self.backdrop
+                } else {
+                    baseColor
+                }
             } else {
                 ZStack {
                     usesDefault

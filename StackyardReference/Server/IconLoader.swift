@@ -6,8 +6,7 @@ extension EnvironmentValues {
 }
 
 /// Loads app icons the way the web dashboard's iconChain does, through the
-/// server. UIImage can't draw SVG, so catalogue icons load as PNG and SVG-only
-/// icons fall back to the letter tile.
+/// server. SVG files are drawn with SVGDrawing.
 nonisolated final class IconLoader: Sendable {
     private let client: ServerClient
     private let localFiles: Set<String>
@@ -31,57 +30,77 @@ nonisolated final class IconLoader: Sendable {
     func image(for raw: String) async -> UIImage? {
         if let cached = cache.object(forKey: raw as NSString) { return cached }
         for url in chain(raw) {
-            guard let data = await client.data(at: url), let image = UIImage(data: data) else { continue }
+            guard let data = await client.data(at: url) else { continue }
+            guard let image = UIImage(data: data) ?? Self.svgImage(data) else { continue }
             cache.setObject(image, forKey: raw as NSString)
             return image
         }
         return nil
     }
 
+    private static func svgImage(_ data: Data, side: CGFloat = 120) -> UIImage? {
+        guard let drawing = SVGDrawing(data: data) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 3
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { renderer in
+            drawing.draw(in: renderer.cgContext, rect: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+    }
+
     private func localPath(_ filename: String) -> URL? {
-        guard localFiles.contains(filename), !filename.lowercased().hasSuffix(".svg"),
+        guard localFiles.contains(filename),
               let encoded = filename.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~")))
         else { return nil }
         return client.url("/icons/\(encoded)")
     }
 
-    private func cdn(source: String, slug: String) -> URL? {
-        guard source == "di" || source == "selfhst" else { return nil }
-        if !proxied {
-            return URL(string: "\(Self.cdnBase[source]!)/png/\(slug).png")
-        }
+    private func proxy(source: String, slug: String, ext: String?) -> URL? {
         var parts = URLComponents()
         parts.path = "/api/icons/cdn"
-        parts.queryItems = [
-            URLQueryItem(name: "name", value: slug),
-            URLQueryItem(name: "ext", value: "png"),
-            URLQueryItem(name: "source", value: source),
-        ]
+        parts.queryItems = [URLQueryItem(name: "name", value: slug)]
+            + (ext.map { [URLQueryItem(name: "ext", value: $0)] } ?? [])
+            + [URLQueryItem(name: "source", value: source)]
         return parts.string.map { client.url($0) }
     }
 
+    private static func fileURL(source: String, slug: String, ext: String) -> URL? {
+        let base = cdnBase[source]!
+        if source == "simple" || source == "lobe" {
+            return ext == "svg" ? URL(string: "\(base)/\(slug).svg") : nil
+        }
+        return URL(string: "\(base)/\(ext)/\(slug).\(ext)")
+    }
+
     func chain(_ raw: String) -> [URL] {
-        let trimmed = raw.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return [] }
-        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
-            let filename = String(trimmed.split(separator: "/").last ?? "").components(separatedBy: "?")[0]
+        guard !raw.isEmpty else { return [] }
+        if raw.hasPrefix("http://") || raw.hasPrefix("https://") {
+            let filename = String(raw.split(separator: "/").last ?? "").components(separatedBy: "?")[0]
             var urls = [localPath(filename)].compactMap { $0 }
-            if let catalogue = Self.catalogueRef(trimmed) {
-                urls += [cdn(source: catalogue.source, slug: catalogue.slug)].compactMap { $0 }
-            } else if !trimmed.lowercased().hasSuffix(".svg"), let url = URL(string: trimmed) {
+            if proxied, let ref = Self.catalogueRef(raw), let url = proxy(source: ref.source, slug: ref.slug, ext: ref.ext) {
+                urls.append(url)
+            } else if let url = URL(string: raw) {
                 urls.append(url)
             }
             return urls
         }
-        var name = trimmed
+        var name = raw
         if let range = name.range(of: #"\.(svg|png)$"#, options: [.regularExpression, .caseInsensitive]) {
             name.removeSubrange(range)
         }
         name = String(name.split(separator: "/").last ?? "").components(separatedBy: "?")[0]
-        var urls = [localPath(String(trimmed.split(separator: "/").last ?? ""))].compactMap { $0 }
+        let explicitExt = raw.lastIndex(of: ".").flatMap { $0 > raw.startIndex ? raw[raw.index(after: $0)...].lowercased() : nil }
+        var urls = [localPath(String(raw.split(separator: "/").last ?? ""))].compactMap { $0 }
         let ref = Self.split(name)
         let slug = Self.cdnName(ref.slug)
-        if !slug.isEmpty { urls += [cdn(source: ref.source, slug: slug)].compactMap { $0 } }
+        guard !slug.isEmpty, let encoded = slug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return urls }
+        if proxied {
+            urls += [proxy(source: ref.source, slug: slug, ext: explicitExt)].compactMap { $0 }
+        } else {
+            for ext in ["svg", "png"] where explicitExt == nil || explicitExt == ext {
+                urls += [Self.fileURL(source: ref.source, slug: encoded, ext: ext)].compactMap { $0 }
+            }
+        }
         return urls
     }
 
@@ -101,17 +120,19 @@ nonisolated final class IconLoader: Sendable {
         return s
     }
 
-    private static func catalogueRef(_ url: String) -> (source: String, slug: String)? {
+    private static func catalogueRef(_ url: String) -> (source: String, slug: String, ext: String)? {
         for source in sources {
             let base = cdnBase[source]! + "/"
             guard url.hasPrefix(base) else { continue }
             let rest = String(url.dropFirst(base.count))
-            let pattern = source == "simple" || source == "lobe" ? #"^([^/?#]+)\.svg$"# : #"^(?:svg|png)/([^/?#]+)\.(?:svg|png)$"#
+            let svgOnly = source == "simple" || source == "lobe"
+            let pattern = svgOnly ? #"^([^/?#]+)\.(svg)$"# : #"^(svg|png)/([^/?#]+)\.\1$"#
             guard let regex = try? NSRegularExpression(pattern: pattern),
                   let match = regex.firstMatch(in: rest, range: NSRange(rest.startIndex..., in: rest)),
-                  let range = Range(match.range(at: 1), in: rest)
+                  let first = Range(match.range(at: 1), in: rest),
+                  let second = Range(match.range(at: 2), in: rest)
             else { return nil }
-            return (source, String(rest[range]))
+            return svgOnly ? (source, String(rest[first]), String(rest[second])) : (source, String(rest[second]), String(rest[first]))
         }
         return nil
     }
