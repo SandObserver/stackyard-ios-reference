@@ -16,16 +16,27 @@ struct HomeScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            home
-                .blur(radius: openFolder == nil ? 0 : 9)
-                .brightness(openFolder == nil ? 0 : -0.16)
-                .accessibilityHidden(openFolder != nil)
-            if let folder = openFolder {
-                FolderOverlay(folderID: folder.id) { setFolder(nil) }
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
-                    .zIndex(1)
+        // Measure the screen once. Every position below is from the screen's
+        // edges, so the Dock and an open folder never move after they appear.
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let size = CGSize(
+                width: proxy.size.width + insets.leading + insets.trailing,
+                height: proxy.size.height + insets.top + insets.bottom
+            )
+            ZStack(alignment: .topLeading) {
+                home(size: size, insets: insets)
+                    .blur(radius: openFolder == nil ? 0 : 9)
+                    .brightness(openFolder == nil ? 0 : -0.16)
+                    .accessibilityHidden(openFolder != nil)
+                if let folder = openFolder {
+                    FolderOverlay(folderID: folder.id, size: size, insets: insets) { setFolder(nil) }
+                        .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
+                        .zIndex(1)
+                }
             }
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .ignoresSafeArea()
         }
         .background {
             Image("Wallpaper")
@@ -45,41 +56,33 @@ struct HomeScreen: View {
         }
     }
 
-    private var home: some View {
-        GeometryReader { proxy in
-            let config = store.config
-            let insets = proxy.safeAreaInsets
-            let width = proxy.size.width + insets.leading + insets.trailing
-            let height = proxy.size.height + insets.top + insets.bottom
-            let metrics = HomeMetrics(width: width, height: height, docked: !config.dockItems.isEmpty)
-            let grid = HomeGrid(
-                metrics: metrics,
-                gridWidth: width - 2 * max(metrics.sideMargin, insets.leading, insets.trailing),
-                gridHeight: max(1, proxy.size.height - metrics.dockHeight - metrics.dockZone),
-                screenWidth: width,
-                labels: config.settings.labelsMode.showsOnPhones,
-                items: config.pageItems
-            )
-
-            let dock = DockGeometry(metrics: metrics, screenWidth: width, iconSize: grid.iconSize, count: config.dockItems.count)
-
+    private func home(size: CGSize, insets: EdgeInsets) -> some View {
+        let config = store.config
+        let metrics = HomeMetrics(width: size.width, height: size.height, docked: !config.dockItems.isEmpty)
+        let grid = HomeGrid(
+            metrics: metrics,
+            gridWidth: size.width - 2 * max(metrics.sideMargin, insets.leading, insets.trailing),
+            gridHeight: max(1, size.height - insets.top - insets.bottom - metrics.dockHeight - metrics.dockZone),
+            screenWidth: size.width,
+            labels: config.settings.labelsMode.showsOnPhones,
+            items: config.pageItems
+        )
+        let dock = DockGeometry(metrics: metrics, screenWidth: size.width, iconSize: grid.iconSize, count: config.dockItems.count)
+        return ZStack(alignment: .top) {
             pages(grid, config: config)
                 .frame(height: grid.height)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .overlay(alignment: .bottom) {
-                    // Measured from the screen's bottom edge, over the home
-                    // indicator, like the iOS Dock.
-                    VStack(spacing: metrics.pillGap) {
-                        PageIndicator(count: grid.pages.count, page: $page)
-                            .frame(height: metrics.pillHeight)
-                        if !config.dockItems.isEmpty {
-                            Dock(items: config.dockItems, geometry: dock, editing: $editing, actions: actions)
-                        }
-                    }
-                    .padding(.bottom, dock.bottom + (config.dockItems.isEmpty ? metrics.pillGap : 0))
-                    .ignoresSafeArea(.container, edges: .bottom)
+                .padding(.top, insets.top)
+            VStack(spacing: metrics.pillGap) {
+                PageIndicator(count: grid.pages.count, page: $page)
+                    .frame(height: metrics.pillHeight)
+                if !config.dockItems.isEmpty {
+                    Dock(items: config.dockItems, geometry: dock, editing: $editing, actions: actions)
                 }
+            }
+            .padding(.bottom, dock.bottom + (config.dockItems.isEmpty ? metrics.pillGap : 0))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
+        .frame(width: size.width, height: size.height)
     }
 
     private func pages(_ grid: HomeGrid, config: StackyardConfig) -> some View {
@@ -104,6 +107,7 @@ struct HomeScreen: View {
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $page)
+        .scrollClipDisabled()
     }
 }
 

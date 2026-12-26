@@ -18,6 +18,8 @@ final class ScreensAuditTests: XCTestCase {
 
         XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 10))
         try check(app, name: "Home")
+        let screen = app.windows.firstMatch.frame
+        print("MEASURE screen \(screen.width)x\(screen.height), Dock \(app.otherElements["Dock"].frame)")
 
         app.swipeLeft()
         try check(app, name: "Home Page 2")
@@ -27,6 +29,10 @@ final class ScreensAuditTests: XCTestCase {
         XCTAssert(folder.waitForExistence(timeout: 5))
         folder.tap()
         XCTAssert(app.buttons["Sonarr"].waitForExistence(timeout: 5))
+        let title = app.staticTexts.matching(identifier: "Media").element(boundBy: 0)
+        print("MEASURE folder title at open \(title.frame), Sonarr \(app.buttons["Sonarr"].frame)")
+        Thread.sleep(forTimeInterval: 1.5)
+        print("MEASURE folder title settled \(title.frame), Sonarr \(app.buttons["Sonarr"].frame)")
         try check(app, name: "Home Folder")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         XCTAssert(app.buttons["Media"].waitForExistence(timeout: 5))

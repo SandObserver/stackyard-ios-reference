@@ -214,6 +214,8 @@ struct TileMenu: View {
 /// closes it.
 struct FolderOverlay: View {
     let folderID: String
+    let size: CGSize
+    let insets: EdgeInsets
     let close: () -> Void
     @Environment(ConfigStore.self) private var store
     @State private var editing: EditorTarget?
@@ -227,32 +229,26 @@ struct FolderOverlay: View {
             Array(children[$0..<min($0 + 9, children.count)])
         }
         let labels = store.config.settings.labelsMode.showsOnPhones
-        GeometryReader { proxy in
-            let insets = proxy.safeAreaInsets
-            let width = proxy.size.width + insets.leading + insets.trailing
-            let height = proxy.size.height + insets.top + insets.bottom
-            let scale = HomeMetrics(width: width, height: height, docked: true).scale
-            let f = FolderGeometry(scale: scale, screenWidth: width, screenHeight: height, topInset: insets.top)
-            ZStack(alignment: .topLeading) {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { close() }
-                    .accessibilityHidden(true)
-                Text(folder?.label ?? "")
-                    .font(.system(size: f.titleSize, weight: .bold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
-                    .padding(.leading, f.boxLeft + f.titleInset)
-                    .padding(.top, f.titleTop)
-                    .accessibilityAddTraits(.isHeader)
-                panel(pages, f: f, labels: labels)
-                    .padding(.leading, f.boxLeft)
-                    .padding(.top, f.boxTop)
-            }
-            .frame(width: width, height: height, alignment: .topLeading)
+        let scale = HomeMetrics(width: size.width, height: size.height, docked: true).scale
+        let f = FolderGeometry(scale: scale, screenWidth: size.width, screenHeight: size.height, topInset: insets.top)
+        ZStack(alignment: .topLeading) {
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { close() }
+                .accessibilityHidden(true)
+            Text(folder?.label ?? "")
+                .font(.system(size: f.titleSize, weight: .bold))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
+                .padding(.leading, f.boxLeft + f.titleInset)
+                .padding(.top, f.titleTop)
+                .accessibilityAddTraits(.isHeader)
+            panel(pages, f: f, labels: labels)
+                .padding(.leading, f.boxLeft)
+                .padding(.top, f.boxTop)
         }
-        .ignoresSafeArea()
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
         .onChange(of: folder == nil) { _, gone in
