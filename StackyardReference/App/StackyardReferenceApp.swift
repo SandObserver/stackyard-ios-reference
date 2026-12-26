@@ -55,5 +55,6 @@ struct RootView: View {
                 AboutScreen()
             }
         }
+        .defaultTabBarPlacement(.sidebar)
     }
 }

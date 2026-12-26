@@ -12,6 +12,9 @@ final class ScreensAuditTests: XCTestCase {
             app.launchArguments += ["-rightToLeft", "YES"]
         }
         app.launch()
+        if ProcessInfo.processInfo.environment["SY_LANDSCAPE"] == "1" {
+            XCUIDevice.shared.orientation = .landscapeLeft
+        }
 
         for tab in ["General", "Display", "Dashboard", "About"] {
             tabButton(app, tab).tap()
@@ -49,11 +52,11 @@ final class ScreensAuditTests: XCTestCase {
         row.tap()
     }
 
-    /// The tab bar button, or the sidebar or top bar button on wide screens.
+    /// The tab bar button, or the sidebar item on wide screens.
     @MainActor
     private func tabButton(_ app: XCUIApplication, _ title: String) -> XCUIElement {
-        let inBar = app.tabBars.buttons[title]
-        return inBar.waitForExistence(timeout: 2) ? inBar : app.buttons[title].firstMatch
+        let candidates = [app.tabBars.buttons[title], app.buttons[title].firstMatch, app.cells[title].firstMatch, app.staticTexts[title].firstMatch]
+        return candidates.first { $0.waitForExistence(timeout: 1) && $0.isHittable } ?? candidates[1]
     }
 
     @MainActor

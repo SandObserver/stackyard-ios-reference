@@ -80,6 +80,16 @@ jobs:
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID"
 
+          read -r DUO_RUNTIME DUO_DEVICE < <(xcrun simctl list runtimes iOS -j | python3 -c '
+          import json, sys
+          for r in reversed(json.load(sys.stdin)["runtimes"]):
+              match = [d for d in r["supportedDeviceTypes"] if "Duo" in d["name"]] if r["version"].startswith("27.") else []
+              if match:
+                  print(r["identifier"], match[0]["identifier"])
+                  sys.exit()
+          print("none none")')
+          echo "Duo runtime $DUO_RUNTIME, device $DUO_DEVICE"
+
           xcodebuild build-for-testing \
             -project "$PROJECT" -scheme "$SCHEME" \
             -destination "id=$UDID" \
@@ -87,23 +97,31 @@ jobs:
             > build.log 2>&1 || { grep -E 'error:' build.log; exit 1; }
 
           looks="light"
-          if [ "$ALL_LOOKS" = "true" ]; then looks="light dark largest-text rtl"; fi
+          if [ "$ALL_LOOKS" = "true" ]; then looks="light dark largest-text rtl landscape duo"; fi
           failed=0
           mkdir -p results shots
           for look in $looks; do
             xcrun simctl ui "$UDID" appearance light
             xcrun simctl ui "$UDID" content_size large
-            unset TEST_RUNNER_SY_RTL
+            unset TEST_RUNNER_SY_RTL TEST_RUNNER_SY_LANDSCAPE
             only=()
+            target="$UDID"
             case "$look" in
               dark) xcrun simctl ui "$UDID" appearance dark; only=(-only-testing:StackyardReferenceUITests) ;;
               largest-text) xcrun simctl ui "$UDID" content_size accessibility-extra-extra-extra-large; only=(-only-testing:StackyardReferenceUITests) ;;
               rtl) export TEST_RUNNER_SY_RTL=1; only=(-only-testing:StackyardReferenceUITests) ;;
+              landscape) export TEST_RUNNER_SY_LANDSCAPE=1; only=(-only-testing:StackyardReferenceUITests) ;;
+              duo)
+                if [ "$DUO_DEVICE" = "none" ]; then echo "No iPhone Duo simulator"; failed=1; continue; fi
+                target=$(xcrun simctl create "Reference Duo" "$DUO_DEVICE" "$DUO_RUNTIME")
+                xcrun simctl boot "$target"
+                xcrun simctl bootstatus "$target"
+                only=(-only-testing:StackyardReferenceUITests) ;;
             esac
             echo "::group::Tests, $look"
             xcodebuild test-without-building \
               -project "$PROJECT" -scheme "$SCHEME" \
-              -destination "id=$UDID" \
+              -destination "id=$target" \
               -derivedDataPath build \
               -resultBundlePath "results/$look.xcresult" \
               "${only[@]}" \
