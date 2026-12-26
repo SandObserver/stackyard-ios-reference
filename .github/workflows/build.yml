@@ -11,6 +11,13 @@ on:
           - test
           - test-all-looks
         default: ipa
+      runner:
+        description: Machine. Xcode 27 has the iOS 27 SDK; macOS 26 has Xcode 26 and more machines.
+        type: choice
+        options:
+          - macos-26
+          - xcode-27
+        default: macos-26
 
 permissions:
   contents: read
@@ -21,7 +28,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     env:
       PROJECT: StackyardReference.xcodeproj
@@ -31,6 +38,10 @@ jobs:
 
       - name: Show toolchain
         run: |
+          if [ "${{ inputs.runner }}" = "macos-26" ]; then
+            xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+            sudo xcode-select -s "$xcode"
+          fi
           xcodebuild -version
           swift --version
 
@@ -65,7 +76,9 @@ jobs:
           read -r RUNTIME DEVICE < <(xcrun simctl list runtimes iOS -j | python3 -c '
           import json, sys
           prefer = ["iPhone 14 Pro", "iPhone 15 Pro", "iPhone 16", "iPhone 16 Pro", "iPhone 17", "iPhone 17 Pro"]
-          runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r["version"].startswith("27.") and r.get("isAvailable", True)]
+          runtimes = [r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable", True)]
+          newest = max(int(r["version"].split(".")[0]) for r in runtimes)
+          runtimes = [r for r in runtimes if r["version"].startswith(f"{newest}.")]
           for r in runtimes:
               print(r["identifier"], ":", ", ".join(d["name"] for d in r["supportedDeviceTypes"]), file=sys.stderr)
           for name in prefer:
@@ -74,7 +87,7 @@ jobs:
                   if match:
                       print(r["identifier"], match[0]["identifier"])
                       sys.exit()
-          sys.exit("No iOS 27 runtime supports a 393 pt iPhone")')
+          sys.exit("No iOS runtime supports a 393 pt iPhone")')
           echo "Runtime $RUNTIME, device $DEVICE"
           UDID=$(xcrun simctl create "Reference iPhone" "$DEVICE" "$RUNTIME")
           xcrun simctl boot "$UDID"

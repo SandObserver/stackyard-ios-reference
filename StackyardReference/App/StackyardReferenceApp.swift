@@ -65,8 +65,25 @@ struct RootView: View {
                 AboutScreen()
             }
         }
-        .defaultTabBarPlacement(.sidebar)
+        .sidebarOnWideScreens()
         .accessibilityAction(.escape) { close() }
+    }
+}
+
+private extension View {
+    /// Shows the tabs as a sidebar on the iPhone Duo's inner display. The
+    /// setting needs the iOS 27 SDK.
+    @ViewBuilder
+    func sidebarOnWideScreens() -> some View {
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) {
+            defaultTabBarPlacement(.sidebar)
+        } else {
+            self
+        }
+        #else
+        self
+        #endif
     }
 }
 
