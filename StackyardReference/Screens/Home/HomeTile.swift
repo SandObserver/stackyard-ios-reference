@@ -240,6 +240,7 @@ struct WidgetCard: View {
         case "backup": BackupWidget(item: item)
         case "github": GitHubWidget(item: item)
         case "upnext": UpNextWidget(item: item)
+        case "connections": ConnectionsWidget(item: item)
         default:
             VStack(spacing: 8) {
                 StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)
