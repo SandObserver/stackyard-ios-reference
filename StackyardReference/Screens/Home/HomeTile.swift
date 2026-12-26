@@ -123,29 +123,96 @@ struct FolderTile: View {
     }
 }
 
-/// A widget's card. Round one draws its glyph and name only.
+/// A widget's card: the web's card fill and edge, with the widget drawn at
+/// its design size and scaled to fit, as the web scales its frame.
 struct WidgetCard: View {
     let item: Item
     let corner: Double
     @Binding var editing: EditorTarget?
     let actions: RowActions
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        VStack(spacing: 8) {
-            StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)
-            Text(item.label.isEmpty ? ItemIcon.widgetTitle(item.widgetType) : item.label)
-                .font(.subheadline.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+        let design = HomeLayout.design(of: item.widgetSize)
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        GeometryReader { proxy in
+            let scale = proxy.size.width / design.width
+            content
+                .frame(width: design.width, height: design.height)
+                .scaleEffect(scale, anchor: .topLeading)
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .homeGlass(RoundedRectangle(cornerRadius: corner, style: .continuous))
-        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: corner, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .background(fill, in: shape)
+        .clipShape(shape)
+        .overlay { edge(shape) }
+        .environment(\.colorScheme, fixedDark ? .dark : colorScheme)
+        .contentShape(.contextMenuPreview, shape)
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isSummaryElement)
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch item.widgetType {
+        case "clock": ClockWidget(item: item)
+        case "weather": WeatherWidget(item: item)
+        case "nowplaying": NowPlayingWidget(item: item)
+        case "system-summary": SystemSummaryWidget(item: item)
+        case "dns": DNSWidget(item: item)
+        case "dashboard-switch": DashboardSwitchWidget(item: item)
+        default:
+            VStack(spacing: 8) {
+                StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)
+                Text(item.label.isEmpty ? ItemIcon.widgetTitle(item.widgetType) : item.label)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Now Playing keeps its dark look in Light, as its manifest asks.
+    private var fixedDark: Bool { item.widgetType == "nowplaying" }
+
+    private var dark: Bool { fixedDark || colorScheme == .dark }
+
+    /// --card-graphite for Now Playing; the weather frame paints its own day
+    /// white; every other demo widget sits on --card-dark or --glass-bg, which
+    /// are both #1C1C1E in Dark and white in Light.
+    private var fill: Color {
+        switch item.widgetType {
+        case "nowplaying": Color(red: 0x2C / 255, green: 0x2C / 255, blue: 0x2E / 255)
+        case "weather": .white
+        default: dark ? Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255) : .white
+        }
+    }
+
+    /// The 1 pt --glass-border plus the inset top and bottom hairlines of
+    /// --card-edge-hi and --card-edge-lo.
+    private func edge(_ shape: RoundedRectangle) -> some View {
+        let border: Color = contrast == .increased
+            ? (dark ? .white.opacity(0.35) : .black.opacity(0.35))
+            : (dark ? .white.opacity(0.09) : .black.opacity(0.06))
+        let high: Color = dark ? .white.opacity(0.16) : .white.opacity(0.9)
+        let low: Color = dark ? .white.opacity(0.05) : .black.opacity(0.05)
+        return ZStack {
+            shape.strokeBorder(border, lineWidth: 1)
+            shape.inset(by: 1).stroke(
+                LinearGradient(stops: [
+                    .init(color: high, location: 0),
+                    .init(color: .clear, location: 0.08),
+                    .init(color: .clear, location: 0.92),
+                    .init(color: low, location: 1),
+                ], startPoint: .top, endPoint: .bottom),
+                lineWidth: 1
+            )
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

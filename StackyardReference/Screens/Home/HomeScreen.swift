@@ -11,6 +11,7 @@ struct HomeScreen: View {
     @Environment(ConfigStore.self) private var store
     @State private var page: Int? = 0
     @State private var openFolder: Item?
+    @State private var searching = false
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -26,9 +27,17 @@ struct HomeScreen: View {
             )
             ZStack(alignment: .topLeading) {
                 home(size: size, insets: insets)
-                    .blur(radius: openFolder == nil ? 0 : 9)
-                    .brightness(openFolder == nil ? 0 : -0.16)
-                    .accessibilityHidden(openFolder != nil)
+                    .blur(radius: covered ? (searching ? 20 : 9) : 0)
+                    .brightness(covered ? -0.16 : 0)
+                    .accessibilityHidden(covered)
+                if searching {
+                    HomeSearch { setSearch(false) }
+                        .padding(.top, insets.top)
+                        .padding(.bottom, insets.bottom > 0 ? 0 : 8)
+                        .frame(width: size.width, height: size.height)
+                        .transition(.opacity)
+                        .zIndex(2)
+                }
                 if let folder = openFolder {
                     FolderOverlay(folderID: folder.id, size: size, insets: insets) { setFolder(nil) }
                         .transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity))
@@ -48,6 +57,12 @@ struct HomeScreen: View {
         .environment(\.openFolder, { setFolder($0) })
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
+    }
+
+    private var covered: Bool { openFolder != nil || searching }
+
+    private func setSearch(_ on: Bool) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { searching = on }
     }
 
     private func setFolder(_ folder: Item?) {
@@ -73,8 +88,10 @@ struct HomeScreen: View {
                 .frame(height: grid.height)
                 .padding(.top, insets.top)
             VStack(spacing: metrics.pillGap) {
-                PageIndicator(count: grid.pages.count, page: $page)
-                    .frame(height: metrics.pillHeight)
+                SearchPill(count: grid.pages.count, page: $page, scale: metrics.scale, height: metrics.pillHeight) {
+                    setSearch(true)
+                }
+                .frame(height: metrics.pillHeight)
                 if !config.dockItems.isEmpty {
                     Dock(items: config.dockItems, geometry: dock, editing: $editing, actions: actions)
                 }
@@ -190,35 +207,99 @@ extension LabelsMode {
     var showsOnPhones: Bool { self == .always || self == .phone }
 }
 
-/// One dot per page in a glass pill. VoiceOver adjusts it to change page.
-private struct PageIndicator: View {
+/// The pill above the Dock. It reads Search and opens search. For a few
+/// seconds after a page turn it shows one dot per page; a tap then steps one
+/// page toward the tap.
+private struct SearchPill: View {
     let count: Int
     @Binding var page: Int?
+    let scale: Double
+    let height: Double
+    let openSearch: () -> Void
+    @State private var paging = false
+    @State private var bump = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let maxDots = 10
+    private static let dotsSeconds = 3.0
+
+    private var dot: Double { (8 * scale).rounded() }
+    private var dotGap: Double { (5 * scale).rounded() }
+    private var dotPad: Double { (14 * scale).rounded() }
+    private var searchWidth: Double { max((96 * scale).rounded(), 92) }
+    private var dotsWidth: Double {
+        Double(min(count, Self.maxDots)) * (dot + dotGap) - dotGap + dotPad * 2
+    }
+    private var showsDots: Bool { paging && count > 1 }
 
     var body: some View {
-        if count > 1 {
-            HStack(spacing: 9) {
-                ForEach(0..<count, id: \.self) { index in
+        let current = page ?? 0
+        ZStack {
+            HStack(spacing: (5 * scale).rounded()) {
+                Image("sy-search")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: (12 * scale).rounded(), height: (12 * scale).rounded())
+                Text("Search")
+                    .font(.system(size: max(11, 12 * scale), weight: .semibold))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
+            .opacity(showsDots ? 0 : 1)
+            HStack(spacing: dotGap) {
+                ForEach(0..<min(count, Self.maxDots), id: \.self) { index in
                     Circle()
-                        .fill(Color.primary.opacity(index == (page ?? 0) ? 1 : 0.35))
-                        .frame(width: 7, height: 7)
+                        .fill(Color.white.opacity(index == current ? 1 : 0.35))
+                        .frame(width: dot, height: dot)
+                        .scaleEffect(index == current ? 1.2 : 1)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(maxHeight: .infinity)
-            .homeGlass(Capsule())
-            .accessibilityElement()
-            .accessibilityLabel("Page")
-            .accessibilityValue("\((page ?? 0) + 1) of \(count)")
-            .accessibilityAdjustableAction { direction in
-                let current = page ?? 0
-                switch direction {
-                case .increment: withAnimation { page = min(count - 1, current + 1) }
-                case .decrement: withAnimation { page = max(0, current - 1) }
-                @unknown default: break
-                }
+            .opacity(showsDots ? 1 : 0)
+        }
+        .frame(width: showsDots ? dotsWidth : searchWidth, height: height)
+        .homeGlass(Capsule())
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .onTapGesture(coordinateSpace: .local) { point in tap(at: point.x) }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: showsDots)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: current)
+        .onChange(of: page) { paging = true; bump += 1 }
+        .task(id: bump) {
+            guard paging else { return }
+            try? await Task.sleep(for: .seconds(Self.dotsSeconds))
+            if !Task.isCancelled { paging = false }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Search")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityValue(count > 1 ? "Page \(current + 1) of \(count)" : "")
+        .accessibilityHint(count > 1 ? "Swipe up or down to change page." : "")
+        .accessibilityAction { openSearch() }
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: withAnimation { page = min(count - 1, current + 1) }
+            case .decrement: withAnimation { page = max(0, current - 1) }
+            @unknown default: break
             }
         }
+    }
+
+    /// Same rule as the web: a tap on the current dot keeps the page, a tap to
+    /// either side moves one page that way.
+    private func tap(at x: Double) {
+        guard showsDots else { return openSearch() }
+        let current = page ?? 0
+        let centre = dotPad + dot / 2 + Double(current) * (dot + dotGap)
+        let still = dot * 1.2 / 2
+        let offset = x - centre
+        if abs(offset) <= still {
+            bump += 1
+            return
+        }
+        let next = current + (offset > 0 ? 1 : -1)
+        guard next >= 0, next < count else { return }
+        withAnimation(reduceMotion ? nil : .smooth) { page = next }
     }
 }
 

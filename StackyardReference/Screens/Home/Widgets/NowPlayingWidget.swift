@@ -1,0 +1,501 @@
+import SwiftUI
+
+struct NowPlayingWidget: View {
+    let item: Item
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    @State private var index = 0
+    @State private var previousIndex = 0
+    @State private var labelDirection: Double = 1
+    @State private var swapCount = 0
+    @State private var packRadius: CGFloat = NowPlayingGeometry.packRadius(NowPlayingSession.demo[0].progress)
+    @State private var strandRadius: CGFloat = NowPlayingGeometry.packRadius(NowPlayingSession.demo[0].progress)
+    @State private var strandOpacity: Double = 1
+    @State private var packCount = 0
+    @State private var spinBase: Double = 0
+    @State private var spinStart = Date()
+
+    private let sessions = NowPlayingSession.demo
+    private typealias G = NowPlayingGeometry
+
+    private var session: NowPlayingSession { sessions[index] }
+    private var spinning: Bool { session.playing && !reduceMotion }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            summary
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Now Playing")
+                .accessibilityValue(session.spoken + ", session \(index + 1) of \(sessions.count)")
+            band
+        }
+        .frame(width: 170, height: 170)
+        .environment(\.colorScheme, .dark)
+        .onChange(of: reduceMotion) { wasCalm, _ in
+            let now = Date()
+            spinBase = angle(at: now, spinning: session.playing && !wasCalm).truncatingRemainder(dividingBy: 360)
+            spinStart = now
+        }
+    }
+
+    private var summary: some View {
+        ZStack(alignment: .topLeading) {
+            window
+            sticker
+            UnevenRoundedRectangle(cornerRadii: .init(bottomLeading: 14, bottomTrailing: 14), style: .circular)
+                .fill(G.tint.shadow(.inner(color: .black.opacity(0.2), radius: 0, x: 0, y: 0.5)))
+                .nowPlayingPlace(x: 14, y: 73, width: 142, height: 19)
+        }
+        .frame(width: 170, height: 170)
+    }
+
+    private var window: some View {
+        let shape = UnevenRoundedRectangle(
+            cornerRadii: .init(topLeading: 5, bottomLeading: 38, bottomTrailing: 38, topTrailing: 5),
+            style: .circular
+        )
+        return ZStack(alignment: .topLeading) {
+            shape
+                .fill(
+                    EllipticalGradient(
+                        stops: [
+                            .init(color: G.hex(0x636366), location: 0),
+                            .init(color: G.hex(0x48484A), location: 0.58),
+                            .init(color: G.hex(0x48484A), location: 1),
+                        ],
+                        center: UnitPoint(x: 0.5, y: 0.2),
+                        startRadiusFraction: 0,
+                        endRadiusFraction: 1.35
+                    )
+                    .shadow(.inner(color: .black.opacity(0.5), radius: 2.5, x: 0, y: 2))
+                )
+                .overlay(shape.stroke(Color.black.opacity(0.28), lineWidth: 2).clipShape(shape))
+                .nowPlayingPlace(x: 14, y: 99, width: 142, height: 57)
+
+            NowPlayingStrand(radius: strandRadius)
+                .stroke(G.hex(0x0B0B0C), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                .opacity(strandOpacity)
+                .frame(width: 170, height: 170)
+
+            NowPlayingTape()
+                .frame(width: 2 * G.packMax, height: 2 * G.packMax)
+                .mask(Circle().frame(width: 2 * packRadius, height: 2 * packRadius))
+                .position(G.centre)
+
+            Circle()
+                .stroke(Color.black.opacity(0.7), lineWidth: 0.5)
+                .frame(width: 2 * packRadius - 0.5, height: 2 * packRadius - 0.5)
+                .position(G.centre)
+
+            TimelineView(.animation(minimumInterval: nil, paused: !spinning)) { context in
+                NowPlayingReel(tint: G.tint)
+                    .frame(width: G.reelBox, height: G.reelBox)
+                    .rotationEffect(.degrees(angle(at: context.date, spinning: spinning)))
+            }
+            .frame(width: G.reelBox, height: G.reelBox)
+            .position(G.centre)
+
+            VStack(spacing: 6) {
+                ForEach(0..<3, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 1).fill(.white).frame(width: 12, height: 2)
+                }
+            }
+            .opacity(0.5)
+            .nowPlayingPlace(x: 79, y: 130, width: 12, height: 18)
+
+            NowPlayingGlare()
+                .fill(
+                    LinearGradient(
+                        colors: [.white.opacity(0.17), .white.opacity(0.04)],
+                        startPoint: UnitPoint(x: 0.44, y: 0),
+                        endPoint: UnitPoint(x: 0.82, y: 1)
+                    )
+                )
+                .nowPlayingPlace(x: 14, y: 99, width: 142, height: 57)
+        }
+        .frame(width: 170, height: 170)
+        .clipShape(NowPlayingWindowClip())
+    }
+
+    private var sticker: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 14, style: .circular)
+                .fill(
+                    LinearGradient(colors: [.white, G.hex(0xD2D2D2)], startPoint: .top, endPoint: .bottom)
+                        .shadow(.inner(color: .white.opacity(0.6), radius: 0, x: 0, y: 1))
+                )
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .circular).strokeBorder(Color.black.opacity(0.18), lineWidth: 1))
+                .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
+                .nowPlayingPlace(x: 14, y: 14, width: 142, height: 78)
+
+            swappingLabel { shown in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shown.title)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(G.hex(0x1C1C1E))
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Text(shown.subtitle)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(G.hex(0x48484A))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                .frame(width: 116, height: 46, alignment: .topLeading)
+            }
+            .nowPlayingPlace(x: 27, y: 23, width: 116, height: 46)
+        }
+    }
+
+    private var band: some View {
+        HStack(spacing: 4) {
+            swappingLabel { shown in
+                Text(shown.player)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .accessibilityHidden(true)
+
+            HStack(spacing: 0) {
+                Button { go(-1) } label: {
+                    NowPlayingChevron(next: false).frame(width: 10, height: 10)
+                }
+                .accessibilityLabel("Previous session")
+                Text("\(index + 1)/\(sessions.count)")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .opacity(0.8)
+                    .frame(minWidth: 14)
+                    .accessibilityHidden(true)
+                Button { go(1) } label: {
+                    NowPlayingChevron(next: true).frame(width: 10, height: 10)
+                }
+                .accessibilityLabel("Next session")
+            }
+            .buttonStyle(NowPlayingNavStyle())
+            .fixedSize()
+        }
+        .foregroundStyle(.white)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .nowPlayingPlace(x: 14, y: 73, width: 142, height: 19)
+    }
+
+    private func swappingLabel<Content: View>(@ViewBuilder _ content: @escaping (NowPlayingSession) -> Content) -> some View {
+        KeyframeAnimator(initialValue: NowPlayingLabelPhase(), trigger: swapCount) { phase in
+            content(sessions[phase.swapped < 0.5 ? previousIndex : index])
+                .opacity(phase.opacity)
+                .offset(x: phase.offset)
+        } keyframes: { _ in
+            let d = reduceMotion ? 0 : labelDirection * (layoutDirection == .rightToLeft ? -1 : 1)
+            KeyframeTrack(\.swapped) {
+                MoveKeyframe(0)
+                LinearKeyframe(0, duration: 0.16)
+                MoveKeyframe(1)
+            }
+            KeyframeTrack(\.opacity) {
+                MoveKeyframe(1)
+                LinearKeyframe(0, duration: 0.16, timingCurve: G.exitCurve)
+                LinearKeyframe(1, duration: 0.2, timingCurve: G.enterCurve)
+            }
+            KeyframeTrack(\.offset) {
+                MoveKeyframe(0)
+                LinearKeyframe(-6 * d, duration: 0.16, timingCurve: G.exitCurve)
+                MoveKeyframe(6 * d)
+                LinearKeyframe(0, duration: 0.2, timingCurve: G.enterCurve)
+            }
+        }
+    }
+
+    private func angle(at date: Date, spinning: Bool) -> Double {
+        guard spinning else { return spinBase }
+        let degreesPerSecond = 360 / G.hubTurnSeconds * Double(G.hubRadius / packRadius)
+        return spinBase + date.timeIntervalSince(spinStart) * degreesPerSecond
+    }
+
+    private func go(_ step: Int) {
+        guard sessions.count > 1 else { return }
+        let now = Date()
+        spinBase = angle(at: now, spinning: spinning).truncatingRemainder(dividingBy: 360)
+        spinStart = now
+        previousIndex = index
+        index = (index + step + sessions.count) % sessions.count
+        labelDirection = Double(step)
+        swapCount += 1
+        movePack(to: G.packRadius(session.progress))
+    }
+
+    private func movePack(to radius: CGFloat) {
+        packCount += 1
+        let mine = packCount
+        guard !reduceMotion, abs(radius - packRadius) >= 1.5 else {
+            packRadius = radius
+            strandRadius = radius
+            strandOpacity = 1
+            return
+        }
+        withAnimation(.timingCurve(0.33, 1, 0.68, 1, duration: 0.45)) { packRadius = radius }
+        withAnimation(.linear(duration: 0.09)) { strandOpacity = 0 }
+        Task {
+            try? await Task.sleep(for: .milliseconds(214))
+            guard mine == packCount else { return }
+            strandRadius = radius
+            try? await Task.sleep(for: .milliseconds(124))
+            guard mine == packCount else { return }
+            withAnimation(.linear(duration: 0.11)) { strandOpacity = 1 }
+        }
+    }
+}
+
+private struct NowPlayingSession {
+    let title: String
+    let subtitle: String
+    let player: String
+    let progress: Double
+    let playing: Bool
+    let spoken: String
+
+    static let demo: [NowPlayingSession] = [
+        NowPlayingSession(
+            title: "Interstellar",
+            subtitle: "2014",
+            player: "Living Room TV",
+            progress: 0.9,
+            playing: true,
+            spoken: "Interstellar, 2014, Living Room TV"
+        ),
+        NowPlayingSession(
+            title: "Time",
+            subtitle: "Paused, Hans Zimmer",
+            player: "Kitchen Speaker",
+            progress: 0.4,
+            playing: false,
+            spoken: "Time, Hans Zimmer, paused, Kitchen Speaker"
+        ),
+    ]
+}
+
+private struct NowPlayingLabelPhase {
+    var offset: Double = 0
+    var opacity: Double = 1
+    var swapped: Double = 1
+}
+
+nonisolated private enum NowPlayingGeometry {
+    static let packMax: CGFloat = 55
+    static let pxPerMM: CGFloat = packMax / 42
+    static let centre = CGPoint(x: 85, y: 99)
+    static let hubRadius: CGFloat = 13 * pxPerMM
+    static let flangeRadius: CGFloat = min(45 * pxPerMM, packMax + 4)
+    static let reelBox: CGFloat = flangeRadius * 2 + 2
+    static let roller = CGPoint(x: 164, y: 153)
+    static let rollerRadius: CGFloat = 3 * pxPerMM
+    static let runTo = CGPoint(x: 167.9, y: 0)
+    static let emptyRadius: CGFloat = hubRadius + 0.8 * pxPerMM
+    static let hubTurnSeconds: Double = 2 * Double.pi * 13 / 33.35
+
+    static let tint = hex(0x007CA6)
+    static let exitCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.23, y: 1), endControlPoint: UnitPoint(x: 0.32, y: 1))
+    static let enterCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.32, y: 0.72), endControlPoint: UnitPoint(x: 0, y: 1))
+
+    static func packRadius(_ progress: Double) -> CGFloat {
+        let p = CGFloat(min(1, max(0, progress)))
+        return (emptyRadius * emptyRadius + p * (packMax * packMax - emptyRadius * emptyRadius)).squareRoot()
+    }
+
+    static func hex(_ value: UInt32) -> Color {
+        Color(
+            red: Double((value >> 16) & 0xFF) / 255,
+            green: Double((value >> 8) & 0xFF) / 255,
+            blue: Double(value & 0xFF) / 255
+        )
+    }
+
+    static func sector(_ inner: CGFloat, _ outer: CGFloat, _ from: Double, _ to: Double) -> Path {
+        var p = Path()
+        p.addArc(center: .zero, radius: outer, startAngle: .degrees(from), endAngle: .degrees(to), clockwise: false)
+        p.addArc(center: .zero, radius: inner, startAngle: .degrees(to), endAngle: .degrees(from), clockwise: true)
+        p.closeSubpath()
+        return p
+    }
+}
+
+private extension View {
+    func nowPlayingPlace(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> some View {
+        frame(width: width, height: height).position(x: x + width / 2, y: y + height / 2)
+    }
+}
+
+private struct NowPlayingWindowClip: Shape {
+    func path(in rect: CGRect) -> Path {
+        UnevenRoundedRectangle(
+            cornerRadii: .init(topLeading: 5, bottomLeading: 38, bottomTrailing: 38, topTrailing: 5),
+            style: .circular
+        )
+        .path(in: CGRect(x: 14, y: 99, width: 142, height: 57))
+    }
+}
+
+private struct NowPlayingStrand: Shape {
+    var radius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        typealias G = NowPlayingGeometry
+        let c = G.centre
+        let dx = G.roller.x - c.x
+        let dy = G.roller.y - c.y
+        let length = hypot(dx, dy)
+        let heading = atan2(dy, dx)
+        let spread = acos(max(-1, min(1, (radius - G.rollerRadius) / length)))
+        let a = sin(heading + spread) >= sin(heading - spread) ? heading + spread : heading - spread
+        let n = CGPoint(x: cos(a), y: sin(a))
+        var p = Path()
+        p.move(to: CGPoint(x: c.x + radius * n.x, y: c.y + radius * n.y))
+        p.addLine(to: CGPoint(x: G.roller.x + G.rollerRadius * n.x, y: G.roller.y + G.rollerRadius * n.y))
+        p.addArc(center: G.roller, radius: G.rollerRadius, startAngle: .radians(Double(a)), endAngle: .zero, clockwise: n.y >= 0)
+        p.addLine(to: G.runTo)
+        return p
+    }
+}
+
+private struct NowPlayingTape: View {
+    var body: some View {
+        Canvas { context, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let r = min(size.width, size.height) / 2
+            context.fill(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)), with: .color(NowPlayingGeometry.hex(0x25211F)))
+            var grooves = Path()
+            var g: CGFloat = 0.65
+            while g < r {
+                grooves.addEllipse(in: CGRect(x: c.x - g, y: c.y - g, width: 2 * g, height: 2 * g))
+                g += 2.3
+            }
+            context.stroke(grooves, with: .color(NowPlayingGeometry.hex(0x1D1A19)), lineWidth: 1.3)
+            let clear = Color.white.opacity(0)
+            let sheen = Gradient(stops: [
+                .init(color: clear, location: 0),
+                .init(color: .white.opacity(0.10), location: 28.0 / 360),
+                .init(color: clear, location: 64.0 / 360),
+                .init(color: clear, location: 176.0 / 360),
+                .init(color: .white.opacity(0.05), location: 208.0 / 360),
+                .init(color: clear, location: 246.0 / 360),
+                .init(color: clear, location: 1),
+            ])
+            context.fill(
+                Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)),
+                with: .conicGradient(sheen, center: c, angle: .degrees(210))
+            )
+        }
+    }
+}
+
+private struct NowPlayingReel: View {
+    let tint: Color
+
+    var body: some View {
+        Canvas { context, size in
+            typealias G = NowPlayingGeometry
+            context.translateBy(x: size.width / 2, y: size.height / 2)
+            let r = G.hubRadius
+            let f = G.flangeRadius
+            func disc(_ radius: CGFloat, _ x: CGFloat = 0, _ y: CGFloat = 0) -> Path {
+                Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius))
+            }
+
+            var flange = disc(f)
+            for k in 0..<3 {
+                flange.addPath(G.sector(r * 1.18, r * 1.62, Double(k) * 120 - 116, Double(k) * 120 - 64))
+            }
+            for k in 0..<3 {
+                flange.addPath(G.sector(f * 0.62, f * 0.8, Double(k) * 120 - 44, Double(k) * 120 - 16))
+            }
+            context.fill(flange, with: .color(.white.opacity(0.028)), style: FillStyle(eoFill: true))
+            context.stroke(flange, with: .color(.white.opacity(0.15)), lineWidth: 0.7)
+
+            context.fill(disc(r), with: .color(G.hex(0xECECF0)))
+            context.stroke(disc(r), with: .color(.black.opacity(0.4)), lineWidth: 0.5)
+            context.fill(disc(r * 0.7), with: .color(G.hex(0xE2E2E7)))
+            context.stroke(disc(r * 0.7), with: .color(.black.opacity(0.18)), lineWidth: 0.5)
+
+            let clip = G.sector(r * 0.66, r * 0.995, 64, 116)
+            context.fill(clip, with: .color(tint))
+            context.stroke(clip, with: .color(.black.opacity(0.45)), lineWidth: 0.5)
+
+            for k in 0..<6 {
+                let a = Double(k * 60 + 30) * .pi / 180
+                let x = r * 0.46 * CGFloat(cos(a))
+                let y = r * 0.46 * CGFloat(sin(a))
+                let kr = r * 0.13
+                context.fill(disc(kr, x, y), with: .color(G.hex(0xD9D9DE)))
+                context.fill(disc(kr * 0.42, x - kr * 0.3, y - kr * 0.32), with: .color(.white.opacity(0.75)))
+            }
+            context.fill(disc(r * 0.16), with: .color(G.hex(0xD9D9DE)))
+            context.fill(disc(r * 0.07, -r * 0.05, -r * 0.05), with: .color(.white.opacity(0.75)))
+        }
+    }
+}
+
+private struct NowPlayingChevron: Shape {
+    let next: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let back: [CGPoint] = [
+            CGPoint(x: 15.4, y: 5.4), CGPoint(x: 9, y: 12), CGPoint(x: 15.4, y: 18.6),
+            CGPoint(x: 13.8, y: 20.2), CGPoint(x: 5.8, y: 12), CGPoint(x: 13.8, y: 3.8),
+        ]
+        let s = min(rect.width, rect.height) / 24
+        var p = Path()
+        let points = back.map { pt in
+            CGPoint(x: rect.minX + (next ? 24 - pt.x : pt.x) * s, y: rect.minY + pt.y * s)
+        }
+        p.addLines(points)
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct NowPlayingNavStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .flipsForRightToLeftLayoutDirection(true)
+            .frame(width: 19, height: 19)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(Color(red: 0.5, green: 0.5, blue: 0.5).opacity(configuration.isPressed ? 0.32 : 0))
+            )
+            .contentShape(.interaction, Path(CGRect(x: -5, y: -12.5, width: 29, height: 44)))
+    }
+}
+
+private struct NowPlayingGlare: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 142
+        let sy = rect.height / 57
+        func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy) }
+        var p = Path()
+        p.move(to: pt(62.575, 0.014))
+        p.addCurve(to: pt(102.125, 0.009), control1: pt(75.760, -0.003), control2: pt(88.940, 0.005))
+        p.addCurve(to: pt(116.069, 40.434), control1: pt(106.760, 13.488), control2: pt(111.454, 26.946))
+        p.addCurve(to: pt(112.052, 48.865), control1: pt(117.243, 43.763), control2: pt(115.318, 47.721))
+        p.addCurve(to: pt(89.413, 57.035), control1: pt(104.515, 51.611), control2: pt(96.958, 54.310))
+        p.addCurve(to: pt(82.138, 55.163), control1: pt(86.907, 57.998), control2: pt(83.886, 57.229))
+        p.addCurve(to: pt(79.503, 49.005), control1: pt(80.690, 53.415), control2: pt(80.329, 51.075))
+        p.addCurve(to: pt(71.369, 49.030), control1: pt(76.793, 49.013), control2: pt(74.079, 48.984))
+        p.addCurve(to: pt(71.573, 47.792), control1: pt(71.303, 48.582), control2: pt(70.979, 48.012))
+        p.addCurve(to: pt(79.067, 47.733), control1: pt(74.063, 47.636), control2: pt(76.569, 47.788))
+        p.addCurve(to: pt(75.859, 38.440), control1: pt(77.997, 44.637), control2: pt(76.922, 41.541))
+        p.addCurve(to: pt(79.819, 38.377), control1: pt(77.179, 38.440), control2: pt(78.499, 38.419))
+        p.addCurve(to: pt(79.810, 37.249), control1: pt(79.819, 38.094), control2: pt(79.814, 37.532))
+        p.addCurve(to: pt(75.494, 37.156), control1: pt(78.370, 37.194), control2: pt(76.930, 37.169))
+        p.addCurve(to: pt(75.660, 38.436), control1: pt(75.536, 37.477), control2: pt(75.619, 38.119))
+        p.addCurve(to: pt(71.552, 38.394), control1: pt(74.291, 38.428), control2: pt(72.913, 38.529))
+        p.addCurve(to: pt(71.382, 37.139), control1: pt(70.996, 38.145), control2: pt(71.294, 37.574))
+        p.addCurve(to: pt(75.420, 37.173), control1: pt(72.726, 37.181), control2: pt(74.071, 37.177))
+        p.addCurve(to: pt(62.575, 0.014), control1: pt(71.141, 24.788), control2: pt(66.862, 12.399))
+        p.closeSubpath()
+        return p
+    }
+}

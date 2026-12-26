@@ -1,0 +1,228 @@
+import SwiftUI
+
+struct ClockWidget: View {
+    let item: Item
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var config: [String: JSONValue] { item.raw["widgetConfig"]?.objectValue ?? [:] }
+
+    private var timeZone: TimeZone? {
+        let id = config["clockTimezone"]?.stringValue ?? ""
+        return id.isEmpty ? .current : TimeZone(identifier: id)
+    }
+
+    private var showDate: Bool { config["clockShowDate"]?.boolValue != false }
+
+    var body: some View {
+        Group {
+            if let zone = timeZone {
+                TimelineView(schedule) { timeline in
+                    face(at: timeline.date, zone: zone)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Clock")
+                        .accessibilityValue(spoken(timeline.date, zone: zone))
+                }
+            } else {
+                Text("Unknown timezone")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Clock")
+                    .accessibilityValue("Unknown timezone")
+            }
+        }
+        .frame(width: 170, height: 170)
+    }
+
+    private var schedule: PeriodicTimelineSchedule {
+        let start = Date(timeIntervalSinceReferenceDate: Date.now.timeIntervalSinceReferenceDate.rounded(.down))
+        return .periodic(from: start, by: reduceMotion ? 1 : 0.066)
+    }
+
+    private func face(at date: Date, zone: TimeZone) -> some View {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let parts = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
+        let h = Double(parts.hour ?? 0)
+        let m = Double(parts.minute ?? 0)
+        let s = Double(parts.second ?? 0)
+        let fraction = reduceMotion ? 0 : Double(parts.nanosecond ?? 0) / 1_000_000_000
+        let hands = Hands(
+            hour: (h.truncatingRemainder(dividingBy: 12) + m / 60) * 30,
+            minute: (m + s / 60) * 6,
+            second: (s + fraction) * 6
+        )
+        let label = showDate ? DateLabel(date, zone: zone) : nil
+        let dark = colorScheme == .dark
+        let ink = contrast == .increased ? Color.black : Color.black.opacity(0.6)
+        return Canvas { context, _ in
+            Self.draw(in: &context, hands: hands, label: label, dark: dark, ink: ink)
+        }
+        .frame(width: 170, height: 170)
+    }
+
+    private func spoken(_ date: Date, zone: TimeZone) -> String {
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: zone))
+        guard showDate else { return time }
+        let day = date.formatted(Date.FormatStyle(timeZone: zone).weekday(.wide).month(.wide).day())
+        return "\(time), \(day)"
+    }
+}
+
+nonisolated private struct Hands: Sendable {
+    var hour: Double
+    var minute: Double
+    var second: Double
+}
+
+nonisolated private struct DateLabel: Sendable {
+    var full: String
+    var weekday: String
+    var day: String
+
+    init(_ date: Date, zone: TimeZone) {
+        let style = Date.FormatStyle(timeZone: zone)
+        full = date.formatted(style.weekday(.abbreviated).month(.abbreviated).day())
+        weekday = date.formatted(style.weekday(.abbreviated))
+        day = date.formatted(style.month(.abbreviated).day())
+    }
+}
+
+extension ClockWidget {
+    nonisolated private static let viewBox = 200.0
+    nonisolated private static let faceSize = 146.0
+    nonisolated private static let inset = 12.0
+
+    nonisolated private static let minuteColor = rgb(0xFE3A86)
+    nonisolated private static let hourColor = rgb(0x3FBCF2)
+    nonisolated private static let secondColor = rgb(0xFDA632)
+    nonisolated private static let minuteHourColor = rgb(0x633680)
+    nonisolated private static let minuteSecondColor = rgb(0xF00F14)
+    nonisolated private static let hourSecondColor = rgb(0x577C40)
+    nonisolated private static let allThreeColor = rgb(0x5F2123)
+    nonisolated private static let dotColor = rgb(0x1C1C1E)
+    nonisolated private static let darkDialColor = rgb(0xE5E5EA)
+
+    nonisolated private static func rgb(_ hex: UInt32) -> Color {
+        Color(
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255
+        )
+    }
+
+    nonisolated private static func draw(in context: inout GraphicsContext, hands: Hands, label: DateLabel?, dark: Bool, ink: Color) {
+        let v = viewBox
+        let c = v / 2
+        let dist = v * 0.085
+        let tickColor = dark ? darkDialColor : Color.white
+
+        context.translateBy(x: inset, y: inset)
+        context.scaleBy(x: faceSize / v, y: faceSize / v)
+
+        if dark {
+            let r = v * 0.49
+            context.fill(Path(ellipseIn: CGRect(x: c - r, y: c - r, width: r * 2, height: r * 2)), with: .color(darkDialColor))
+        }
+
+        func disc(_ degrees: Double, _ radius: Double) -> Path {
+            let rad = degrees * .pi / 180
+            let x = c + dist * sin(rad)
+            let y = c - dist * cos(rad)
+            return Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2))
+        }
+
+        func tick(_ degrees: Double, _ radius: Double) {
+            let outer = c - dist - radius
+            var line = Path()
+            line.move(to: CGPoint(x: c, y: outer + v * 0.05))
+            line.addLine(to: CGPoint(x: c, y: outer))
+            let turn = CGAffineTransform(translationX: c, y: c)
+                .rotated(by: degrees * .pi / 180)
+                .translatedBy(x: -c, y: -c)
+            context.stroke(
+                line.applying(turn),
+                with: .color(tickColor),
+                style: StrokeStyle(lineWidth: v * 0.014, lineCap: .round)
+            )
+        }
+
+        let dateLines = label.map { layout($0, ink: ink, in: context) } ?? []
+
+        func date(clippedTo clip: Path?) {
+            guard !dateLines.isEmpty else { return }
+            var layer = context
+            if let clip { layer.clip(to: clip) }
+            for line in dateLines {
+                layer.draw(line.text, in: line.rect)
+            }
+        }
+
+        func fill(_ path: Path, _ color: Color, clips: [Path] = []) {
+            var layer = context
+            for clip in clips { layer.clip(to: clip) }
+            layer.fill(path, with: .color(color))
+        }
+
+        let minuteRadius = v * 0.345
+        let hourRadius = v * 0.30
+        let secondRadius = v * 0.255
+        let minute = disc(hands.minute, minuteRadius)
+        let hour = disc(hands.hour, hourRadius)
+        let second = disc(hands.second, secondRadius)
+
+        date(clippedTo: nil)
+
+        fill(minute, minuteColor)
+        date(clippedTo: minute)
+        tick(hands.minute, minuteRadius)
+
+        fill(hour, hourColor)
+        fill(hour, minuteHourColor, clips: [minute])
+        date(clippedTo: hour)
+        tick(hands.hour, hourRadius)
+
+        fill(second, secondColor)
+        fill(second, minuteSecondColor, clips: [minute])
+        fill(second, hourSecondColor, clips: [hour])
+        fill(second, allThreeColor, clips: [minute, hour])
+        date(clippedTo: second)
+        tick(hands.second, secondRadius)
+
+        let dot = v * 0.022
+        context.fill(Path(ellipseIn: CGRect(x: c - dot, y: c - dot, width: dot * 2, height: dot * 2)), with: .color(dotColor))
+    }
+
+    nonisolated private struct DateLine {
+        var text: GraphicsContext.ResolvedText
+        var rect: CGRect
+    }
+
+    nonisolated private static func layout(_ label: DateLabel, ink: Color, in context: GraphicsContext) -> [DateLine] {
+        let v = viewBox
+        let size = max(v * 0.072, 11 * v / faceSize)
+        let maxWidth = v * 0.48
+        let baseline = v - v * 0.085
+        let bounds = CGSize(width: v * 4, height: v)
+
+        func line(_ string: String, baseline y: Double) -> (DateLine, Double) {
+            let text = context.resolve(
+                Text(string)
+                    .font(.system(size: size, weight: .medium))
+                    .foregroundStyle(ink)
+            )
+            let measured = text.measure(in: bounds)
+            let top = y - text.firstBaseline(in: bounds)
+            let rect = CGRect(x: v / 2 - measured.width / 2, y: top, width: measured.width, height: measured.height)
+            return (DateLine(text: text, rect: rect), measured.width)
+        }
+
+        let full = line(label.full, baseline: baseline)
+        if full.1 <= maxWidth { return [full.0] }
+        let day = line(label.day, baseline: baseline)
+        let weekday = line(label.weekday, baseline: baseline - v * 0.072 * 1.15)
+        return [day.0, weekday.0]
+    }
+}
