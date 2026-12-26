@@ -193,6 +193,98 @@ nonisolated final class ServerClient: Sendable {
         return reply
     }
 
+    // MARK: Server actions the web Settings page uses
+
+    private func post(_ path: String, _ body: some Encodable) async throws(ServerError) -> Data {
+        let data: Data
+        do { data = try JSONEncoder().encode(body) } catch { throw .server(status: 0, message: "The request couldn't be prepared.") }
+        let (reply, response) = try await send(path, method: "POST", body: data)
+        try check(reply, response)
+        return reply
+    }
+
+    private struct Empty: Encodable {}
+
+    func unsplashKeyConfigured() async throws(ServerError) -> Bool {
+        struct Reply: Decodable { let configured: Bool }
+        return (try? JSONDecoder().decode(Reply.self, from: try await json("/api/settings/unsplash-key")))?.configured ?? false
+    }
+
+    /// An empty key removes the stored one.
+    func setUnsplashKey(_ key: String) async throws(ServerError) {
+        struct Body: Encodable { let apiKey: String }
+        _ = try await post("/api/settings/unsplash-key", Body(apiKey: key))
+    }
+
+    func nextWallpaper() async throws(ServerError) {
+        _ = try await post("/api/wallpaper/next", Empty())
+    }
+
+    /// Stores an image on the server and returns the address the config names it by.
+    func uploadWallpaper(_ image: Data, filename: String, mimeType: String) async throws(ServerError) -> String {
+        let boundary = "StackyardBoundary\(UUID().uuidString)"
+        var body = Data()
+        let safeName = filename.replacingOccurrences(of: "\"", with: "")
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(safeName)\"\r\nContent-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(image)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        let (reply, response) = try await send(
+            "/api/wallpaper/upload", method: "POST", body: body,
+            headers: ["Content-Type": "multipart/form-data; boundary=\(boundary)"]
+        )
+        try check(reply, response)
+        struct Reply: Decodable { let url: String }
+        guard let url = (try? JSONDecoder().decode(Reply.self, from: reply))?.url else {
+            throw .server(status: response.statusCode, message: "The server's answer couldn't be read.")
+        }
+        return url
+    }
+
+    /// Sets or changes the password. A first password needs the setup code
+    /// from the container log; a change needs the current password.
+    func setPassword(_ password: String, current: String?, code: String?) async throws(ServerError) {
+        struct Body: Encodable {
+            let password: String
+            let currentPassword: String?
+            let code: String?
+        }
+        _ = try await post("/api/auth/set-password", Body(password: password, currentPassword: current, code: code))
+    }
+
+    /// Turning protection off deletes the stored password, so it needs the current one.
+    func setProtection(_ enabled: Bool, current: String?) async throws(ServerError) {
+        struct Body: Encodable {
+            let enabled: Bool
+            let currentPassword: String?
+        }
+        _ = try await post("/api/auth/toggle", Body(enabled: enabled, currentPassword: current))
+    }
+
+    /// Ends every session, this one included.
+    func revokeSessions() async throws(ServerError) {
+        _ = try await post("/api/auth/revoke-sessions", Empty())
+    }
+
+    /// Sends a config document exactly as given, for a backup restore.
+    func saveRawConfig(_ document: Data) async throws(ServerError) -> SaveReply {
+        let (data, response) = try await send("/api/config", method: "POST", body: document)
+        try check(data, response)
+        guard let reply = try? JSONDecoder().decode(SaveReply.self, from: data) else {
+            throw .server(status: response.statusCode, message: "The server's answer couldn't be read.")
+        }
+        return reply
+    }
+
+    /// Whether an uploaded wallpaper the address names is missing on this server.
+    func wallpaperMissing(_ path: String) async -> Bool {
+        guard path.hasPrefix("/icons/wallpaper/") else { return false }
+        var request = URLRequest(url: url(path))
+        request.httpMethod = "HEAD"
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (_, response) = try? await session.data(for: request) else { return false }
+        return (response as? HTTPURLResponse)?.statusCode == 404
+    }
+
     /// Bytes at a URL, or nil on any failure.
     func data(at url: URL) async -> Data? {
         var request = URLRequest(url: url)

@@ -114,16 +114,44 @@ struct AllowedAddressesScreen: View {
 
 struct PasswordSheet: View {
     let isChange: Bool
-    let onSave: () -> Void
+    var asksCurrent = false
+    var asksCode = false
+    /// Returns why the save failed, or nil.
+    let onSave: (_ password: String, _ current: String?, _ code: String?) async -> String?
     @Environment(\.dismiss) private var dismiss
     @State private var password = ""
     @State private var confirmation = ""
+    @State private var current = ""
+    @State private var code = ""
+    @State private var error: String?
+    @State private var saving = false
+
+    private var ready: Bool {
+        !password.isEmpty && password == confirmation && (!asksCurrent || !current.isEmpty) && (!asksCode || !code.isEmpty)
+    }
 
     private var mismatch: Bool { !confirmation.isEmpty && password != confirmation }
 
     var body: some View {
         NavigationStack {
             Form {
+                if asksCurrent {
+                    Section {
+                        SecureField("Current Password", text: $current)
+                            .textContentType(.password)
+                    }
+                }
+                if asksCode {
+                    Section {
+                        TextField("Setup Code", text: $code)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textContentType(.oneTimeCode)
+                    } footer: {
+                        Text("Enter the setup code from the container log. Stackyard makes a new one at each restart.")
+                            .foregroundStyle(Color.accessibleSecondary)
+                    }
+                }
                 Section {
                     SecureField("Password", text: $password)
                         .textContentType(.newPassword)
@@ -133,6 +161,9 @@ struct PasswordSheet: View {
                     Group {
                         if mismatch {
                             Label("The passwords do not match.", image: "sy-warning")
+                                .foregroundStyle(Color.accessibleRed)
+                        } else if let error {
+                            Label(error, image: "sy-warning")
                                 .foregroundStyle(Color.accessibleRed)
                         }
                     }
@@ -146,11 +177,19 @@ struct PasswordSheet: View {
                     Button("Cancel", role: .cancel) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save", role: .confirm) {
-                        onSave()
-                        dismiss()
+                    if saving {
+                        ProgressView()
+                    } else {
+                        Button("Save", role: .confirm) {
+                            saving = true
+                            Task {
+                                error = await onSave(password, asksCurrent ? current : nil, asksCode ? code.trimmingCharacters(in: .whitespaces) : nil)
+                                saving = false
+                                if error == nil { dismiss() }
+                            }
+                        }
+                        .disabled(!ready)
                     }
-                    .disabled(password.isEmpty || password != confirmation)
                 }
             }
         }

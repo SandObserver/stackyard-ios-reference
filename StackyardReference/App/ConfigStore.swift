@@ -207,6 +207,123 @@ final class ConfigStore {
         }
     }
 
+    // MARK: Server actions
+
+    /// Runs one of the server's own actions, after any unsaved edit lands,
+    /// and then reloads the dashboard, which the action may have changed.
+    func perform(_ action: (ServerClient) async throws(ServerError) -> Void) async throws(ServerError) {
+        guard let client else { return }
+        saveTask?.cancel()
+        if isDirty { await save() }
+        try await action(client)
+        etag = nil
+        if let loaded = try? await client.config(etag: nil) {
+            config = loaded.config
+            baseline = loaded.config
+            etag = loaded.etag
+        }
+    }
+
+    func unsplashKeyConfigured() async -> Bool {
+        (try? await client?.unsplashKeyConfigured()) ?? false
+    }
+
+    func setPassword(_ password: String, current: String?, code: String?) async throws(ServerError) {
+        try await perform { client throws(ServerError) in
+            try await client.setPassword(password, current: current, code: code)
+            try await client.setProtection(true, current: current)
+        }
+        if let client { Keychain.setPassword(password, for: client.baseURL.absoluteString) }
+    }
+
+    func turnOffProtection(current: String) async throws(ServerError) {
+        try await perform { client throws(ServerError) in try await client.setProtection(false, current: current) }
+        if let client { Keychain.setPassword(nil, for: client.baseURL.absoluteString) }
+    }
+
+    /// Ends every session. This app is signed out too, as the web page is.
+    func signOutAllDevices() async throws(ServerError) {
+        guard let client else { return }
+        try await client.revokeSessions()
+        await disconnect()
+    }
+
+    /// What restoring a backup changes, for the confirmation.
+    struct RestorePlan {
+        let document: [String: Any]
+        let count: Int
+        let added: Int
+        let updated: Int
+        let deleted: Int
+        let settingsToo: Bool
+    }
+
+    func restorePlan(_ data: Data) -> RestorePlan? {
+        guard let file = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let items = file["items"] as? [[String: Any]],
+              let live = try? JSONSerialization.jsonObject(with: JSONEncoder().encode(config)) as? [String: Any]
+        else { return nil }
+        let liveItems = (live["items"] as? [[String: Any]]) ?? []
+        func key(_ item: [String: Any]) -> String? { item["id"] as? String }
+        func same(_ a: Any?, _ b: Any?) -> Bool {
+            guard let a, let b,
+                  let x = try? JSONSerialization.data(withJSONObject: a, options: .sortedKeys),
+                  let y = try? JSONSerialization.data(withJSONObject: b, options: .sortedKeys)
+            else { return a == nil && b == nil }
+            return x == y
+        }
+        let liveById = Dictionary(liveItems.compactMap { i in key(i).map { ($0, i) } }) { first, _ in first }
+        let fileIds = Set(items.compactMap(key))
+        let added = items.filter { key($0).map { liveById[$0] == nil } ?? true }.count
+        let updated = items.filter { i in key(i).flatMap { liveById[$0] }.map { !same($0, i) } ?? false }.count
+        let deleted = liveById.keys.filter { !fileIds.contains($0) }.count
+        var next = (file["settings"] as? [String: Any]) ?? [:]
+        next.removeValue(forKey: "auth")
+        if var background = next["background"] as? [String: Any] {
+            background.removeValue(forKey: "apiKeySet")
+            next["background"] = background
+        }
+        var now = (live["settings"] as? [String: Any]) ?? [:]
+        now.removeValue(forKey: "auth")
+        return RestorePlan(
+            document: file, count: items.count, added: added, updated: updated, deleted: deleted,
+            settingsToo: file["settings"] is [String: Any] && !same(next, now)
+        )
+    }
+
+    /// Replaces the dashboard with a backup's, as the web page's restore does.
+    func restore(_ plan: RestorePlan) async throws(ServerError) {
+        try await perform { client throws(ServerError) in
+            guard let live = try await client.config(etag: nil) else { return }
+            let liveDocument = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(live.config)) as? [String: Any]) ?? [:]
+            let file = plan.document
+            var settings = file["settings"] as? [String: Any]
+            settings?.removeValue(forKey: "auth")
+            let backgroundURL = (settings?["background"] as? [String: Any])?["url"] as? String
+            if settings != nil, let backgroundURL, await client.wallpaperMissing(backgroundURL) {
+                settings?["background"] = (liveDocument["settings"] as? [String: Any])?["background"]
+            }
+            let fileItems = (file["items"] as? [[String: Any]]) ?? []
+            let apps = Set(fileItems.filter { $0["type"] as? String == "app" }.compactMap { $0["id"] as? String })
+            let items = fileItems.map { item -> [String: Any] in
+                guard item["type"] as? String == "folder" else { return item }
+                var folder = item
+                folder["children"] = ((item["children"] as? [Any]) ?? []).compactMap { $0 as? String }.filter(apps.contains)
+                return folder
+            }
+            var body: [String: Any] = ["items": items, "settings": settings ?? liveDocument["settings"] ?? [:]]
+            body["_rev"] = live.config.rev ?? 0
+            if let v = file["_schemaVersion"] { body["_schemaVersion"] = v }
+            if let v = file["_schemaMinor"] { body["_schemaMinor"] = v }
+            guard let data = try? JSONSerialization.data(withJSONObject: body) else {
+                throw .server(status: 0, message: "The backup couldn't be prepared.")
+            }
+            let reply = try await client.saveRawConfig(data)
+            let lost = (reply.withheld ?? []) + (reply.missing ?? [])
+            if !lost.isEmpty { notice = .secretsNotKept(lost.map(\.label)) }
+        }
+    }
+
     func badge(for item: Item) -> BadgeVisual? {
         guard isServer else { return nil }
         return BadgeVisual.of(item, settings: config.settings, unhealthy: unhealthy, badges: badges, items: config.items)

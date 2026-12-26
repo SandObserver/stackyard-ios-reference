@@ -11,6 +11,11 @@ struct DisplayScreen: View {
     @State private var unsplashKey = ""
     @State private var photo: PhotosPickerItem?
     @State private var photoName: String?
+    @State private var keyStored: Bool?
+    @State private var editingKey = false
+    @State private var keyDraft = ""
+    @State private var uploading = false
+    @State private var problem: Notice?
 
     var body: some View {
         @Bindable var store = store
@@ -60,25 +65,37 @@ struct DisplayScreen: View {
                     .tint(Color.accessibleSecondary)
                     switch settings.wallpaperSource {
                     case .unsplash:
-                        FieldRow(title: "API Key", text: $unsplashKey, prompt: "Paste your Unsplash API key", secure: true)
-                            .disabled(store.isServer)
+                        if store.isServer {
+                            Button {
+                                keyDraft = ""
+                                editingKey = true
+                            } label: {
+                                ValueRow("API Key", value: keyStored == true ? "Set" : "Not set")
+                            }
+                            .foregroundStyle(.primary)
+                        } else {
+                            FieldRow(title: "API Key", text: $unsplashKey, prompt: "Paste your Unsplash API key", secure: true)
+                        }
                         FieldRow(title: "Collection ID", text: $store.config.settings.wallpaperCollection)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         HStack {
                             Text("Today's Photo")
                             Spacer()
-                            ConfirmingButton(title: "Shuffle", doneTitle: "Shuffled") {}
+                            ConfirmingButton(title: "Shuffle", doneTitle: "Shuffled") { shuffle() }
                                 .buttonStyle(.borderless)
-                                .disabled(store.isServer)
+                                .disabled(store.isServer && keyStored != true)
                         }
                     case .url:
                         HStack {
                             ValueRow("Image", value: photoName ?? "No image")
                             Spacer(minLength: 8)
-                            PhotosPicker("Upload", selection: $photo, matching: .images)
-                                .buttonStyle(.borderless)
-                                .disabled(store.isServer)
+                            if uploading {
+                                ProgressView()
+                            } else {
+                                PhotosPicker("Upload", selection: $photo, matching: .images)
+                                    .buttonStyle(.borderless)
+                            }
                         }
                         FieldRow(title: "Image URL", text: $store.config.settings.wallpaperUrl)
                             .keyboardType(.URL)
@@ -119,7 +136,85 @@ struct DisplayScreen: View {
             .navigationTitle("Display")
             .settingsCloseButton()
             .onChange(of: photo) { _, item in
-                photoName = item == nil ? nil : "Photo"
+                guard let item else { return }
+                if store.isServer {
+                    upload(item)
+                } else {
+                    photoName = "Photo"
+                }
+            }
+            .task(id: store.client.map(ObjectIdentifier.init)) {
+                keyStored = store.isServer ? await store.unsplashKeyConfigured() : nil
+            }
+            .alert("Unsplash API Key", isPresented: $editingKey) {
+                SecureField("Paste your Unsplash API key", text: $keyDraft)
+                Button("Save") { saveKey(keyDraft) }
+                if keyStored == true {
+                    Button("Remove Key", role: .destructive) { saveKey("") }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(keyStored == true ? "A key is stored on the server. A new one replaces it." : "The key is stored on the server and never sent back.")
+            }
+            .alert(
+                problem?.title ?? "",
+                isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } },
+                presenting: problem
+            ) { _ in
+                Button("OK") {}
+            } message: { notice in
+                Text(notice.message)
+            }
+        }
+    }
+
+    private func saveKey(_ key: String) {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do throws(ServerError) {
+                try await store.perform { client throws(ServerError) in try await client.setUnsplashKey(trimmed) }
+                keyStored = !trimmed.isEmpty
+            } catch {
+                problem = .failed(title: "Key Not Saved", message: error.message)
+            }
+        }
+    }
+
+    private func shuffle() {
+        guard store.isServer else { return }
+        Task {
+            do throws(ServerError) {
+                try await store.perform { client throws(ServerError) in try await client.nextWallpaper() }
+            } catch {
+                problem = .failed(title: "No New Photo", message: error.message)
+            }
+        }
+    }
+
+    /// Sends the photo as the web page would. HEIC and other formats the
+    /// server refuses are sent as JPEG.
+    private func upload(_ item: PhotosPickerItem) {
+        uploading = true
+        Task {
+            defer {
+                uploading = false
+                photo = nil
+            }
+            guard let original = try? await item.loadTransferable(type: Data.self),
+                  let file = WallpaperFile(original)
+            else {
+                problem = .failed(title: "Photo Not Uploaded", message: "The photo couldn't be read.")
+                return
+            }
+            do throws(ServerError) {
+                var address = ""
+                try await store.perform { client throws(ServerError) in
+                    address = try await client.uploadWallpaper(file.data, filename: file.filename, mimeType: file.mimeType)
+                }
+                store.config.settings.wallpaperUrl = address
+                photoName = file.filename
+            } catch {
+                problem = .failed(title: "Photo Not Uploaded", message: error.message)
             }
         }
     }
@@ -138,5 +233,51 @@ struct DisplayScreen: View {
         } set: {
             store.config.settings.wallpaperColor = $0.hexString
         }
+    }
+}
+
+/// An image in a format the server takes: JPEG, PNG, WebP, AVIF or GIF, at most 16 MB.
+nonisolated struct WallpaperFile: Sendable {
+    let data: Data
+    let filename: String
+    let mimeType: String
+
+    private static let limit = 16 * 1024 * 1024
+
+    init?(_ original: Data) {
+        let bytes = [UInt8](original.prefix(12))
+        func starts(_ signature: [UInt8]) -> Bool { bytes.starts(with: signature) }
+        var kind: (String, String)?
+        if starts([0x89, 0x50, 0x4E, 0x47]) { kind = ("png", "image/png") }
+        else if starts([0xFF, 0xD8, 0xFF]) { kind = ("jpg", "image/jpeg") }
+        else if starts([0x47, 0x49, 0x46, 0x38]) { kind = ("gif", "image/gif") }
+        else if bytes.count >= 12, starts([0x52, 0x49, 0x46, 0x46]), Array(bytes[8..<12]) == [0x57, 0x45, 0x42, 0x50] { kind = ("webp", "image/webp") }
+        else if bytes.count >= 12, Array(bytes[4..<8]) == Array("ftyp".utf8), Array(bytes[8..<12]) == Array("avif".utf8) { kind = ("avif", "image/avif") }
+        if let kind, original.count <= Self.limit {
+            data = original
+            filename = "wallpaper.\(kind.0)"
+            mimeType = kind.1
+            return
+        }
+        guard let image = UIImage(data: original) else { return nil }
+        var quality = 0.85
+        var scaled = image
+        let longest = max(image.size.width * image.scale, image.size.height * image.scale)
+        if longest > 4096 {
+            let factor = 4096 / longest
+            let size = CGSize(width: image.size.width * image.scale * factor, height: image.size.height * image.scale * factor)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            scaled = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        }
+        var jpeg = scaled.jpegData(compressionQuality: quality)
+        while let current = jpeg, current.count > Self.limit, quality > 0.4 {
+            quality -= 0.15
+            jpeg = scaled.jpegData(compressionQuality: quality)
+        }
+        guard let jpeg, jpeg.count <= Self.limit else { return nil }
+        data = jpeg
+        filename = "wallpaper.jpg"
+        mimeType = "image/jpeg"
     }
 }

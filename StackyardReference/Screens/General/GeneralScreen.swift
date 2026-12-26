@@ -9,6 +9,8 @@ struct GeneralScreen: View {
     @State private var importingBackup = false
     @State private var importingForeign = false
     @State private var notice: Notice?
+    @State private var currentPassword = ""
+    @State private var restore: ConfigStore.RestorePlan?
 
     var body: some View {
         @Bindable var store = store
@@ -51,17 +53,15 @@ struct GeneralScreen: View {
                 }
 
                 Section(titled: "Security") {
-                    Group {
-                        Toggle("Password Protection", isOn: passwordProtection)
+                    Toggle("Password Protection", isOn: passwordProtection)
                         .tint(Color.success)
-                        if settings.passwordProtection {
-                            Button("Change Password…") { settingPassword = true }
-                        }
-                        NavigationLink {
-                            LoginServiceScreen()
-                        } label: {
-                            ValueRow("Login Service", value: "Not set")
-                        }
+                    if settings.passwordProtection {
+                        Button("Change Password…") { settingPassword = true }
+                    }
+                    NavigationLink {
+                        LoginServiceScreen()
+                    } label: {
+                        ValueRow("Login Service", value: "Not set")
                     }
                     .disabled(store.isServer)
                     NavigationLink {
@@ -74,10 +74,12 @@ struct GeneralScreen: View {
                         )
                     }
                     Button("Sign Out All Devices", role: .destructive) { confirmSignOutAll = true }
-                        .foregroundStyle(store.isServer ? Color.accessibleSecondary : Color.accessibleRed)
-                        .disabled(store.isServer)
+                        .foregroundStyle(signOutAllOff ? Color.accessibleSecondary : Color.accessibleRed)
+                        .disabled(signOutAllOff)
                     if store.isServer {
-                        Text("Change the password, login service and sign-ins in Stackyard on the web.")
+                        Text(settings.passwordProtection
+                            ? "Set up a login service in Stackyard on the web."
+                            : "Sign Out All Devices needs password protection. Set up a login service in Stackyard on the web.")
                             .font(.footnote)
                             .foregroundStyle(Color.accessibleSecondary)
                     }
@@ -92,8 +94,8 @@ struct GeneralScreen: View {
                             Text("Export Backup")
                         }
                     }
+                    Button("Import Backup…") { importingBackup = true }
                     Group {
-                        Button("Import Backup…") { importingBackup = true }
                         Button("Import from Another Dashboard…") { importingForeign = true }
                         Button("Import from Docker Labels") { notice = .noDocker }
                     }
@@ -112,24 +114,30 @@ struct GeneralScreen: View {
             .navigationTitle("General")
             .settingsCloseButton()
             .sheet(isPresented: $settingPassword) {
-                PasswordSheet(isChange: settings.passwordProtection) {
-                    store.config.settings.passwordProtection = true
-                }
+                PasswordSheet(
+                    isChange: settings.passwordProtection,
+                    asksCurrent: store.isServer && settings.passwordProtection,
+                    asksCode: store.isServer && !settings.passwordProtection,
+                    onSave: savePassword
+                )
             }
             .alert("Turn Off Password Protection?", isPresented: $confirmPasswordOff) {
-                Button("Turn Off", role: .destructive) {
-                    store.config.settings.passwordProtection = false
+                if store.isServer {
+                    SecureField("Current password", text: $currentPassword)
+                        .textContentType(.password)
                 }
-                Button("Cancel", role: .cancel) {}
+                Button("Turn Off", role: .destructive) { turnOff() }
+                Button("Cancel", role: .cancel) { currentPassword = "" }
             } message: {
                 Text("The stored password is deleted. Turning protection back on needs a new one.")
             }
-            .alert("Sign Out All Devices?", isPresented: $confirmSignOutAll) {
-                Button("Sign Out All", role: .destructive) {}
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("This device is signed out too.")
-            }
+            .modifier(ServerDialogs(
+                confirmSignOutAll: $confirmSignOutAll,
+                restore: $restore,
+                signOutAll: signOutAll,
+                restoreBackup: restoreBackup,
+                restoreMessage: restoreMessage
+            ))
             .alert(
                 notice?.title ?? "",
                 isPresented: Binding { notice != nil } set: { if !$0 { notice = nil } },
@@ -162,10 +170,84 @@ struct GeneralScreen: View {
         }
     }
 
+    private func savePassword(_ password: String, current: String?, code: String?) async -> String? {
+        guard store.isServer else {
+            store.config.settings.passwordProtection = true
+            return nil
+        }
+        do throws(ServerError) {
+            try await store.setPassword(password, current: current, code: code)
+            return nil
+        } catch {
+            return error.message
+        }
+    }
+
+    private var signOutAllOff: Bool {
+        store.isServer && !store.config.settings.passwordProtection
+    }
+
+    private func turnOff() {
+        let current = currentPassword
+        currentPassword = ""
+        guard store.isServer else {
+            store.config.settings.passwordProtection = false
+            return
+        }
+        Task {
+            do throws(ServerError) {
+                try await store.turnOffProtection(current: current)
+            } catch {
+                notice = .failed(title: "Protection Not Turned Off", message: error.message)
+            }
+        }
+    }
+
+    private func signOutAll() {
+        guard store.isServer else { return }
+        Task {
+            do throws(ServerError) {
+                try await store.signOutAllDevices()
+            } catch {
+                notice = .failed(title: "Devices Not Signed Out", message: error.message)
+            }
+        }
+    }
+
+    private func restoreMessage(_ plan: ConfigStore.RestorePlan) -> String {
+        let items = plan.count == 1 ? "1 item" : "\(plan.count) items"
+        var text = "Import \(items)? \(plan.added) added, \(plan.updated) updated, \(plan.deleted) deleted."
+        if plan.settingsToo { text += " Settings will be replaced with the ones in the file." }
+        return text
+    }
+
+    private func restoreBackup(_ plan: ConfigStore.RestorePlan) {
+        Task {
+            do throws(ServerError) {
+                try await store.restore(plan)
+                notice = .imported(count: store.config.items.count)
+            } catch {
+                if case .server(409, _) = error {
+                    notice = .failed(title: "Changed Somewhere Else", message: "The dashboard was changed on another device. Nothing was imported.")
+                } else {
+                    notice = .failed(title: "Nothing Imported", message: error.message)
+                }
+            }
+        }
+    }
+
     private func importBackup(_ result: Result<URL, any Error>) {
         guard case .success(let url) = result else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if store.isServer {
+            guard let data = try? Data(contentsOf: url), let plan = store.restorePlan(data) else {
+                notice = .badBackup
+                return
+            }
+            restore = plan
+            return
+        }
         do {
             store.config = try JSONDecoder().decode(StackyardConfig.self, from: Data(contentsOf: url))
             notice = .imported(count: store.config.items.count)
@@ -177,6 +259,7 @@ struct GeneralScreen: View {
 
 enum Notice: Identifiable {
     case imported(count: Int), badBackup, noImporter, noDocker
+    case failed(title: String, message: String)
 
     var id: String { title }
 
@@ -186,6 +269,7 @@ enum Notice: Identifiable {
         case .badBackup: "Not a Stackyard Backup"
         case .noImporter: "Nothing Imported"
         case .noDocker: "No Docker Connection"
+        case .failed(let title, _): title
         }
     }
 
@@ -195,6 +279,7 @@ enum Notice: Identifiable {
         case .badBackup: "Choose a file exported from Stackyard."
         case .noImporter: "This reference app has no importer for other dashboards."
         case .noDocker: "This reference app does not connect to Docker."
+        case .failed(_, let message): message
         }
     }
 }
@@ -205,5 +290,33 @@ nonisolated struct BackupFile: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .json) { file in file.data }
             .suggestedFileName("stackyard-backup.json")
+    }
+}
+
+private struct ServerDialogs: ViewModifier {
+    @Binding var confirmSignOutAll: Bool
+    @Binding var restore: ConfigStore.RestorePlan?
+    let signOutAll: () -> Void
+    let restoreBackup: (ConfigStore.RestorePlan) -> Void
+    let restoreMessage: (ConfigStore.RestorePlan) -> String
+
+    func body(content: Content) -> some View {
+        content
+            .alert("Sign Out All Devices?", isPresented: $confirmSignOutAll) {
+                Button("Sign Out All", role: .destructive) { signOutAll() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("This device is signed out too.")
+            }
+            .alert(
+                "Import Configuration?",
+                isPresented: Binding { restore != nil } set: { if !$0 { restore = nil } },
+                presenting: restore
+            ) { plan in
+                Button("Import", role: plan.deleted > 0 ? .destructive : nil) { restoreBackup(plan) }
+                Button("Cancel", role: .cancel) {}
+            } message: { plan in
+                Text(restoreMessage(plan))
+            }
     }
 }
