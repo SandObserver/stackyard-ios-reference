@@ -202,8 +202,7 @@ struct FolderOverlay: View {
             VStack(spacing: 24) {
                 Text(folder?.label ?? "")
                     .font(.largeTitle.bold())
-                    .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 3)
+                    .foregroundStyle(.primary)
                     .accessibilityAddTraits(.isHeader)
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 20) {
