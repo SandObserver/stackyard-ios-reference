@@ -1,0 +1,428 @@
+import SwiftUI
+
+/// The web's books widget: one shelf, or three on large, of book spines in
+/// the reader's own colours, with the book being read named below.
+struct BooksWidget: View {
+    let item: Item
+    var preset: [String: JSONValue]? = nil
+
+    @Environment(\.serverClient) private var client
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
+    @State private var data: BooksData?
+    @State private var failure: WidgetFailure?
+    @State private var pointed: Book.ID?
+    @State private var settle: Task<Void, Never>?
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
+
+    init(item: Item, preset: [String: JSONValue]? = nil) {
+        self.item = item
+        self.preset = preset
+        _data = State(initialValue: preset.map(BooksData.init))
+    }
+
+    private var light: Bool { colorScheme == .light }
+    private var shelfCount: Int { item.widgetSize == .large ? 3 : 1 }
+    private var show: Int { item.widgetSize == .small ? 8 : 16 }
+    private var href: String { item.raw["widgetConfig"]?.objectValue?["href"]?.stringValue ?? "" }
+
+    private var grey: Color {
+        if contrast == .increased { return light ? hex(0x3C3C43) : hex(0xEBEBF5) }
+        return light ? hex(0x6C6C70) : hex(0x8E8E93)
+    }
+
+    var body: some View {
+        let design = HomeLayout.design(of: item.widgetSize)
+        ZStack {
+            if let failure {
+                WidgetFailureCaption(failure: failure)
+                    .padding(.horizontal, 14)
+            } else if let data {
+                card(data, width: design.width, height: design.height)
+            }
+        }
+        .frame(width: design.width, height: design.height)
+        .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+    }
+
+    // MARK: Layout
+
+    private func card(_ d: BooksData, width: CGFloat, height: CGFloat) -> some View {
+        let rows = (0..<shelfCount).map { i in decorate(Array((i < d.shelves.count ? d.shelves[i].books : []).prefix(show))) }
+        let all = rows.flatMap { $0 }
+        let reading = all.first(where: \.inProgress)
+        let resting = reading ?? all.first
+        let empty = all.isEmpty
+        let shelfLink = d.link.isEmpty ? href : d.link
+        let footBook = pointed.flatMap { id in all.first { $0.id == id } } ?? resting
+        let headText = shelfCount > 1 ? "Books" : shelfName(d.shelves.first)
+        let inner = width - 24
+        let wrapHeight = shelfCount > 1 ? (height - 24 - 16 - 10 - 23 - 16) / 3 : height - 24 - 16 - 6 - 23
+
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(headText)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(grey)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
+            if empty {
+                WidgetFailureCaption(glyph: nil, line: "No books", center: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(0..<shelfCount, id: \.self) { i in
+                        VStack(alignment: .leading, spacing: 4) {
+                            if shelfCount > 1 {
+                                Text(shelfName(i < d.shelves.count ? d.shelves[i] : nil))
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(grey)
+                                    .lineLimit(1)
+                                    .frame(height: 13)
+                            }
+                            shelf(rows[i], reading: reading, link: shelfLink, width: inner,
+                                  height: shelfCount > 1 ? wrapHeight - 17 : wrapHeight)
+                        }
+                    }
+                }
+                .padding(.top, shelfCount > 1 ? 10 : 6)
+                foot(footBook)
+                    .padding(.top, 8)
+            }
+        }
+        .padding(12)
+        .frame(width: width, height: height, alignment: .topLeading)
+        .contentShape(.rect)
+        .onTapGesture { open(shelfLink) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Books")
+    }
+
+    private func shelf(_ books: [Book], reading: Book?, link: String, width: CGFloat, height: CGFloat) -> some View {
+        let room = width - 4
+        var shown: [Book] = []
+        var used: CGFloat = 0
+        for b in books {
+            let w = b.width + (shown.isEmpty ? 0 : 2)
+            if !shown.isEmpty && used + w > room { break }
+            used += w
+            shown.append(b)
+        }
+        let sparse = shown.count > 1 && used < room * 2 / 3
+        let content = height - 1
+        let line = light ? Color.black.opacity(0.5) : hex(0xEBEBF5, 0.5)
+        let shadowAlpha = light ? 0.175 : 0.5
+
+        return ZStack(alignment: .bottom) {
+            if books.isEmpty {
+                Text("No books")
+                    .font(.system(size: 11))
+                    .foregroundStyle(grey)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, b in
+                        spine(b, height: content * b.heightPercent / 100,
+                              current: b.id == reading?.id, lean: sparse && i == shown.count - 1, link: b.link.isEmpty ? link : b.link)
+                    }
+                }
+                .padding(.leading, sparse ? 6 : 2)
+                .padding(.trailing, 2)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: sparse ? .bottomLeading : .bottom)
+                .padding(.bottom, 1)
+            }
+            Rectangle().fill(line).frame(height: 1)
+            Canvas { ctx, size in
+                let rx = size.width / 2, ry = size.height
+                ctx.scaleBy(x: rx / ry, y: 1)
+                let c = CGPoint(x: size.width / 2 * ry / rx, y: size.height)
+                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width * ry / rx, height: size.height)),
+                         with: .radialGradient(Gradient(colors: [.black.opacity(shadowAlpha), .black.opacity(0)]),
+                                               center: c, startRadius: 0, endRadius: ry))
+            }
+            .frame(width: width * 0.9, height: 10)
+            .offset(y: 1)
+            .allowsHitTesting(false)
+        }
+        .frame(width: width, height: height)
+    }
+
+    /// The first tap lifts a book and names it below for 3 seconds; a second tap opens it.
+    private func pick(_ b: Book, link: String) {
+        if pointed == b.id {
+            pointed = nil
+            open(link)
+            return
+        }
+        pointed = b.id
+        settle?.cancel()
+        settle = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { pointed = nil }
+        }
+    }
+
+    private func spine(_ b: Book, height: CGFloat, current: Bool, lean: Bool, link: String) -> some View {
+        let ink: Color = b.darkInk ? .black : .white
+        let up = pointed == b.id
+        let dim = pointed != nil && !up
+        let top: CGFloat = current ? 15 : 7
+        let maxLen = max(0, height - (current || b.finished ? 24 : 16))
+        return ZStack(alignment: .top) {
+            Rectangle().fill(b.color)
+            LinearGradient(colors: [.white.opacity(0.07), .black.opacity(0.07)], startPoint: .top, endPoint: .bottom)
+            HStack(spacing: 0) {
+                Rectangle().fill(.white.opacity(0.06)).frame(width: 1)
+                Spacer(minLength: 0)
+                Rectangle().fill(.black.opacity(0.14)).frame(width: 1)
+            }
+            Rectangle().fill(.white.opacity(0.24)).frame(height: 0.5)
+            Rectangle().fill(ink.opacity(0.18)).frame(height: 1)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 5)
+            if current {
+                Path { p in
+                    p.addLines([CGPoint(x: 0, y: 0), CGPoint(x: 4, y: 0), CGPoint(x: 4, y: 13), CGPoint(x: 2, y: 9.88), CGPoint(x: 0, y: 13)])
+                    p.closeSubpath()
+                }
+                .fill(hex(0xD6453D))
+                .frame(width: 4, height: 13)
+                .offset(y: -1)
+            }
+            Text(b.title)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(ink)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(width: maxLen, height: 11, alignment: .leading)
+                .rotationEffect(.degrees(90))
+                .frame(width: 11, height: maxLen)
+                .padding(.top, top)
+            if b.finished {
+                Circle().fill(ink.opacity(0.55)).frame(width: 4, height: 4)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 9)
+            }
+        }
+        .frame(width: b.width, height: height)
+        .clipShape(UnevenRoundedRectangle(topLeadingRadius: 1.5, topTrailingRadius: 1.5))
+        .overlay { if dim { Color.black.opacity(0.18) } }
+        .brightness(up ? 0.03 : 0)
+        .offset(y: up && !reduceMotion ? -4 : 0)
+        .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2), value: up)
+        .rotationEffect(.degrees(lean ? -8 : 0), anchor: .bottomLeading)
+        .padding(.leading, lean ? 10 : 0)
+        .contentShape(.rect)
+        .onTapGesture { pick(b, link: link) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(describe(b))
+        .accessibilityAction { open(link) }
+        .accessibilityAddTraits(link.isEmpty ? .isImage : .isLink)
+    }
+
+    private func foot(_ b: Book?) -> some View {
+        let small = item.widgetSize == .small
+        let progress = b.map(progressText)
+        return HStack(spacing: 8) {
+            Text(b.map { $0.title.isEmpty ? "Untitled" : $0.title } ?? "")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(light ? Color.black : .white)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if small {
+                Spacer(minLength: 0)
+            } else {
+                Text(b?.author ?? "")
+                    .font(.system(size: 12))
+                    .foregroundStyle(grey)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let b, b.inProgress {
+                    Capsule().fill(Color(.sRGB, red: 120 / 255, green: 120 / 255, blue: 128 / 255, opacity: 0.36))
+                        .frame(width: 44, height: 3)
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(.white).frame(width: 44 * (b.progress! * 100).rounded() / 100)
+                        }
+                }
+            }
+            Text(progress?.text ?? "")
+                .font(.system(size: 12, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(progress?.done == true ? hex(0x30D158) : grey)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        .frame(height: 15)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Data
+
+    private func shelfName(_ s: BooksData.Shelf?) -> String {
+        if let name = s?.name, !name.isEmpty { return name }
+        switch s?.source {
+        case "recently": return "Recently Added"
+        case "unread": return "On Deck"
+        default: return "Reading"
+        }
+    }
+
+    private func progressText(_ b: Book) -> (text: String, done: Bool) {
+        if b.finished { return ("Finished", true) }
+        if let p = b.progress { return ("\(Int((p * 100).rounded()).formatted())% read", false) }
+        return ("Unread", false)
+    }
+
+    private func describe(_ b: Book) -> String {
+        let title = b.title.isEmpty ? "Untitled" : b.title
+        let p = progressText(b).text
+        return b.author.isEmpty ? "\(title), \(p)" : "\(title) by \(b.author), \(p)"
+    }
+
+    private static let palette: [UInt32] = [0xE7E0D2, 0x3D5A80, 0xA8483E, 0xC9BBA0, 0x5C6B57, 0x8D99A6, 0x2E3340, 0xB58B52, 0x7B5E57, 0x4E6E6A]
+
+    private func decorate(_ books: [BooksData.Raw]) -> [Book] {
+        books.enumerated().map { i, b in
+            var h: UInt32 = 2166136261
+            for u in (b.title + "|\(i)").utf16 { h = (h ^ UInt32(u)) &* 16777619 }
+            let len = Double(b.title.utf16.count)
+            let width = CGFloat(max(14, min(19, 12 + Int((len * 0.35 + 0.5).rounded(.down)))) + Int(h % 2))
+            let pct = shelfCount > 1 ? 90 + Double(h % 10) : 72 + Double(h % 24)
+            let rgb = rgbOf(b.color) ?? {
+                let v = Self.palette[Int((h >> 4) % 10)]
+                return [Double((v >> 16) & 0xFF), Double((v >> 8) & 0xFF), Double(v & 0xFF)]
+            }()
+            return Book(id: "\(i)|\(b.title)|\(b.author)", title: b.title, author: b.author, progress: b.progress,
+                        finished: b.finished, link: b.link, width: width, heightPercent: pct,
+                        color: Color(.sRGB, red: rgb[0] / 255, green: rgb[1] / 255, blue: rgb[2] / 255),
+                        darkInk: Self.prefersDarkInk(rgb))
+        }
+    }
+
+    /// The web's toneForColor: black text when it out-contrasts white.
+    private static func prefersDarkInk(_ c: [Double]) -> Bool {
+        func lin(_ v: Double) -> Double { let x = v / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+        let l = 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+        return (l + 0.05) / 0.05 > 1.05 / (l + 0.05)
+    }
+
+    private func open(_ link: String) {
+        if !link.isEmpty, let url = URL(string: link) { openURL(url) }
+    }
+
+    private func poll() async {
+        if preset != nil { return }
+        guard let client else { data = BooksData.demo; return }
+        var everOk = false
+        while !Task.isCancelled {
+            do throws(ServerError) {
+                let raw = try await client.widgetData(id: item.id, endpoint: nil)
+                if let o = try? JSONDecoder().decode(JSONValue.self, from: raw).objectValue {
+                    data = BooksData(o)
+                    failure = nil
+                    everOk = true
+                }
+            } catch {
+                if demoWidgetData {
+                    data = BooksData.demo
+                    failure = nil
+                } else if !everOk {
+                    failure = WidgetFailure(error)
+                }
+            }
+            try? await Task.sleep(for: .seconds(300))
+        }
+    }
+}
+
+private func hex(_ v: UInt32, _ a: Double = 1) -> Color {
+    Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255, opacity: a)
+}
+
+private struct Book: Identifiable {
+    let id: String
+    let title: String
+    let author: String
+    let progress: Double?
+    let finished: Bool
+    let link: String
+    let width: CGFloat
+    let heightPercent: Double
+    let color: Color
+    let darkInk: Bool
+
+    var inProgress: Bool { !finished && (progress ?? 0) > 0 && (progress ?? 1) < 1 }
+}
+
+nonisolated private struct BooksData {
+    struct Raw {
+        let title: String
+        let author: String
+        let progress: Double?
+        let finished: Bool
+        let color: String?
+        let link: String
+    }
+
+    struct Shelf {
+        let name: String
+        let source: String
+        let books: [Raw]
+    }
+
+    var shelves: [Shelf]
+    var link: String
+
+    init(_ o: [String: JSONValue]) {
+        link = o["link"]?.stringValue ?? ""
+        shelves = (o["shelves"]?.arrayValue ?? []).map { s in
+            let s = s.objectValue ?? [:]
+            return Shelf(name: s["name"]?.stringValue ?? "", source: s["source"]?.stringValue ?? "",
+                         books: (s["books"]?.arrayValue ?? []).compactMap(\.objectValue).map { b in
+                             Raw(title: b["title"]?.stringValue ?? "", author: b["author"]?.stringValue ?? "",
+                                 progress: b["progress"]?.doubleValue, finished: b["finished"]?.boolValue ?? false,
+                                 color: b["color"]?.stringValue, link: b["link"]?.stringValue ?? "")
+                         })
+        }
+    }
+
+    private init(shelves: [Shelf]) {
+        self.shelves = shelves
+        link = ""
+    }
+
+    static let titles: [(String, String)] = [
+        ("The Left Hand of Darkness", "Ursula K. Le Guin"), ("Piranesi", "Susanna Clarke"), ("The Dispossessed", "Ursula K. Le Guin"),
+        ("Klara and the Sun", "Kazuo Ishiguro"), ("A Memory Called Empire", "Arkady Martine"), ("The Vanished Birds", "Simon Jimenez"),
+        ("Station Eleven", "Emily St. John Mandel"), ("The City and the City", "China Mieville"), ("Solaris", "Stanislaw Lem"),
+        ("The Fifth Season", "N. K. Jemisin"), ("Never Let Me Go", "Kazuo Ishiguro"), ("Roadside Picnic", "Arkady and Boris Strugatsky"),
+        ("Annihilation", "Jeff VanderMeer"), ("The Doors of Eden", "Adrian Tchaikovsky"), ("Exhalation", "Ted Chiang"),
+        ("The Employees", "Olga Ravn"), ("Ancillary Justice", "Ann Leckie"), ("The Three-Body Problem", "Liu Cixin"),
+        ("Hyperion", "Dan Simmons"), ("Blindsight", "Peter Watts"), ("The Sparrow", "Mary Doria Russell"),
+        ("Void Star", "Zachary Mason"), ("Semiosis", "Sue Burke"), ("The Book of Strange New Things", "Michel Faber"),
+        ("A Canticle for Leibowitz", "Walter M. Miller Jr."), ("Gnomon", "Nick Harkaway"), ("The Peripheral", "William Gibson"),
+        ("Version Control", "Dexter Palmer"), ("Kindred", "Octavia E. Butler"), ("Parable of the Sower", "Octavia E. Butler"),
+        ("Dawn", "Octavia E. Butler"), ("Childhood's End", "Arthur C. Clarke"), ("Rendezvous with Rama", "Arthur C. Clarke"),
+        ("The Stars My Destination", "Alfred Bester"), ("Flowers for Algernon", "Daniel Keyes"),
+        ("Do Androids Dream of Electric Sheep?", "Philip K. Dick"), ("Ubik", "Philip K. Dick"),
+        ("The Man in the High Castle", "Philip K. Dick"), ("Neuromancer", "William Gibson"), ("Snow Crash", "Neal Stephenson"),
+        ("Anathem", "Neal Stephenson"), ("The Quantum Thief", "Hannu Rajaniemi"), ("Embassytown", "China Mieville"),
+        ("The Long Way to a Small Angry Planet", "Becky Chambers"), ("A Psalm for the Wild-Built", "Becky Chambers"),
+        ("All Systems Red", "Martha Wells"), ("Children of Time", "Adrian Tchaikovsky"), ("Spin", "Robert Charles Wilson"),
+    ]
+
+    /// The web's demo: three disjoint runs of the same list.
+    static let demo: BooksData = {
+        func shelf(_ source: String, _ from: Int, _ to: Int) -> Shelf {
+            Shelf(name: "", source: source, books: (from..<to).map { n in
+                let finished = n % 5 == 2
+                let unread = source == "unread" || n % 5 == 3
+                return Raw(title: titles[n].0, author: titles[n].1,
+                           progress: finished ? 1 : unread ? nil : ((0.05 + 0.9 * (0.5 + 0.5 * sin(1.7 * Double(n)))) * 1000).rounded() / 1000,
+                           finished: finished, color: nil, link: "")
+            })
+        }
+        return BooksData(shelves: [shelf("unread", 0, 16), shelf("recently", 16, 32), shelf("list", 32, 48)])
+    }()
+}

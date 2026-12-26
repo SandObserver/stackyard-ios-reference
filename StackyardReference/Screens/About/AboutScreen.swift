@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AboutScreen: View {
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @Environment(ConfigStore.self) private var store
     @State private var confirmSignOut = false
 
@@ -62,14 +63,16 @@ struct AboutScreen: View {
 
                 Section {
                     Toggle("Right to Left", isOn: $rightToLeft)
-                    .tint(Color.success)
+                        .tint(Color.success)
+                    Toggle("Demo Widget Data", isOn: $demoWidgetData)
+                        .tint(Color.success)
                 } header: {
                     Group {
                         Text("Reference")
                     }
                     .foregroundStyle(Color.accessibleSecondary)
                 } footer: {
-                    Text("Mirrors the app for checking layout.")
+                    Text("Right to Left mirrors the app for checking layout. Demo Widget Data shows Stackyard's demo data in Books, Downloads and Disk Health when their data does not load.")
                         .foregroundStyle(Color.accessibleSecondary)
                 }
             }

@@ -8,6 +8,7 @@ enum PrefKey {
     static let glass = "glass"
     static let reduceTransparency = "reduceTransparency"
     static let rightToLeft = "rightToLeft"
+    static let demoWidgetData = "demoWidgetData"
 }
 
 enum DisplayMode: String, CaseIterable, Identifiable {

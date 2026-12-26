@@ -418,6 +418,7 @@ private struct ConnectionsMapView: View {
     @State private var tip: (info: TipInfo, at: CGPoint)?
     @State private var popover: String?
     @State private var tipSize: CGSize = .zero
+    @State private var settle: Task<Void, Never>?
 
     private struct TipInfo { let service: String; let color: [Double]; let cc: String?; let users: Double; let place: String }
 
@@ -456,6 +457,20 @@ private struct ConnectionsMapView: View {
         .frame(width: 360, height: 170)
         .environment(\.layoutDirection, .leftToRight)
         .task(id: client?.baseURL) { await poll() }
+    }
+
+    /// A tap on a legend item picks out its service on the map for 3 seconds; a second tap ends it.
+    private func emphasize(_ role: String) {
+        settle?.cancel()
+        if emphasis == role {
+            emphasis = nil
+            return
+        }
+        emphasis = role
+        settle = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { emphasis = nil }
+        }
     }
 
     private func shown(_ role: String) -> Bool { emphasis == nil || emphasis == role }
@@ -656,7 +671,9 @@ private struct ConnectionsMapView: View {
                 .buttonStyle(EmphasisPress(role: l.role, emphasis: $emphasis))
                 .accessibilityLabel("Open \(l.name)")
         } else {
-            label.onLongPressGesture(minimumDuration: 0.2, maximumDistance: 20) {} onPressingChanged: { emphasis = $0 ? l.role : nil }
+            label
+                .contentShape(.rect.inset(by: -4))
+                .onTapGesture { emphasize(l.role) }
         }
     }
 

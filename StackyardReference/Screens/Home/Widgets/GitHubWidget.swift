@@ -360,6 +360,8 @@ private struct ContributionsView: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @State private var marked: GitData.Day?
     @State private var markedAt: CGRect = .zero
+    @State private var settle: Task<Void, Never>?
+    @Environment(\.openURL) private var openURL
 
     private var grid: (cols: Int, bands: Int) { size == .small ? (0, 0) : size == .medium ? (10, 1) : (26, 2) }
     private var numberSize: CGFloat { size == .small ? 44 : size == .medium ? 40 : 50 }
@@ -491,18 +493,30 @@ private struct ContributionsView: View {
             }
             .onPreferenceChange(PlotFrame.self) { plotFrame = $0 }
             .highPriorityGesture(
-                LongPressGesture(minimumDuration: 0.25)
-                    .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .named("plot")))
-                    .onChanged { value in
-                        if case .second(true, let drag?) = value { hit(drag.location, cols: cols, cell: cell) }
-                    }
-                    .onEnded { _ in marked = nil }
+                SpatialTapGesture(coordinateSpace: .named("plot"))
+                    .onEnded { value in pick(value.location, cols: cols, cell: cell) }
             )
             .accessibilityHidden(true)
         }
     }
 
     @State private var plotFrame: CGRect = .zero
+
+    /// The first tap on a day shows its count for 3 seconds; a second tap, or a tap off the days, opens the profile.
+    private func pick(_ p: CGPoint, cols: [[Cell]], cell: CGFloat) {
+        let before = marked?.date
+        hit(p, cols: cols, cell: cell)
+        settle?.cancel()
+        guard let now = marked, now.date != before else {
+            marked = nil
+            if let s = data?.profileURL, let url = URL(string: s) { openURL(url) }
+            return
+        }
+        settle = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { marked = nil }
+        }
+    }
 
     private func hit(_ p: CGPoint, cols: [[Cell]], cell: CGFloat) {
         let step = cell + gap
