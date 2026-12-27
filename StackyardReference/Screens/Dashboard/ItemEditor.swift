@@ -158,6 +158,7 @@ struct ItemEditor: View {
                     }
                     .accessibilityValue(draft.iconUrl.map { $0.isEmpty ? String(localized: "First Letter") : String(localized: "Chosen") } ?? String(localized: "First Letter"))
                 }
+                .accessibilityLabel("Icon")
                 if variants.count > 1 {
                     Picker("Variant", selection: optional($draft.iconUrl)) {
                         ForEach(variants, id: \.ref) { variant in

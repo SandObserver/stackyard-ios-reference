@@ -30,8 +30,8 @@ final class ScreensAuditTests: XCTestCase {
         try check(app, name: "Home Page 2")
         app.swipeRight()
 
-        let folder = app.buttons["Media"].firstMatch
-        XCTAssert(folder.waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Media"].firstMatch.waitForExistence(timeout: 5))
+        let folder = app.buttons.matching(identifier: "Media").allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons["Media"].firstMatch
         folder.tap()
         XCTAssert(app.buttons["Sonarr"].waitForExistence(timeout: 5))
         let title = app.staticTexts.matching(identifier: "Media").element(boundBy: 0)
@@ -77,9 +77,9 @@ final class ScreensAuditTests: XCTestCase {
     /// same names.
     @MainActor
     private func tapRow(_ app: XCUIApplication, startingWith label: String) {
-        let row = app.collectionViews.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        let row = app.descendants(matching: .any).matching(NSPredicate(format: "(elementType == %d OR elementType == %d) AND label BEGINSWITH %@", XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue, label)).firstMatch
         let limit = app.frame.maxY - 140
-        for _ in 0..<10 where !(row.exists && row.isHittable && row.frame.maxY < limit) {
+        for _ in 0..<16 where !(row.exists && row.isHittable && row.frame.maxY < limit) {
             app.swipeUp()
         }
         row.tap()
