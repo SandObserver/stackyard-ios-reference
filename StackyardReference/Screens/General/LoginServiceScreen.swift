@@ -340,6 +340,7 @@ private struct LoginServiceSetup: View {
                 } else {
                     Button(mode == .edit ? String(localized: "Save") : String(localized: "Next"), role: .confirm) { Task { await saveDetails() } }
                         .disabled(!canSave)
+                        .foregroundStyle(Color.onAccent)
                 }
             }
         }

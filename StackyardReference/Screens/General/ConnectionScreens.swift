@@ -278,6 +278,7 @@ struct PasswordSheet: View {
                             }
                         }
                         .disabled(!ready)
+                        .foregroundStyle(Color.onAccent)
                     }
                 }
             }

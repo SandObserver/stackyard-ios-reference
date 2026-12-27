@@ -315,9 +315,11 @@ struct EmptyDashboard: View {
             if onWallpaper {
                 Button("Add Apps", action: add)
                     .buttonStyle(.glassProminent)
+                    .foregroundStyle(Color.onAccent)
             } else {
                 Button("Add Apps", action: add)
                     .buttonStyle(.borderedProminent)
+                    .foregroundStyle(Color.onAccent)
             }
             Button("Import a Backup, Homepage or Dashy Config", action: importFile)
         }

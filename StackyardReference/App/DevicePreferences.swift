@@ -70,12 +70,17 @@ nonisolated enum SpeechLanguageAttribute: AttributedStringKey {
 /// background, in Light and Dark. Accent and strong accent are the web's
 /// --accent and --accent-strong.
 extension Color {
-    static let accent = dynamic(light: 0x0071A4, dark: 0x00D2E0)
+    static let accent = Color(UIColor { traits in
+        let strong = traits.accessibilityContrast == .high
+        if traits.userInterfaceStyle == .dark { return UIColor(rgb: strong ? 0x3BDDEC : 0x00D2E0) }
+        return UIColor(rgb: strong ? 0x00587E : 0x0071A4)
+    })
+    /// Label ink on an accent fill. White on the dark-mode accent is 1.86:1.
+    static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x000000)
     static let accentStrong = dynamic(light: 0x00587E, dark: 0x3BDDEC)
     static let success = dynamic(light: 0x227F37, dark: 0x30D158)
     static let accessibleRed = dynamic(light: 0xD70015, dark: 0xFF6165)
     static let accessibleSecondary = dynamic(light: 0x6C6C70, dark: 0xA3A3A8)
-    static let accessibleBlue = dynamic(light: 0x0062CC, dark: 0x409CFF)
 
     /// Swipe action fills. White ink reaches 4.5:1 on each in both modes.
     static let swipeRed = Color(rgb: 0xD70015)

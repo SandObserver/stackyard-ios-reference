@@ -115,6 +115,7 @@ struct ItemEditor: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save() }
                         .disabled((!draft.isSystem && draft.label.trimmingCharacters(in: .whitespaces).isEmpty) || (!isNew && !hasChanges) || validationProblem(draft) != nil)
+                        .foregroundStyle(Color.onAccent)
                 }
             }
             .alert(String(localized: "Delete \"\(draft.label)\"?"), isPresented: $confirmDelete) {

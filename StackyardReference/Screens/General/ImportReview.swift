@@ -85,6 +85,7 @@ struct ImportReview: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Import", role: .confirm) { importItems() }
+                            .foregroundStyle(Color.onAccent)
                     }
                 }
             }

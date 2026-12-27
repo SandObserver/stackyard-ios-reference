@@ -44,7 +44,8 @@ struct AppShell: View {
         Group {
             if store.source == nil {
                 ConnectScreen()
-                    .tint(Color.accessibleBlue)
+                    .tint(Color.accent)
+                    .toggleStyle(.greenSwitch)
             } else {
                 HomeScreen()
                     .overlay { ServerProblem() }
@@ -161,7 +162,8 @@ struct RootView: View {
             }
         }
         .sidebarOnWideScreens()
-        .tint(Color.accessibleBlue)
+        .tint(Color.accent)
+        .toggleStyle(.greenSwitch)
         .saveNoticeAlert()
         .accessibilityAction(.escape) { close() }
     }
