@@ -9,24 +9,24 @@ nonisolated struct WidgetFailure: Equatable, Sendable {
     init(kind: String?, code: String? = nil) {
         switch code {
         case "network.self-signed", "network.self-signed-public", "network.tls-expired", "network.tls-untrusted":
-            (glyph, line) = ("sy-err-blocked", "Certificate problem")
+            (glyph, line) = ("sy-err-blocked", String(localized: "Certificate problem"))
             return
         case "upstream.rate-limit", "blocked.rate-limit":
-            (glyph, line) = ("sy-err-slow", "Too many requests")
+            (glyph, line) = ("sy-err-slow", String(localized: "Too many requests"))
             return
         case "auth.permission":
-            (glyph, line) = ("sy-err-key", "Missing permission")
+            (glyph, line) = ("sy-err-key", String(localized: "Missing permission"))
             return
         default: break
         }
         switch kind {
-        case "network": (glyph, line) = ("sy-err-offline", "Out of reach")
-        case "timeout": (glyph, line) = ("sy-err-slow", "Took too long")
-        case "auth": (glyph, line) = ("sy-err-key", "Key rejected")
-        case "blocked": (glyph, line) = ("sy-err-blocked", "Request blocked")
-        case "invalid": (glyph, line) = ("sy-err-unset", "Not set up yet")
-        case "upstream": (glyph, line) = ("sy-err-odd", "Service error")
-        default: (glyph, line) = ("sy-err-odd", "Something went wrong")
+        case "network": (glyph, line) = ("sy-err-offline", String(localized: "Out of reach"))
+        case "timeout": (glyph, line) = ("sy-err-slow", String(localized: "Took too long"))
+        case "auth": (glyph, line) = ("sy-err-key", String(localized: "Key rejected"))
+        case "blocked": (glyph, line) = ("sy-err-blocked", String(localized: "Request blocked"))
+        case "invalid": (glyph, line) = ("sy-err-unset", String(localized: "Not set up yet"))
+        case "upstream": (glyph, line) = ("sy-err-odd", String(localized: "Service error"))
+        default: (glyph, line) = ("sy-err-odd", String(localized: "Something went wrong"))
         }
     }
 

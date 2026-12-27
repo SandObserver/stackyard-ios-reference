@@ -43,7 +43,7 @@ struct IntervalPicker: View {
             if allowsNever { Text("Never").tag(Self.neverTag) }
             ForEach(presets, id: \.self) { Text(Self.duration($0)).tag($0) }
             Divider()
-            Text(isCustom ? "Custom (\(Self.duration(seconds ?? fallback)))" : "Custom").tag(Self.customTag)
+            Text(isCustom ? String(localized: "Custom (\(Self.duration(seconds ?? fallback)))") : String(localized: "Custom")).tag(Self.customTag)
         }
         .pickerStyle(.menu)
         if isCustom {

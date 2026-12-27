@@ -346,8 +346,8 @@ private struct SearchPill: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Search")
         .accessibilityAddTraits(.isButton)
-        .accessibilityValue(count > 1 ? "Page \(current + 1) of \(count)" : "")
-        .accessibilityHint(count > 1 ? "Swipe up or down to change page." : "")
+        .accessibilityValue(count > 1 ? String(localized: "Page \(current + 1) of \(count)") : "")
+        .accessibilityHint(count > 1 ? String(localized: "Swipe up or down to change page.") : "")
         .accessibilityAction { openSearch() }
         .accessibilityAdjustableAction { direction in
             switch direction {

@@ -5,6 +5,7 @@ struct DNSWidget: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.layoutDirection) private var direction
 
     private struct Segment: Identifiable {
         let id: String
@@ -28,13 +29,30 @@ struct DNSWidget: View {
 
     private var segments: [Segment] {
         [
-            Segment(id: "allowed", label: "Allowed", value: allowed, color: Self.rgb(0x30D158)),
-            Segment(id: "cached", label: "Cached", value: cached, color: Self.rgb(0x0091FF)),
-            Segment(id: "blocked", label: "Blocked", value: blocked, color: Self.blockedRed),
+            Segment(id: "allowed", label: WidgetText.t("dns", "ui.allowed"), value: allowed, color: Self.rgb(0x30D158)),
+            Segment(id: "cached", label: WidgetText.t("dns", "ui.cached"), value: cached, color: Self.rgb(0x0091FF)),
+            Segment(id: "blocked", label: WidgetText.t("dns", "ui.blocked"), value: blocked, color: Self.blockedRed),
         ].filter { $0.value > 0 }
     }
 
     private var dark: Bool { colorScheme == .dark }
+    private var rtl: Bool { direction == .rightToLeft }
+
+    /// The web's fmt: k and M stay Latin symbols, the digits follow the language.
+    private static func short(_ n: Int) -> String {
+        if n >= 1_000_000 { return WidgetText.number((Double(n) / 1_000_000 * 100).rounded() / 100) + "M" }
+        if n >= 1_000 { return WidgetText.number((Double(n) / 1_000 * 10).rounded() / 10) + "k" }
+        return WidgetText.number(n)
+    }
+
+    private var summary: String {
+        let counts: [String: Any] = [
+            "pct": WidgetText.number(percent), "total": Self.short(total),
+            "allowed": Self.short(allowed), "cached": Self.short(cached), "blocked": Self.short(blocked),
+        ]
+        let hasCached = live == nil || live?.num_cached != nil
+        return WidgetText.t("dns", hasCached ? "ui.summary" : "ui.summaryUncached", counts)
+    }
 
     private var inkSecondary: Color {
         if contrast == .increased { return dark ? Self.rgb(0xEBEBF5) : Self.rgb(0x3C3C43) }
@@ -61,27 +79,29 @@ struct DNSWidget: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            Text((Double(percent) / 100).formatted(.percent.precision(.fractionLength(0))))
+            Text((Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(AppLanguage.numberLocale)))
                 .font(.system(size: 26, weight: .bold))
                 .kerning(-0.52)
                 .monospacedDigit()
                 .foregroundStyle(Self.blockedRed)
                 .lineLimit(1)
-                .frame(height: Self.pctHeight)
+                .environment(\.layoutDirection, direction)
+                .frame(width: Self.innerWidth, height: Self.pctHeight, alignment: rtl ? .trailing : .leading)
                 .offset(x: Self.padX, y: Self.padTop)
 
-            Text("Queries Blocked")
+            Text(WidgetText.t("dns", "ui.queriesBlocked"))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(inkSecondary)
                 .lineLimit(1)
-                .frame(height: Self.subHeight)
+                .environment(\.layoutDirection, direction)
+                .frame(width: Self.innerWidth, height: Self.subHeight, alignment: rtl ? .trailing : .leading)
                 .offset(x: Self.padX, y: Self.padTop + Self.pctHeight + 2)
 
             flow
                 .frame(width: Self.innerWidth, height: Self.flowHeight)
                 .offset(x: Self.padX, y: Self.flowTop)
 
-            LegendLayout(hSpacing: 10, vSpacing: Self.legendRowGap) {
+            LegendLayout(hSpacing: 10, vSpacing: Self.legendRowGap, rightToLeft: rtl) {
                 ForEach(segments) { segment in
                     HStack(spacing: 4) {
                         Circle()
@@ -94,15 +114,17 @@ struct DNSWidget: View {
                             .fixedSize()
                     }
                     .frame(height: Self.legendLine)
+                    .environment(\.layoutDirection, direction)
                 }
             }
             .frame(width: Self.innerWidth, alignment: .leading)
             .offset(x: Self.padX, y: Self.legendTop)
         }
         .frame(width: Self.side, height: Self.side, alignment: .topLeading)
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(item.label.isEmpty ? "DNS filtering" : item.label)
-        .accessibilityValue("\(percent) percent of queries blocked")
+        .accessibilityLabel(WidgetText.t("dns", "ui.aria"))
+        .accessibilityValue(summary)
         .widgetPoll(item, endpoint: "stats", every: .seconds(30), into: $live)
     }
 
@@ -174,6 +196,7 @@ struct DNSWidget: View {
 private struct LegendLayout: Layout {
     var hSpacing: CGFloat
     var vSpacing: CGFloat
+    var rightToLeft = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
@@ -189,7 +212,7 @@ private struct LegendLayout: Layout {
             for index in row.indices {
                 let size = subviews[index].sizeThatFits(.unspecified)
                 subviews[index].place(
-                    at: CGPoint(x: x, y: y + (row.height - size.height) / 2),
+                    at: CGPoint(x: rightToLeft ? bounds.maxX - (x - bounds.minX) - size.width : x, y: y + (row.height - size.height) / 2),
                     proposal: ProposedViewSize(size)
                 )
                 x += size.width + hSpacing

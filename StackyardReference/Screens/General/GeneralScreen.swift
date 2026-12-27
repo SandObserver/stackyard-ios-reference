@@ -42,19 +42,19 @@ struct GeneralScreen: View {
                 }
 
                 Section {
-                    FieldRow(title: "Host IP", text: $store.config.settings.hostIp)
+                    FieldRow(title: String(localized: "Host IP"), text: $store.config.settings.hostIp)
                         .keyboardType(.numbersAndPunctuation)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     NavigationLink {
                         DockerScreen()
                     } label: {
-                        ValueRow("Docker Socket", value: settings.socketProxyUrl.isEmpty ? String(localized: "Not Set") : String(localized: "Configured"))
+                        ValueRow(String(localized: "Docker Socket"), value: settings.socketProxyUrl.isEmpty ? String(localized: "Not Set") : String(localized: "Configured"))
                     }
                     NavigationLink {
                         ProxmoxScreen()
                     } label: {
-                        ValueRow("Proxmox", value: settings.proxmoxUrl.isEmpty ? String(localized: "Not Set") : String(localized: "Configured"))
+                        ValueRow(String(localized: "Proxmox"), value: settings.proxmoxUrl.isEmpty ? String(localized: "Not Set") : String(localized: "Configured"))
                     }
                 } header: {
                     Text("Connections")
@@ -71,7 +71,7 @@ struct GeneralScreen: View {
                         NavigationLink {
                             LoginServiceScreen()
                         } label: {
-                            ValueRow("Login Service", value: loginSummary ?? "")
+                            ValueRow(String(localized: "Login Service"), value: loginSummary ?? "")
                         }
                         .task { await loadLoginSummary() }
                     }
@@ -79,7 +79,7 @@ struct GeneralScreen: View {
                         AllowedAddressesScreen()
                     } label: {
                         ValueRow(
-                            "Allowed Addresses",
+                            String(localized: "Allowed Addresses"),
                             value: settings.allowedHosts.isEmpty
                                 ? String(localized: "Local Only") : String(localized: "\(settings.allowedHosts.count) Added")
                         )
@@ -132,8 +132,8 @@ struct GeneralScreen: View {
                     Text("Diagnostics")
                 } footer: {
                     Text(logLevelFromEnv
-                         ? "The container sets the logging level, so this setting has no effect."
-                         : "Security events are always logged.")
+                         ? String(localized: "The container sets the logging level, so this setting has no effect.")
+                         : String(localized: "Security events are always logged."))
                 }
             }
             .task(id: store.client.map(ObjectIdentifier.init)) {
@@ -243,7 +243,7 @@ struct GeneralScreen: View {
             do throws(ServerError) {
                 try await store.turnOffProtection(current: current)
             } catch {
-                notice = .failed(title: "Protection Not Turned Off", message: error.message)
+                notice = .failed(title: String(localized: "Protection Not Turned Off"), message: error.message)
             }
         }
     }
@@ -254,16 +254,15 @@ struct GeneralScreen: View {
             do throws(ServerError) {
                 try await store.signOutAllDevices()
             } catch {
-                notice = .failed(title: "Devices Not Signed Out", message: error.message)
+                notice = .failed(title: String(localized: "Devices Not Signed Out"), message: error.message)
             }
         }
     }
 
     private func restoreMessage(_ plan: ConfigStore.RestorePlan) -> String {
-        let items = plan.count == 1 ? "1 item" : "\(plan.count) items"
-        var text = "Import \(items)? \(plan.added) added, \(plan.updated) updated, \(plan.deleted) deleted."
-        if plan.settingsToo { text += " Settings will be replaced with the ones in the file." }
-        return text
+        let text = String(localized: "Import \(plan.count) items? \(plan.added) added, \(plan.updated) updated, \(plan.deleted) deleted.")
+        guard plan.settingsToo else { return text }
+        return text + " " + String(localized: "Settings will be replaced with the ones in the file.")
     }
 
     private func restoreBackup(_ plan: ConfigStore.RestorePlan) {
@@ -273,9 +272,9 @@ struct GeneralScreen: View {
                 notice = .imported(count: store.config.items.count)
             } catch {
                 if case .server(409, _) = error {
-                    notice = .failed(title: "Changed Somewhere Else", message: "The dashboard was changed on another device. Nothing was imported.")
+                    notice = .failed(title: String(localized: "Changed Somewhere Else"), message: String(localized: "The dashboard was changed on another device. Nothing was imported."))
                 } else {
-                    notice = .failed(title: "Nothing Imported", message: error.message)
+                    notice = .failed(title: String(localized: "Nothing Imported"), message: error.message)
                 }
             }
         }
@@ -380,20 +379,20 @@ enum Notice: Identifiable {
 
     var title: String {
         switch self {
-        case .imported: "Backup Imported"
-        case .badBackup: "Not a Stackyard Backup"
-        case .tooLarge: "File Too Large"
-        case .noChange: "Nothing to Import"
+        case .imported: String(localized: "Backup Imported")
+        case .badBackup: String(localized: "Not a Stackyard Backup")
+        case .tooLarge: String(localized: "File Too Large")
+        case .noChange: String(localized: "Nothing to Import")
         case .failed(let title, _): title
         }
     }
 
     var message: String {
         switch self {
-        case .imported(let count): "The dashboard now has \(count) items."
-        case .badBackup: "Choose a file exported from Stackyard."
-        case .tooLarge: "A backup can be at most 2 MB."
-        case .noChange: "The backup matches this dashboard."
+        case .imported(let count): String(localized: "The dashboard now has \(count) items.")
+        case .badBackup: String(localized: "Choose a file exported from Stackyard.")
+        case .tooLarge: String(localized: "A backup can be at most 2 MB.")
+        case .noChange: String(localized: "The backup matches this dashboard.")
         case .failed(_, let message): message
         }
     }
@@ -428,7 +427,7 @@ private struct ServerDialogs: ViewModifier {
                 Text("This device is signed out too.")
             }
             .alert(
-                "Import Configuration?",
+                String(localized: "Import Configuration?"),
                 isPresented: Binding { restore != nil } set: { if !$0 { restore = nil } },
                 presenting: restore
             ) { plan in

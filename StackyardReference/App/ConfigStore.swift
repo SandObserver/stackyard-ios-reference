@@ -328,7 +328,7 @@ final class ConfigStore {
             if let v = file["_schemaVersion"] { body["_schemaVersion"] = v }
             if let v = file["_schemaMinor"] { body["_schemaMinor"] = v }
             guard let data = try? JSONSerialization.data(withJSONObject: body) else {
-                throw .server(status: 0, message: "The backup couldn't be prepared.")
+                throw .server(status: 0, message: String(localized: "The backup couldn't be prepared."))
             }
             let reply = try await client.saveRawConfig(data)
             let lost = (reply.withheld ?? []) + (reply.missing ?? [])
@@ -412,20 +412,20 @@ nonisolated enum SaveNotice: Identifiable, Equatable, Sendable {
 
     var title: String {
         switch self {
-        case .changedElsewhere: "Changed Somewhere Else"
-        case .notSaved: "Change Not Saved"
-        case .secretsNotKept: "Enter Credentials Again"
+        case .changedElsewhere: String(localized: "Changed Somewhere Else")
+        case .notSaved: String(localized: "Change Not Saved")
+        case .secretsNotKept: String(localized: "Enter Credentials Again")
         }
     }
 
     var message: String {
         switch self {
         case .changedElsewhere:
-            "The dashboard was changed on another device. Your last change wasn't saved. The latest dashboard is shown."
+            String(localized: "The dashboard was changed on another device. Your last change wasn't saved. The latest dashboard is shown.")
         case .notSaved(let reason):
             "\(reason) The dashboard was reloaded from the server."
         case .secretsNotKept(let labels):
-            "The stored credentials for \(labels.formatted(.list(type: .and))) weren't kept, because where they are sent changed. Enter them again in Stackyard on the web."
+            String(localized: "The stored credentials for \(labels.formatted(.list(type: .and))) weren't kept, because where they are sent changed. Enter them again in Stackyard on the web.")
         }
     }
 }

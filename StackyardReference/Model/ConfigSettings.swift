@@ -6,10 +6,10 @@ nonisolated enum LabelsMode: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .always: "Always"
-        case .desktop: "Desktop Only"
-        case .phone: "Phones Only"
-        case .never: "Never"
+        case .always: String(localized: "Always")
+        case .desktop: String(localized: "Desktop Only")
+        case .phone: String(localized: "Phones Only")
+        case .never: String(localized: "Never")
         }
     }
 }
@@ -20,10 +20,10 @@ nonisolated enum LogLevel: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .debug: "Debug"
-        case .info: "Info"
-        case .warn: "Warnings"
-        case .error: "Errors"
+        case .debug: String(localized: "Debug")
+        case .info: String(localized: "Info")
+        case .warn: String(localized: "Warnings")
+        case .error: String(localized: "Errors")
         }
     }
 }
@@ -35,8 +35,8 @@ nonisolated enum WallpaperSource: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .unsplash: "Unsplash"
-        case .url: "Image"
-        case .color: "Solid color"
+        case .url: String(localized: "Image")
+        case .color: String(localized: "Solid color")
         }
     }
 }
@@ -44,7 +44,7 @@ nonisolated enum WallpaperSource: String, CaseIterable, Identifiable, Sendable {
 nonisolated enum WallpaperFit: String, CaseIterable, Identifiable, Sendable {
     case fill, fit
     var id: String { rawValue }
-    var title: String { self == .fill ? "Fill" : "Fit" }
+    var title: String { self == .fill ? String(localized: "Fill") : String(localized: "Fit") }
 }
 
 /// The `settings` block of Stackyard's config. Keys this app does not know are

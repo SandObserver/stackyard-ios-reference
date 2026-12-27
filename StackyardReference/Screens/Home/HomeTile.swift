@@ -193,7 +193,7 @@ struct FolderTile: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(item.label)
-        .accessibilityValue(children.count == 1 ? "1 app" : "\(store.config.children(of: item.id).count) apps")
+        .accessibilityValue(String(localized: "\(children.count) apps"))
         .accessibilityHint("Opens the folder.")
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
     }
@@ -335,7 +335,7 @@ struct TileMenu: View {
                     actions.dockFull = true
                 }
             } label: {
-                Label(item.isDocked ? "Remove from Dock" : "Add to Dock", systemImage: item.isDocked ? "pin.slash" : "pin")
+                Label(item.isDocked ? String(localized: "Remove from Dock") : String(localized: "Add to Dock"), systemImage: item.isDocked ? "pin.slash" : "pin")
             }
         }
         if item.kind == .app {
@@ -352,9 +352,9 @@ struct TileMenu: View {
 
     private var editTitle: String {
         switch item.kind {
-        case .app: "Edit App"
-        case .widget: "Edit Widget"
-        case .folder: "Edit Folder"
+        case .app: String(localized: "Edit App")
+        case .widget: String(localized: "Edit Widget")
+        case .folder: String(localized: "Edit Folder")
         }
     }
 }

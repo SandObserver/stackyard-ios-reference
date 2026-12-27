@@ -43,7 +43,7 @@ struct UpNextWidget: View {
                 Button {
                     if let s = data?.calendar, let url = URL(string: s) { openURL(url) }
                 } label: {
-                    WidgetFailureCaption(glyph: nil, line: "Nothing in the next \(data?.days ?? 90) days", center: true)
+                    WidgetFailureCaption(glyph: nil, line: WidgetText.t("upnext", "ui.nothing", ["days": localiseDigits(String(data?.days ?? 90))]), center: true)
                         .padding(.horizontal, 14)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .contentShape(.rect)
@@ -71,13 +71,15 @@ struct UpNextWidget: View {
             } else if !missing.isEmpty {
                 let note = UpNextData.note(missing)
                 WidgetFailureCaption(glyph: note.glyph, line: note.line)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(note.spoken)
                     .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .padding(.bottom, 12)
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Up Next")
+        .accessibilityLabel(WidgetText.t("upnext", "widget.label"))
     }
 
     private func rowView(_ row: UpNextRow, gutter: CGFloat) -> some View {
@@ -103,6 +105,7 @@ struct UpNextWidget: View {
                 Text(row.title)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(dark ? Color.white : .black)
+                    .autoDirection(row.title)
                     .frame(height: 18)
                 detailLine(row)
                     .font(.system(size: 12))
@@ -120,7 +123,7 @@ struct UpNextWidget: View {
             .buttonStyle(RowPress(dark: dark))
             .disabled(row.link == nil)
             .padding(.horizontal, -8)
-            .accessibilityLabel("\(row.title), \(row.detail), \(row.top) \(row.bottom)")
+            .accessibilityLabel(WidgetText.t("upnext", "ui.sayItem", ["title": row.title, "detail": row.detail, "when": "\(row.top) \(row.bottom)"]))
             .accessibilityAddTraits(row.link == nil ? [] : .isLink)
     }
 
@@ -129,10 +132,11 @@ struct UpNextWidget: View {
         if !row.name.isEmpty, row.detail.hasSuffix(row.name) {
             HStack(spacing: 0) {
                 Text(String(row.detail.dropLast(row.name.count))).fixedSize()
-                Text(row.name).truncationMode(.tail)
+                Text(row.name).truncationMode(.tail).autoDirection(row.name)
             }
+            .autoDirection(row.detail)
         } else {
-            Text(row.detail)
+            Text(row.detail).autoDirection(row.detail)
         }
     }
 
@@ -248,7 +252,7 @@ nonisolated struct UpNextData: Sendable {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    static func note(_ missing: [Missing]) -> (glyph: String, line: String) {
+    static func note(_ missing: [Missing]) -> (glyph: String, line: String, spoken: String) {
         let names = ["sonarr": "Sonarr", "radarr": "Radarr", "lidarr": "Lidarr"]
         let kinds = Array(Set(missing.map { $0.kind ?? "" }))
         let codes = Array(Set(missing.map { $0.code ?? "" }))
@@ -257,7 +261,13 @@ nonisolated struct UpNextData: Sendable {
             : WidgetFailure(kind: "network")
         var apps: [String] = []
         for m in missing where !apps.contains(names[m.app] ?? m.app) { apps.append(names[m.app] ?? m.app) }
-        return (failure.glyph, "\(apps.joined(separator: ", ")): \(failure.line)")
+        let line = WidgetText.t("upnext", "ui.appProblem", ["app": apps.joined(separator: ", "), "problem": failure.line])
+        let spoken = kinds.count > 1
+            ? missing.map { m in
+                WidgetText.t("upnext", "ui.appProblem", ["app": names[m.app] ?? m.app, "problem": WidgetFailure(kind: m.kind, code: m.code).line])
+            }.joined(separator: ", ")
+            : line
+        return (failure.glyph, line, spoken)
     }
 
     /// The web's demo list, built around today.
@@ -308,42 +318,45 @@ nonisolated struct UpNextRow: Sendable {
         kind = i.kind == "film" || i.kind == "album" ? i.kind : "episode"
         title = i.title
         link = i.string("link").isEmpty ? nil : i.string("link")
-        func join(_ text: String, _ part: String) -> String { text.isEmpty ? part : "\(text), \(part)" }
+        func join(_ text: String, _ part: String) -> String {
+            text.isEmpty ? part : WidgetText.t("upnext", "ui.detailPart", ["text": text, "part": part])
+        }
+        func t(_ key: String) -> String { WidgetText.t("upnext", key) }
         switch i.kind {
         case "film":
-            detail = ["cinema": "In cinemas", "digital": "Digital release", "physical": "Physical release"][i.string("release")] ?? "Digital release"
+            let release = ["cinema": "releases.opt.cinema", "digital": "releases.opt.digital", "physical": "releases.opt.physical"]
+            detail = t(release[i.string("release")] ?? "releases.opt.digital")
             name = ""
         case "album":
-            let type = ["album": "Album", "ep": "EP", "single": "Single"][i.string("albumType")] ?? ""
+            let type = ["album": "ui.album", "ep": "ui.ep", "single": "ui.single"][i.string("albumType")].map(t) ?? ""
             detail = [i.string("artist"), type].filter { !$0.isEmpty }.reduce("", join)
             name = ""
         default:
-            let mark = i.bool("premiere") ? "Premiere"
-                : i.string("finale") == "series" ? "Series finale"
-                : i.string("finale") == "season" ? "Season finale" : ""
+            let mark = i.bool("premiere") ? t("ui.premiere")
+                : i.string("finale") == "series" ? t("ui.seriesFinale")
+                : i.string("finale") == "season" ? t("ui.seasonFinale") : ""
             let shown = !small && mark.isEmpty ? i.string("name") : ""
             var code = ""
-            if i.int("season") == 0 { code = "Special" }
+            if i.int("season") == 0 { code = t("ui.special") }
             else if let s = i.int("season"), let e = i.int("episode") {
-                let last = i.int("lastEpisode") ?? e
-                code = last > e ? "S\(s), E\(e)\u{2013}\(last)" : "S\(s), E\(e)"
+                code = episodeCode(s, e, i.int("lastEpisode") ?? e)
             }
             let parts = [code, mark, shown].filter { !$0.isEmpty }
-            detail = parts.isEmpty ? "New episode" : parts.reduce("", join)
+            detail = parts.isEmpty ? t("ui.newEpisode") : parts.reduce("", join)
             name = parts.isEmpty ? "" : shown
         }
         let date = i.at ?? i.dayDate ?? now
         let cal = Calendar.current
         let off = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: date)).day ?? 0
         today = off == 0
-        let en = Locale(identifier: "en")
+        let lang = Locale(identifier: AppLanguage.code)
         func fmt(_ template: String) -> String {
             let f = DateFormatter()
-            f.locale = en
+            f.locale = lang
             f.setLocalizedDateFormatFromTemplate(template)
             return f.string(from: date)
         }
-        top = off == 0 ? "Today" : fmt("EEE")
+        top = off == 0 ? t(small ? "ui.todayShort" : "ui.today") : fmt("EEE")
         if i.at != nil && off < 7 {
             let h24 = [.zeroToTwentyThree, .oneToTwentyFour].contains(Locale.current.hourCycle)
             let minutes = cal.component(.minute, from: date) != 0
@@ -358,6 +371,63 @@ nonisolated struct UpNextRow: Sendable {
         let b = (bottom as NSString).size(withAttributes: [.font: UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)]).width
         return ceil(max(a, b))
     }
+}
+
+/// The web's shared episode code, from the dashboard's widget strings.
+nonisolated private func episodeCode(_ season: Int, _ episode: Int, _ last: Int) -> String {
+    let forms: [String: (String, String)] = [
+        "en": ("S{season}, E{episode}", "S{season}, E{first}\u{2013}{last}"),
+        "de": ("S{season}, F{episode}", "S{season}, F{first}\u{2013}{last}"),
+        "es": ("T{season}, E{episode}", "T{season}, E{first}\u{2013}{last}"),
+        "fr": ("S{season}, \u{00C9}{episode}", "S{season}, \u{00C9}{first}\u{2013}{last}"),
+        "fa": ("\u{0641}\u{0635}\u{0644} {season}\u{060C} \u{0642}\u{0633}\u{0645}\u{062A} {episode}", "\u{0641}\u{0635}\u{0644} {season}\u{060C} \u{0642}\u{0633}\u{0645}\u{062A} {first}\u{2013}{last}"),
+        "zh-Hans": ("\u{7B2C}{season}\u{5B63}\u{7B2C}{episode}\u{96C6}", "\u{7B2C}{season}\u{5B63}\u{7B2C}{first}\u{2013}{last}\u{96C6}"),
+    ]
+    let form = forms[AppLanguage.code] ?? forms["en"]!
+    let n = { (v: Int) in localiseDigits(String(v)) }
+    if last > episode {
+        return form.1.replacingOccurrences(of: "{season}", with: n(season))
+            .replacingOccurrences(of: "{first}", with: n(episode)).replacingOccurrences(of: "{last}", with: n(last))
+    }
+    return form.0.replacingOccurrences(of: "{season}", with: n(season)).replacingOccurrences(of: "{episode}", with: n(episode))
+}
+
+/// The web's localiseDigits: each ASCII digit in the chosen language's digits, no separators.
+nonisolated private func localiseDigits(_ text: String) -> String {
+    text.map { c in c.isASCII && c.isNumber ? WidgetText.number(Int(String(c)) ?? 0) : String(c) }.joined()
+}
+
+private extension View {
+    /// The web's dir="auto": the first strong letter sets the text's direction.
+    func autoDirection(_ text: String) -> some View {
+        modifier(AutoDirection(text: text))
+    }
+}
+
+private struct AutoDirection: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        if let rtl = firstStrongIsRightToLeft(text) {
+            content.environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+        } else {
+            content
+        }
+    }
+}
+
+nonisolated private func firstStrongIsRightToLeft(_ text: String) -> Bool? {
+    for u in text.unicodeScalars {
+        switch u.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter:
+            switch u.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: return true
+            default: return false
+            }
+        default: continue
+        }
+    }
+    return nil
 }
 
 private func hex(_ v: UInt32) -> Color {

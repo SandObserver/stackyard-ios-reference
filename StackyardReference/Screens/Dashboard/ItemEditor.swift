@@ -67,11 +67,22 @@ struct ItemEditor: View {
         draft != original || activity != LiveActivity(original) || health != HealthDraft(original) || (draft.kind == .widget && widgetValues != original.widgetConfig)
     }
 
-    private var kindTitle: String {
+    private var deleteTitle: String {
         switch draft.kind {
-        case .app: "App"
-        case .widget: "Widget"
-        case .folder: "Folder"
+        case .app: String(localized: "Delete App")
+        case .widget: String(localized: "Delete Widget")
+        case .folder: String(localized: "Delete Folder")
+        }
+    }
+
+    private var title: String {
+        switch (draft.kind, isNew) {
+        case (.app, true): String(localized: "Add App")
+        case (.widget, true): String(localized: "Add Widget")
+        case (.folder, true): String(localized: "Add Folder")
+        case (.app, false): String(localized: "Edit App")
+        case (.widget, false): String(localized: "Edit Widget")
+        case (.folder, false): String(localized: "Edit Folder")
         }
     }
 
@@ -85,11 +96,11 @@ struct ItemEditor: View {
                 }
                 if !isNew, !draft.isSystem {
                     Section {
-                        Button("Delete \(kindTitle)", role: .destructive) { confirmDelete = true }
+                        Button(deleteTitle, role: .destructive) { confirmDelete = true }
                     }
                 }
             }
-            .navigationTitle(isNew ? "Add \(kindTitle)" : "Edit \(kindTitle)")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -106,7 +117,7 @@ struct ItemEditor: View {
                         .disabled((!draft.isSystem && draft.label.trimmingCharacters(in: .whitespaces).isEmpty) || (!isNew && !hasChanges) || validationProblem(draft) != nil)
                 }
             }
-            .alert("Delete \"\(draft.label)\"?", isPresented: $confirmDelete) {
+            .alert(String(localized: "Delete \"\(draft.label)\"?"), isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
                     store.config.delete(draft.id)
                     dismiss()
@@ -135,7 +146,7 @@ struct ItemEditor: View {
             }
         } else {
             Section {
-                FieldRow(title: "Name", text: $draft.label, prompt: "My App")
+                FieldRow(title: String(localized: "Name"), text: $draft.label, prompt: String(localized: "My App"))
                     .onChange(of: draft.label) { _, new in
                         if new.count > Item.nameMax { draft.label = String(new.prefix(Item.nameMax)) }
                     }
@@ -217,12 +228,12 @@ struct ItemEditor: View {
                 NavigationLink {
                     FixedLabelScreen(item: $draft)
                 } label: {
-                    ValueRow("Fixed Label", value: draft.fixedLabelOn ? String(localized: "On") : String(localized: "Off"))
+                    ValueRow(String(localized: "Fixed Label"), value: draft.fixedLabelOn ? String(localized: "On") : String(localized: "Off"))
                 }
                 NavigationLink {
                     LiveActivityScreen(activity: $activity, itemId: isNew ? nil : draft.id, skipTls: draft.skipTlsVerify)
                 } label: {
-                    ValueRow("Live Activity", value: activity.enabled ? String(localized: "On") : String(localized: "Off"))
+                    ValueRow(String(localized: "Live Activity"), value: activity.enabled ? String(localized: "On") : String(localized: "Off"))
                 }
             } header: {
                 Text("Badge")
@@ -244,11 +255,11 @@ struct ItemEditor: View {
     @ViewBuilder private var healthCheckTargetField: some View {
         switch health.kind {
         case .container:
-            FieldRow(title: "Container", text: $health.container, prompt: "container-name")
+            FieldRow(title: String(localized: "Container"), text: $health.container, prompt: "container-name")
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         case .ping:
-            FieldRow(title: "Ping URL", text: $health.ping, prompt: "http://your-server-ip:port")
+            FieldRow(title: String(localized: "Ping URL"), text: $health.ping, prompt: "http://your-server-ip:port")
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -256,7 +267,7 @@ struct ItemEditor: View {
             Picker("Guest", selection: $health.guest) {
                 Text("Choose a Guest").tag(0)
                 ForEach(guestChoices) { guest in
-                    Text(guest.name.map { "\($0) (\(guest.vmid))" } ?? "Guest \(guest.vmid)").tag(guest.vmid)
+                    Text(guest.name.map { "\($0) (\(guest.vmid))" } ?? String(localized: "Guest \(guest.vmid)")).tag(guest.vmid)
                 }
             }
         }
@@ -339,7 +350,7 @@ struct ItemEditor: View {
 
     @ViewBuilder private var widgetFields: some View {
         Section {
-            FieldRow(title: "Name", text: $draft.label, prompt: manifest?.label ?? String(localized: "My Widget"))
+            FieldRow(title: String(localized: "Name"), text: $draft.label, prompt: manifest?.label ?? String(localized: "My Widget"))
                 .onChange(of: draft.label) { _, new in
                     if new.count > Item.nameMax { draft.label = String(new.prefix(Item.nameMax)) }
                 }
@@ -350,7 +361,7 @@ struct ItemEditor: View {
                     }
                 }
             } else {
-                ValueRow("Widget Type", value: isCustomWidget ? String(localized: "Custom") : ItemIcon.widgetTitle(draft.widgetType))
+                ValueRow(String(localized: "Widget Type"), value: isCustomWidget ? String(localized: "Custom") : ItemIcon.widgetTitle(draft.widgetType))
             }
             if sizeChoices.count > 1 {
                 Picker("Size", selection: $draft.widgetSize) {
@@ -388,7 +399,7 @@ struct ItemEditor: View {
                     Text("Default").tag("")
                     ForEach(Self.referrerPolicies, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
-                FieldRow(title: "Allowed Features", text: rawString("iframe", "allow"), prompt: "autoplay; fullscreen")
+                FieldRow(title: String(localized: "Allowed Features"), text: rawString("iframe", "allow"), prompt: "autoplay; fullscreen")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 Toggle("Allow Fullscreen", isOn: Binding {
@@ -472,12 +483,12 @@ struct ItemEditor: View {
 
     @ViewBuilder private var folderFields: some View {
         Section {
-            FieldRow(title: "Folder Name", text: $draft.label, prompt: "My Folder")
+            FieldRow(title: String(localized: "Folder Name"), text: $draft.label, prompt: String(localized: "My Folder"))
             NavigationLink {
                 FolderAppsScreen(children: $draft.children, candidates: store.config.folderCandidates(for: draft))
             } label: {
                 let count = draft.children.count
-                ValueRow("Apps", value: count == 1 ? String(localized: "1 App") : String(localized: "\(count) Apps"))
+                ValueRow(String(localized: "Apps"), value: String(localized: "\(count) Apps"))
             }
         } footer: {
             Text("Choose apps to add or remove from this folder.")

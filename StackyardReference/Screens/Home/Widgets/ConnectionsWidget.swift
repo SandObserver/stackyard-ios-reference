@@ -39,6 +39,21 @@ nonisolated func rgbOf(_ value: String?) -> [Double]? {
     return nil
 }
 
+private func ct(_ key: String, _ vars: [String: Any] = [:]) -> String { WidgetText.t("connections", key, vars) }
+
+/// The web's formatList: the interface language's list words.
+private func joinedList(_ items: [String], plain: Bool = false) -> String {
+    items.formatted(.list(type: .and, width: plain ? .narrow : .standard).locale(Locale(identifier: AppLanguage.code)))
+}
+
+/// The web's <bdi> and dir="auto": the text takes its own direction from its first strong letter.
+private func isolated(_ s: String) -> String { "\u{2068}\(s)\u{2069}" }
+
+/// The web's Intl.DisplayNames in the interface language.
+private func regionName(_ cc: String) -> String {
+    Locale(identifier: AppLanguage.code).localizedString(forRegionCode: cc) ?? cc
+}
+
 private func rgbColor(_ c: [Double], _ a: Double = 1) -> Color {
     Color(.sRGB, red: c[0] / 255, green: c[1] / 255, blue: c[2] / 255, opacity: a)
 }
@@ -145,35 +160,36 @@ private struct VPNView: View {
         let on = d.connected
         let netbird = d.service == "netbird"
         let color = rgbOf(d.color) ?? rgbOf(on ? "#30D158" : "#8E8E93")!
-        let stateText = isErr ? "Unavailable" : on ? (netbird ? "Connected" : "Secured") : (netbird ? "Disconnected" : "Not secured")
+        let stateText = ct(isErr ? "ui.unavailable" : on ? (netbird ? "ui.connected" : "ui.secured") : (netbird ? "ui.disconnected" : "ui.notSecured"))
         let stateInk = isErr ? red : on ? rgbColor(readableInk(color, light: light)) : fg2
         let dotInk = isErr ? red : on ? rgbColor(color) : fg3
-        let name = d.name.trimmingCharacters(in: .whitespaces).isEmpty ? (netbird ? "Mesh" : "VPN") : d.name
+        let trimmed = d.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = trimmed.isEmpty ? (netbird ? ct("ui.mesh") : "VPN") : trimmed
         let place: String = {
             if isErr { return d.failure!.line }
             if netbird {
                 if let c = d.peersConnected {
-                    if let t = d.peersTotal, t > 0 { return "\(c.formatted()) / \(t.formatted()) \(t == 1 ? "peer" : "peers")" }
-                    return "\(c.formatted()) \(c == 1 ? "peer" : "peers")"
+                    if let t = d.peersTotal, t != 0 { return ct("ui.peerRatio", ["count": t, "connected": WidgetText.number(c)]) }
+                    return ct("ui.peerCount", ["count": c])
                 }
-                return d.hostname.isEmpty ? "Mesh" : d.hostname
+                return d.hostname.isEmpty ? ct("ui.mesh") : d.hostname
             }
             if !d.city.isEmpty && !d.country.isEmpty { return "\(d.city), \(d.country)" }
-            return !d.city.isEmpty ? d.city : !d.country.isEmpty ? d.country : on ? "Connected" : "\u{2014}"
+            return !d.city.isEmpty ? d.city : !d.country.isEmpty ? d.country : on ? ct("ui.connected") : "\u{2014}"
         }()
         var metrics: [(String, String)] = []
         if !isErr {
             if netbird {
-                if !d.hostname.isEmpty && d.hostname != place { metrics.append(("Hostname", d.hostname)) }
+                if !d.hostname.isEmpty && d.hostname != place { metrics.append((ct("ui.hostLabel"), d.hostname)) }
             } else {
-                if !d.ip.isEmpty { metrics.append(("IP address", d.ip)) }
+                if !d.ip.isEmpty { metrics.append((ct("ui.ipLabel"), d.ip)) }
                 let org = d.org.replacing(/^AS\d+\s+/.ignoresCase(), with: "").trimmingCharacters(in: .whitespaces)
-                if !org.isEmpty { metrics.append(("Provider", org)) }
+                if !org.isEmpty { metrics.append((ct("ui.providerLabel"), org)) }
             }
         }
         let cells = WorldMap.shared.cells(of: d.countryCode)
         let city: (Double, Double)? = on ? d.lat.flatMap { lat in d.lng.map { (lat, $0) } } : nil
-        let spoken = "\(name): \(stateText)" + (on && place != "\u{2014}" ? ", \(place)" : "") + (d.ip.isEmpty ? "" : ", IP \(d.ip)")
+        let spoken = "\(name): \(stateText)" + (on && !place.isEmpty && place != "\u{2014}" ? ", \(place)" : "") + (d.ip.isEmpty ? "" : ", IP \(d.ip)")
 
         let state = HStack(spacing: 5) {
             Circle().fill(dotInk).frame(width: 7, height: 7)
@@ -207,7 +223,7 @@ private struct VPNView: View {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 0) {
                             HStack(spacing: 8) {
-                                Text(name)
+                                Text(isolated(name))
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(fg)
                                     .lineLimit(1)
@@ -313,6 +329,7 @@ private struct VPNGeo: View {
                 ctx.stroke(pin, with: .color(rgbColor(color, 0.9)), lineWidth: r * 0.5)
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
     }
 }
@@ -362,12 +379,12 @@ private struct MapLayers: Sendable {
         let list = (o["services"]?.arrayValue ?? []).compactMap(\.objectValue)
         empty = list.isEmpty
         let fallback = rgbOf("#DB34F2")!
-        let en = Locale(identifier: "en")
+        let lang = Locale(identifier: AppLanguage.code)
         struct S { let o: [String: JSONValue]; let role: String; let name: String }
         let services = list.enumerated().map { idx, s in
             S(o: s, role: s["id"]?.stringValue ?? "\(s["type"]?.stringValue ?? "")-\(idx)",
-              name: s["name"]?.stringValue ?? s["type"]?.stringValue ?? "Service")
-        }.sorted { $0.name.compare($1.name, options: [.caseInsensitive, .numeric, .diacriticInsensitive], locale: en) == .orderedAscending }
+              name: s["name"]?.stringValue ?? s["type"]?.stringValue ?? ct("ui.service"))
+        }.sorted { $0.name.compare($1.name, options: [.caseInsensitive, .numeric, .diacriticInsensitive], locale: lang) == .orderedAscending }
         var taken = Set<String>()
         var said: [String: String] = [:]
         let M = WorldMap.shared
@@ -385,7 +402,7 @@ private struct MapLayers: Sendable {
                 taken.insert(cell.key)
                 let city = s.o["city"]?.stringValue ?? "", country = s.o["country"]?.stringValue ?? ""
                 points.append(MapPoint(cell: cell, color: color, role: s.role, service: s.name, city: city, country: country))
-                said[s.role] = [city, country].filter { !$0.isEmpty }.formatted(.list(type: .and, width: .narrow))
+                said[s.role] = joinedList([city, country].filter { !$0.isEmpty }, plain: true)
             }
         }
         for s in services where s.o["error"]?.stringValue?.isEmpty ?? true {
@@ -398,11 +415,11 @@ private struct MapLayers: Sendable {
                 }
             }
             let top = shares.sorted { $0.users > $1.users }
-            var words = top.prefix(10).map { "\(en.localizedString(forRegionCode: $0.cc) ?? $0.cc) \(Int($0.users).formatted())" }
-            if top.count > 10 { words.append("+\(top.count - 10) more") }
-            said[s.role] = words.formatted(.list(type: .and, width: .narrow))
+            var words = top.prefix(10).map { "\(regionName($0.cc)) \(WidgetText.number($0.users))" }
+            if top.count > 10 { words.append(ct("ui.more", ["n": top.count - 10])) }
+            said[s.role] = joinedList(words, plain: true)
         }
-        spoken = legend.map { l in said[l.role].map { "\(l.name): \($0)" } ?? l.name }.joined(separator: ". ")
+        spoken = legend.map { l in said[l.role].flatMap { $0.isEmpty ? nil : "\(l.name): \($0)" } ?? l.name }.joined(separator: ". ")
     }
 }
 
@@ -412,6 +429,7 @@ private struct ConnectionsMapView: View {
     @Environment(\.serverClient) private var client
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
+    @Environment(\.layoutDirection) private var direction
     @State private var layers: MapLayers?
     @State private var failure: WidgetFailure?
     @State private var emphasis: String?
@@ -446,10 +464,12 @@ private struct ConnectionsMapView: View {
             }
             if let failure {
                 WidgetFailureCaption(failure: failure)
+                    .environment(\.layoutDirection, direction)
                     .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if layers?.empty == true {
-                WidgetFailureCaption(glyph: nil, line: "No data", center: true)
+                WidgetFailureCaption(glyph: nil, line: ct("ui.noData"), center: true)
+                    .environment(\.layoutDirection, direction)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let tip { tipView(tip.info, at: tip.at) }
@@ -507,7 +527,7 @@ private struct ConnectionsMapView: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("World map of connections")
+        .accessibilityLabel(ct("ui.worldMap"))
         .accessibilityValue(layers?.spoken ?? "")
         .accessibilityAddTraits((layers?.href.isEmpty ?? true) ? .isImage : [.isImage, .isLink])
         .accessibilityAction {
@@ -536,7 +556,6 @@ private struct ConnectionsMapView: View {
     }
 
     private func tipView(_ info: TipInfo, at: CGPoint) -> some View {
-        let en = Locale(identifier: "en")
         let body = VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Circle().fill(rgbColor(info.color)).frame(width: 7, height: 7).shadow(color: rgbColor(info.color), radius: 2.5)
@@ -547,21 +566,21 @@ private struct ConnectionsMapView: View {
             .padding(.bottom, 5)
             if let cc = info.cc {
                 HStack(spacing: 12) {
-                    Text(en.localizedString(forRegionCode: cc) ?? cc)
+                    Text(regionName(cc))
                         .font(.system(size: 14, weight: .bold)).kerning(-0.14).foregroundStyle(.white)
                     Spacer(minLength: 0)
                     HStack(spacing: 4) {
                         Circle().fill(hex(0x30D158)).frame(width: 6, height: 6)
-                        Text("Online")
+                        Text(ct("ui.online"))
                     }
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(hex(0x30D158))
                 }
                 .padding(.bottom, 4)
                 HStack(spacing: 16) {
-                    Text("Users").foregroundStyle(hex(0xEBEBF5, 0.62))
+                    Text(ct("ui.users")).foregroundStyle(hex(0xEBEBF5, 0.62))
                     Spacer(minLength: 0)
-                    Text(Int(info.users).formatted()).fontWeight(.semibold).monospacedDigit().foregroundStyle(.white)
+                    Text(WidgetText.number(info.users)).fontWeight(.semibold).monospacedDigit().foregroundStyle(.white)
                 }
                 .font(.system(size: 12, weight: .medium))
             } else {
@@ -573,6 +592,7 @@ private struct ConnectionsMapView: View {
         .padding(.horizontal, 11)
         .frame(minWidth: 118, maxWidth: 210, alignment: .leading)
         .fixedSize()
+        .environment(\.layoutDirection, direction)
         .background {
             RoundedRectangle(cornerRadius: 13)
                 .fill(.ultraThinMaterial)
@@ -604,13 +624,13 @@ private struct ConnectionsMapView: View {
         return VStack(alignment: .leading, spacing: 3.4) {
             ForEach(shown, id: \.role) { l in legendItem(l) }
             if !rest.isEmpty {
-                let count = "+\(rest.count) more"
+                let count = ct("ui.more", ["n": rest.count])
                 Button { popover = "more" } label: {
                     HStack(spacing: 6.8) {
                         if rest.contains(where: { $0.failure != nil }) {
                             Circle().strokeBorder(keyInk, lineWidth: 1.5).frame(width: 9, height: 9)
                         }
-                        Text(count)
+                        Text(isolated(count))
                     }
                     .padding(.leading, rest.contains(where: { $0.failure != nil }) ? 0 : 15.9)
                     .contentShape(.rect.inset(by: -4))
@@ -619,8 +639,7 @@ private struct ConnectionsMapView: View {
                 .popover(isPresented: Binding { popover == "more" } set: { if !$0 { popover = nil } }) {
                     popRows(rest)
                 }
-                .accessibilityLabel(([count] + rest.map { l in l.failure.map { "\(l.name) \($0.line)" } ?? l.name })
-                    .formatted(.list(type: .and, width: .narrow)))
+                .accessibilityLabel(joinedList([count] + rest.map { l in l.failure.map { "\(l.name) \($0.line)" } ?? l.name }, plain: true))
             }
         }
         .font(.system(size: 13.6, weight: .semibold))
@@ -646,11 +665,11 @@ private struct ConnectionsMapView: View {
         let label = HStack(alignment: l.failure != nil ? .top : .center, spacing: 6.8) {
             dot(l).padding(.top, l.failure != nil ? 4 : 0)
             VStack(alignment: .leading, spacing: 0) {
-                Text(l.name).lineLimit(1).frame(maxWidth: 66, alignment: .leading).frame(height: 17)
+                Text(isolated(l.name)).lineLimit(1).frame(maxWidth: 66, alignment: .leading).frame(height: 17)
                 if let f = l.failure {
                     HStack(spacing: 4) {
                         Image(f.glyph).resizable().frame(width: 10, height: 10)
-                        Text(f.line).lineLimit(1)
+                        Text(isolated(f.line)).lineLimit(1)
                     }
                     .font(.system(size: 11, weight: .medium))
                     .frame(maxWidth: 132, alignment: .leading)
@@ -664,12 +683,12 @@ private struct ConnectionsMapView: View {
             Button { popover = l.role } label: { label.contentShape(.rect.inset(by: -4)) }
                 .buttonStyle(EmphasisPress(role: l.role, emphasis: $emphasis))
                 .popover(isPresented: Binding { popover == l.role } set: { if !$0 { popover = nil } }) { popRows([l]) }
-                .accessibilityLabel([l.name, l.failure!.line].formatted(.list(type: .and, width: .narrow)))
+                .accessibilityLabel(joinedList([l.name, l.failure!.line], plain: true))
                 .accessibilityHint(l.error)
         } else if !l.adminURL.isEmpty, let url = URL(string: l.adminURL) {
             Button { openURL(url) } label: { label.contentShape(.rect.inset(by: -4)) }
                 .buttonStyle(EmphasisPress(role: l.role, emphasis: $emphasis))
-                .accessibilityLabel("Open \(l.name)")
+                .accessibilityLabel(ct("ui.openService", ["service": l.name]))
         } else {
             label
                 .contentShape(.rect.inset(by: -4))
@@ -686,16 +705,17 @@ private struct ConnectionsMapView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         HStack(spacing: 6) {
                             dot(l, size: 7)
-                            Text(l.name)
+                            Text(isolated(l.name))
                         }
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(sub)
                         if let f = l.failure {
                             Text(f.line).font(.system(size: 13.6, weight: .semibold)).kerning(-0.14).padding(.top, 3)
                             Text(l.error).font(.system(size: 12, weight: .medium)).foregroundStyle(sub).padding(.top, 2)
+                                .multilineTextAlignment(direction == .rightToLeft ? .trailing : .leading)
                                 .environment(\.layoutDirection, .leftToRight)
                             if !l.adminURL.isEmpty, let url = URL(string: l.adminURL) {
-                                Button("Open \(l.name)") { popover = nil; openURL(url) }
+                                Button(ct("ui.openService", ["service": l.name])) { popover = nil; openURL(url) }
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(light ? hex(0x0066CC) : hex(0x409CFF))
                                     .padding(.top, 6)
@@ -709,6 +729,7 @@ private struct ConnectionsMapView: View {
             .fixedSize(horizontal: true, vertical: false)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .environment(\.layoutDirection, direction)
         .presentationCompactAdaptation(.popover)
         .presentationBackground(light ? Color.white : hex(0x2C2C2E))
     }

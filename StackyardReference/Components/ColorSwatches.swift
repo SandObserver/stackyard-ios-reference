@@ -166,7 +166,7 @@ extension ColorSwatches {
     /// are the badge-tuned role colours.
     static let badges: [Swatch] = {
         let order = ["danger", "warning", "yellow", "success", "mint", "teal", "cyan", "info", "indigo", "pink", "brown", "gray"]
-        let titles = ["danger": "Red", "warning": "Orange", "success": "Green", "info": "Blue"]
+        let titles = ["danger": String(localized: "Red"), "warning": String(localized: "Orange"), "success": String(localized: "Green"), "info": String(localized: "Blue")]
         return order.map { name in
             Swatch(value: name, title: titles[name].map { String(localized: String.LocalizationValue($0)) } ?? Palette.title(name))
         }
@@ -174,10 +174,10 @@ extension ColorSwatches {
 
     /// Wallpaper colours, stored as hex: six neutrals, then six hues.
     static let wallpaper: [Swatch] = [
-        ("#000000", "Black"), ("#1c1c1e", "Dark Gray"), ("#3a3a3c", "Graphite"),
-        ("#8e8e93", "Gray"), ("#d1d1d6", "Silver"), ("#f2f2f7", "Light Gray"),
-        ("#3b0d0f", "Dark Red"), ("#4a2a06", "Dark Orange"), ("#0f3a1d", "Dark Green"),
-        ("#06353a", "Dark Teal"), ("#0a2540", "Dark Blue"), ("#2a1250", "Dark Purple"),
+        ("#000000", String(localized: "Black")), ("#1c1c1e", String(localized: "Dark Gray")), ("#3a3a3c", String(localized: "Graphite")),
+        ("#8e8e93", String(localized: "Gray")), ("#d1d1d6", String(localized: "Silver")), ("#f2f2f7", String(localized: "Light Gray")),
+        ("#3b0d0f", String(localized: "Dark Red")), ("#4a2a06", String(localized: "Dark Orange")), ("#0f3a1d", String(localized: "Dark Green")),
+        ("#06353a", String(localized: "Dark Teal")), ("#0a2540", String(localized: "Dark Blue")), ("#2a1250", String(localized: "Dark Purple")),
     ].map { Swatch(value: $0.0, title: String(localized: String.LocalizationValue($0.1)), color: Color(hex: $0.0) ?? .black) }
 
     static let tileStyles: [Style] = [

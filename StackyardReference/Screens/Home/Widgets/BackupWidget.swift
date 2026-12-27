@@ -52,6 +52,8 @@ struct BackupWidget: View {
         }
         .padding(10)
         .frame(width: design.width, height: design.height)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WidgetText.t("backup", "ui.backupStatus"))
         .task(id: client?.baseURL) { await poll() }
         .onAppear { if haikus.count != count { haikus = assignHaikus() } }
         .task(id: revealed) {
@@ -225,7 +227,7 @@ nonisolated struct BackupCardState: Sendable {
             color = nil
             mark = "failed"
             meta = []
-            spoken = shown.isEmpty ? line.line : "\(shown): \(line.line)"
+            spoken = shown.isEmpty ? line.line : Self.t("ui.summary", ["name": shown, "status": line.line])
             return
         }
         guard let job else {
@@ -248,25 +250,30 @@ nonisolated struct BackupCardState: Sendable {
         case "healthy", "warning", "paused", "running": s
         default: nil
         }
-        let words = ["healthy": "healthy", "warning": "warning", "error": "failed", "missed": "missed", "paused": "paused"]
+        let word: String? = ["healthy", "warning", "error", "missed", "paused"].contains(s) ? Self.t("ui.status.\(s)") : nil
         let last = s == "running" ? "" : Self.relative(job.lastFinished)
         let next = (s != "running" && s != "paused" && job.nextRun != nil) ? Self.relative(job.nextRun) : ""
         let until = s == "paused" ? Self.clock(job.pausedUntil) : ""
         if s == "running" {
-            meta = ["Running\u{2026}"]
+            meta = [Self.t("ui.runningNow")]
         } else {
             let failed = s == "error" || s == "missed"
-            let first = failed || s == "paused" ? words[s] ?? s : "Last \(last)"
-            let second = s == "paused" ? "Until \(until)" : next.isEmpty ? nil : "Next \(next)"
+            let first = failed || s == "paused" ? word ?? s : Self.t("ui.lastAt", ["when": last])
+            let second: String? = s == "paused" ? Self.t("ui.untilAt", ["when": until])
+                : next.isEmpty ? nil : Self.t("ui.nextAt", ["when": next])
             meta = [first] + (second.map { [$0] } ?? [])
         }
-        status = s == "running" ? "running" : words[s] ?? "unknown"
-        var parts = ["\(job.name ?? "Backup"): \(status)"]
-        if !until.isEmpty { parts.append("paused until \(until)") }
-        if !last.isEmpty { parts.append("last run \(last)") }
-        if !next.isEmpty { parts.append("next run \(next)") }
-        spoken = parts.formatted(.list(type: .and, width: .narrow)).replacingOccurrences(of: " and ", with: ", ")
+        status = s == "running" ? Self.t("ui.running") : word ?? Self.t("ui.unknown")
+        let shownName = job.name.flatMap { $0.isEmpty ? nil : $0 } ?? Self.t("widget.label")
+        var parts = [Self.t("ui.summary", ["name": shownName, "status": status])]
+        if !until.isEmpty { parts.append(Self.t("ui.pausedAria", ["when": until])) }
+        if !last.isEmpty { parts.append(Self.t("ui.lastAria", ["when": last])) }
+        if !next.isEmpty { parts.append(Self.t("ui.nextAria", ["when": next])) }
+        let list = parts.formatted(.list(type: .and, width: .narrow).locale(Locale(identifier: AppLanguage.code)))
+        spoken = AppLanguage.code == "en" ? list.replacingOccurrences(of: " and ", with: ", ") : list
     }
+
+    static func t(_ key: String, _ vars: [String: Any] = [:]) -> String { WidgetText.t("backup", key, vars) }
 
     /// The web's relativeTime: minutes below an hour, hours below a day, then days.
     static func relative(_ date: Date?) -> String {
@@ -276,7 +283,7 @@ nonisolated struct BackupCardState: Sendable {
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .short
         f.dateTimeStyle = .numeric
-        f.locale = Locale(identifier: "en")
+        f.locale = Locale(identifier: AppLanguage.code)
         var parts = DateComponents()
         let sign = s < 0 ? -1 : 1
         if abs < 3600 { parts.minute = sign * max(1, Int((abs / 60).rounded())) }
@@ -285,12 +292,18 @@ nonisolated struct BackupCardState: Sendable {
         return f.localizedString(from: parts)
     }
 
-    /// A time today, a weekday within the week, else a month and day.
+    /// A time today, a weekday within the week, else a month and day, in the
+    /// interface language and its calendar with the reader's clock.
     static func clock(_ date: Date?) -> String {
         guard let date else { return "\u{2014}" }
         let cal = Calendar.current
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: .now), to: cal.startOfDay(for: date)).day ?? 0
-        let style = Date.FormatStyle(locale: Locale(identifier: "en"))
+        var components = Locale.Components(identifier: AppLanguage.code)
+        components.hourCycle = Locale.current.hourCycle
+        let locale = Locale(components: components)
+        var calendar = Calendar(identifier: AppLanguage.code == "fa" ? .persian : .gregorian)
+        calendar.locale = locale
+        let style = Date.FormatStyle(locale: locale, calendar: calendar)
         if days < 1 { return date.formatted(style.hour().minute()) }
         if days < 7 { return date.formatted(style.weekday(.abbreviated)) }
         return date.formatted(style.month(.abbreviated).day())
@@ -306,19 +319,16 @@ struct BackupCard: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var direction
 
     private static let fold: CGFloat = 26
     private static let ink = Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255)
 
-    static let haikus: [[String]] = [
-        ["Trust, but", "verify."], ["Backup or", "regret."], ["Nothing lasts", "forever."],
-        ["Nightly run.", "Morning calm.", "Data lives."], ["Backup first.", "Delete later.", "Sleep better."],
-        ["Logs green.", "Coffee warm.", "All good."], ["Hope is not", "a strategy."], ["Keep it", "safe."],
-        ["Expect the", "unexpected."], ["Worries don't.", "Good backups", "do."],
-        ["Prepare early.", "Panic rarely.", "Smile."], ["RAID is not", "a backup."], ["Luck is not", "a plan."],
-        ["Back it", "up."], ["Copy.", "Verify."], ["Test the", "restore."], ["Save now.", "Thank later."],
-        ["Bits safe.", "Mind calm."], ["3-2-1.", "Done."], ["Sleep", "easy."],
-    ]
+    static var haikus: [[String]] {
+        WidgetText.t("backup", "ui.haikus")
+            .split(separator: "\n").map { $0.split(separator: "|").map(String.init) }
+            .filter { $0.count >= 2 }
+    }
 
     private var dark: Bool { colorScheme == .dark }
 
@@ -339,6 +349,7 @@ struct BackupCard: View {
             }
             .clipShape(.rect(cornerRadius: 10))
         }
+        .environment(\.layoutDirection, .leftToRight)
     }
 
     private var statusColor: Color? { state.color.map { hex($0) } }
@@ -364,7 +375,7 @@ struct BackupCard: View {
     private func back(_ size: CGSize) -> some View {
         ZStack(alignment: .bottomLeading) {
             Rectangle().fill(backFill)
-            BackupPlaceholder(haiku: haiku, front: false, seed: seed)
+            BackupPlaceholder(haiku: haiku, front: false, seed: seed, rtl: direction == .rightToLeft)
                 .frame(height: size.height - 48)
                 .frame(maxHeight: .infinity, alignment: .top)
             VStack(alignment: .leading, spacing: 0) {
@@ -399,6 +410,8 @@ struct BackupCard: View {
         .font(.system(size: 11, weight: .medium))
         .opacity(0.85)
         .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.layoutDirection, direction)
     }
 
     private var frontFill: Color {
@@ -408,7 +421,7 @@ struct BackupCard: View {
     private func front(_ size: CGSize) -> some View {
         ZStack(alignment: .bottomLeading) {
             Rectangle().fill(frontFill)
-            BackupPlaceholder(haiku: haiku, front: true, seed: seed)
+            BackupPlaceholder(haiku: haiku, front: true, seed: seed, rtl: direction == .rightToLeft)
                 .frame(height: size.height - 48)
                 .frame(maxHeight: .infinity, alignment: .top)
             BackupName(text: state.name, width: size.width - 14)
@@ -456,6 +469,7 @@ private struct BackupName: View {
             }
         }
         .frame(width: width, alignment: .leading)
+        .environment(\.layoutDirection, startsRightToLeft(text) ? .rightToLeft : .leftToRight)
     }
 
     /// Greedy word wrap into at most two rows; the second keeps the rest and is cut.
@@ -527,6 +541,7 @@ private struct SyncIcon: View {
             }
             .rotationEffect(.degrees(turn))
         }
+        .environment(\.layoutDirection, .leftToRight)
         .frame(width: 10, height: 10)
         .accessibilityHidden(true)
     }
@@ -538,10 +553,11 @@ private struct BackupPlaceholder: View {
     let haiku: [[String]]?
     let front: Bool
     let seed: UInt32
+    let rtl: Bool
 
     var body: some View {
         Canvas { context, size in
-            Self.draw(&context, size: size, haikus: haiku, front: front, seed: seed)
+            Self.draw(&context, size: size, haikus: haiku, front: front, seed: seed, rtl: rtl)
         }
         .accessibilityHidden(true)
     }
@@ -554,7 +570,7 @@ private struct BackupPlaceholder: View {
         }
     }
 
-    static func draw(_ ctx: inout GraphicsContext, size: CGSize, haikus: [[String]]?, front: Bool, seed: UInt32) {
+    static func draw(_ ctx: inout GraphicsContext, size: CGSize, haikus: [[String]]?, front: Bool, seed: UInt32, rtl: Bool) {
         let W = size.width, H = size.height
         guard W > 0, H > 0 else { return }
         var rng = Rng(s: seed)
@@ -600,7 +616,7 @@ private struct BackupPlaceholder: View {
                 let lineW = textW(line)
                 let ldW = min(4 + floor(rng.next() * 10), usable - lineW - 3)
                 bar(pad, y + textH / 2 - 1, ldW, 2, 1, dashC)
-                let text = ctx.resolve(Text(line).font(.system(size: textH, weight: .bold)).foregroundStyle(textC))
+                let text = ctx.resolve(Text(verbatim: rtl ? "\u{2067}\(line)\u{2069}" : line).font(.system(size: textH, weight: .bold)).foregroundStyle(textC))
                 let emTop = font.ascender - textH * font.ascender / (font.ascender - font.descender)
                 ctx.draw(text, at: CGPoint(x: pad + ldW + 3, y: y - emTop), anchor: .topLeading)
                 let rdX = pad + ldW + 3 + lineW + 3
@@ -630,6 +646,14 @@ private struct BackupPlaceholder: View {
             }
         }
     }
+}
+
+/// The web's dir="auto": the first strong letter decides.
+private func startsRightToLeft(_ text: String) -> Bool {
+    for u in text.unicodeScalars where u.properties.isAlphabetic {
+        return (0x0590...0x08FF).contains(u.value) || (0xFB1D...0xFDFF).contains(u.value) || (0xFE70...0xFEFF).contains(u.value)
+    }
+    return false
 }
 
 private func hex(_ v: UInt32) -> Color {

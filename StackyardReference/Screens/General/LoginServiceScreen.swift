@@ -53,7 +53,7 @@ struct LoginServiceScreen: View {
             }
         }
         .alert(
-            "Remove \"\(removingAccount?.label ?? "")\"?",
+            String(localized: "Remove \"\(removingAccount?.label ?? "")\"?"),
             isPresented: Binding { removingAccount != nil } set: { if !$0 { removingAccount = nil } },
             presenting: removingAccount
         ) { account in
@@ -96,9 +96,9 @@ struct LoginServiceScreen: View {
 
     @ViewBuilder private func summary(_ saved: ServerClient.LoginService) -> some View {
         Section {
-            ValueRow("Button Name", value: saved.name ?? "")
-            ValueRow("Issuer", value: URLComponents(string: saved.address ?? "")?.host ?? saved.address ?? "")
-            ValueRow("Client ID", value: saved.clientId ?? "")
+            ValueRow(String(localized: "Button Name"), value: saved.name ?? "")
+            ValueRow(String(localized: "Issuer"), value: URLComponents(string: saved.address ?? "")?.host ?? saved.address ?? "")
+            ValueRow(String(localized: "Client ID"), value: saved.clientId ?? "")
             CallbackRow(callback: callback)
         } header: {
             Text("Service")
@@ -117,7 +117,7 @@ struct LoginServiceScreen: View {
                             .tint(Color.swipeRed)
                     }
             }
-            Button(saved.accounts.isEmpty ? "Connect an Account…" : "Connect Another Account…") {
+            Button(saved.accounts.isEmpty ? String(localized: "Connect an Account…") : String(localized: "Connect Another Account…")) {
                 connecting = true
             }
         } header: {
@@ -280,11 +280,11 @@ private struct LoginServiceSetup: View {
         Form {
             URLFieldSection(title: "Issuer URL", text: $issuer, prompt: "https://auth.example.com")
             Section {
-                FieldRow(title: "Client ID", text: $clientID)
+                FieldRow(title: String(localized: "Client ID"), text: $clientID)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 FieldRow(
-                    title: "Client Secret",
+                    title: String(localized: "Client Secret"),
                     text: $clientSecret,
                     prompt: saved.configured ? String(localized: "Configured") : String(localized: "Required"),
                     secure: true
@@ -324,7 +324,7 @@ private struct LoginServiceSetup: View {
                 if working {
                     ProgressView()
                 } else {
-                    Button(mode == .edit ? "Save" : "Next", role: .confirm) { Task { await saveDetails() } }
+                    Button(mode == .edit ? String(localized: "Save") : String(localized: "Next"), role: .confirm) { Task { await saveDetails() } }
                         .disabled(!canSave)
                 }
             }
@@ -334,7 +334,7 @@ private struct LoginServiceSetup: View {
     private var finish: some View {
         Form {
             Section {
-                FieldRow(title: "Button Name", text: $buttonName, prompt: String(localized: "Optional"))
+                FieldRow(title: String(localized: "Button Name"), text: $buttonName, prompt: String(localized: "Optional"))
             } footer: {
                 Text("The sign-in page shows this on the button.")
             }
@@ -344,7 +344,7 @@ private struct LoginServiceSetup: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.success)
                     }
                 }
-                Button(saved.accounts.isEmpty ? "Connect an Account…" : "Connect Another Account…") { connecting = true }
+                Button(saved.accounts.isEmpty ? String(localized: "Connect an Account…") : String(localized: "Connect Another Account…")) { connecting = true }
             } footer: {
                 Text("Sign in to your login service to add an account. You can also do it later.")
             }

@@ -10,10 +10,10 @@ nonisolated enum ItemFilter: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .all: "All"
-        case .apps: "Apps"
-        case .widgets: "Widgets"
-        case .folders: "Folders"
+        case .all: String(localized: "All")
+        case .apps: String(localized: "Apps")
+        case .widgets: String(localized: "Widgets")
+        case .folders: String(localized: "Folders")
         }
     }
 

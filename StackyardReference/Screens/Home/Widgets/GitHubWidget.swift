@@ -258,11 +258,12 @@ private struct PullRequestsView: View {
     let user: String
     let gitlab: Bool
 
+    @Environment(\.layoutDirection) private var direction
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     private var rows: Int { size == .small ? 0 : size == .medium ? 3 : 4 }
-    private var noun: String { gitlab ? "Merge requests" : "Pull requests" }
+    private var noun: String { gitlab ? WidgetText.t("github", "ui.mergeRequests") : WidgetText.t("github", "ui.pullRequests") }
     private var numberSize: CGFloat { size == .small ? 44 : size == .medium ? 40 : 50 }
 
     var body: some View {
@@ -296,14 +297,14 @@ private struct PullRequestsView: View {
     }
 
     private var filterLine: String {
-        let names = ["created": "Created", "assigned": "Assigned", "mentioned": "Mentioned", "review-requested": "Review requested"]
         let list = (data?.filters.isEmpty ?? true) ? ["created"] : data!.filters
-        return list.map { names[$0] ?? $0 }.formatted(.list(type: .and, width: .narrow))
+        return list.map { WidgetText.t("github", "githubPrFilters.opt." + $0) }
+            .formatted(.list(type: .and, width: .narrow).locale(Locale(identifier: AppLanguage.code)))
     }
 
     private func head(_ ink: GitInk, width: CGFloat, spread: Bool) -> some View {
-        let total = data.map { $0.total.formatted() } ?? "\u{2014}"
-        return GitLink(url: data?.allURL, spoken: "\(noun), \(total) \(filterLine), view all", dark: ink.dark) {
+        let total = data.map { WidgetText.number($0.total) } ?? "\u{2014}"
+        return GitLink(url: data?.allURL, spoken: "\(noun), \(total) \(filterLine), \(WidgetText.t("github", "ui.viewAll"))", dark: ink.dark) {
             GitHead(label: noun, figure: total, sub: data == nil ? "" : filterLine, numberSize: numberSize,
                     spread: spread, subLines: 2, width: width, ink: ink)
                 .frame(maxHeight: spread ? .infinity : nil, alignment: .topLeading)
@@ -318,7 +319,7 @@ private struct PullRequestsView: View {
     @ViewBuilder private func list(_ ink: GitInk, width: CGFloat) -> some View {
         let items = Array((data?.items ?? []).prefix(rows))
         if data != nil && items.isEmpty {
-            Text(gitlab ? "No open merge requests" : "No open pull requests")
+            Text(gitlab ? WidgetText.t("github", "ui.noMrs") : WidgetText.t("github", "ui.noPrs"))
                 .font(.system(size: 14))
                 .foregroundStyle(ink.secondary)
                 .multilineTextAlignment(.center)
@@ -334,11 +335,13 @@ private struct PullRequestsView: View {
                             Text(pr.title)
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundStyle(ink.primary)
-                                .frame(height: 14 * 1.3)
+                                .frame(width: width, height: 14 * 1.3, alignment: .leading)
+                                .environment(\.layoutDirection, autoDirection(pr.title, direction))
                             Text(repo)
                                 .font(.system(size: 12))
                                 .foregroundStyle(ink.secondary)
-                                .frame(height: 12 * 1.3)
+                                .frame(width: width, height: 12 * 1.3, alignment: .leading)
+                                .environment(\.layoutDirection, autoDirection(repo, direction))
                         }
                         .lineLimit(1)
                         .frame(width: width, alignment: .leading)
@@ -371,8 +374,9 @@ private struct ContributionsView: View {
         let ink = GitInk(dark: colorScheme == .dark, more: contrast == .increased)
         let design = HomeLayout.design(of: size)
         let inner = design.width - 40
-        let total = data.map { $0.total.formatted() } ?? "\u{2014}"
-        let spoken = data == nil ? "Contributions" : failure?.line ?? "Contributions: \(total) in the past 12 months"
+        let total = data.map { WidgetText.number($0.total) } ?? "\u{2014}"
+        let spoken = data == nil ? WidgetText.t("github", "view.contributions.label")
+            : failure?.line ?? WidgetText.t("github", "ui.contributionsAria", ["total": total])
         VStack(spacing: 4) {
             GitLink(url: data?.profileURL, spoken: spoken, dark: ink.dark) {
                 Group {
@@ -404,7 +408,7 @@ private struct ContributionsView: View {
     }
 
     private func head(_ ink: GitInk, _ total: String, width: CGFloat, spread: Bool) -> some View {
-        GitHead(label: "Contributions", figure: total, sub: "Past 12 months", numberSize: numberSize,
+        GitHead(label: WidgetText.t("github", "view.contributions.label"), figure: total, sub: WidgetText.t("github", "ui.lastYear"), numberSize: numberSize,
                 spread: spread, subLines: 1, width: width, ink: ink)
             .frame(maxHeight: spread ? .infinity : nil, alignment: .topLeading)
     }
@@ -536,7 +540,7 @@ private struct ContributionsView: View {
 
     @ViewBuilder private func tip(_ ink: GitInk, in design: (width: Double, height: Double)) -> some View {
         if let d = marked {
-            let text = "\(d.count) \(d.count == 1 ? "contribution" : "contributions") on \(Self.dayName(d.date))"
+            let text = WidgetText.t("github", "ui.dayContributions", ["count": d.count, "day": Self.dayName(d.date)])
             let font = UIFont.systemFont(ofSize: 12, weight: .semibold)
             let w = (text as NSString).size(withAttributes: [.font: font]).width + 16
             let h: CGFloat = 23
@@ -562,13 +566,24 @@ private struct ContributionsView: View {
         p.timeZone = TimeZone(identifier: "UTC")
         p.dateFormat = "yyyy-MM-dd"
         guard let d = p.date(from: iso) else { return iso }
-        return d.formatted(Date.FormatStyle(locale: Locale(identifier: "en"), timeZone: TimeZone(identifier: "UTC")!).month(.abbreviated).day())
+        let locale = Locale(identifier: AppLanguage.code)
+        return d.formatted(Date.FormatStyle(locale: locale, calendar: locale.calendar, timeZone: TimeZone(identifier: "UTC")!).month(.abbreviated).day())
     }
 }
 
 private struct PlotFrame: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
+}
+
+private func autoDirection(_ text: String, _ inherited: LayoutDirection) -> LayoutDirection {
+    for scalar in text.unicodeScalars where scalar.properties.isAlphabetic {
+        switch scalar.value {
+        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF: return .rightToLeft
+        default: return .leftToRight
+        }
+    }
+    return inherited
 }
 
 private func hex(_ v: UInt32) -> Color {

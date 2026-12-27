@@ -105,11 +105,11 @@ struct ItemIcon: View {
         case "clock": "Clock"
         case "weather": "Weather"
         case "nowplaying": "Now Playing"
-        case "system-summary": "System Summary"
+        case "system-summary": String(localized: "System Summary")
         case "dns": "DNS"
-        case "dashboard-switch": "Dashboard Switch"
+        case "dashboard-switch": String(localized: "Dashboard Switch")
         case let other?: other.capitalized
-        case nil: "Widget"
+        case nil: String(localized: "Widget")
         }
     }
 }

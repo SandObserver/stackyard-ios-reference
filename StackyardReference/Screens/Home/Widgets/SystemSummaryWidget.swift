@@ -54,13 +54,13 @@ struct SystemSummaryWidget: View {
             let tick = context.date.timeIntervalSince1970
             let elapsed = max(0, context.date.timeIntervalSince(start))
             let speedAt = start.timeIntervalSince1970 + (elapsed / Self.speedSeconds).rounded(.down) * Self.speedSeconds
-            let speed = live.map { SummaryDemo.Speed(download: $0.download ?? 0, upload: $0.upload ?? 0) } ?? SummaryDemo.speed(at: speedAt)
+            let speed = live.map { SummaryDemo.Speed(download: $0.download, upload: $0.upload, failed: $0.speedFailed) } ?? SummaryDemo.speed(at: speedAt)
             let readings = slots.enumerated().map { index, slot in
                 live.map { liveReading(for: slot, index: index, from: $0) } ?? reading(for: slot, at: tick)
             }
             content(readings: readings, speed: speed)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(item.label.isEmpty ? "System" : item.label)
+                .accessibilityLabel(item.label.isEmpty ? WidgetText.t("system-summary", "widget.label") : item.label)
                 .accessibilityValue(spoken(readings: readings, speed: speed))
         }
         .task(id: client?.baseURL) { await poll() }
@@ -94,7 +94,7 @@ struct SystemSummaryWidget: View {
 
     private func head(_ reading: SlotReading, sizer: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(reading.label)
+            Text(Self.isolated(reading.label))
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(secondaryInk)
                 .lineLimit(1)
@@ -112,7 +112,7 @@ struct SystemSummaryWidget: View {
                 .frame(height: 22)
             if sizer {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(["59 sec. ago", "10 min. ago", "4 min. ago"], id: \.self) { age in
+                    ForEach(sizerAges, id: \.self) { age in
                         Text(age)
                             .font(.system(size: 12, weight: .semibold))
                             .lineLimit(1)
@@ -150,13 +150,17 @@ struct SystemSummaryWidget: View {
 
     private func networkRow(_ speed: SummaryDemo.Speed) -> some View {
         HStack(spacing: 12) {
-            HStack(spacing: 2) {
-                SummaryArrow(up: false).frame(width: 11, height: 11)
-                Text(Self.mbps(speed.download))
-            }
-            HStack(spacing: 2) {
-                SummaryArrow(up: true).frame(width: 11, height: 11)
-                Text(Self.mbps(speed.upload))
+            if speed.failed {
+                Text(Self.isolated(WidgetText.t("system-summary", "ui.testFailed")))
+            } else {
+                HStack(spacing: 2) {
+                    SummaryArrow(up: false).frame(width: 11, height: 11)
+                    Text(Self.isolated(Self.mbps(speed.download)))
+                }
+                HStack(spacing: 2) {
+                    SummaryArrow(up: true).frame(width: 11, height: 11)
+                    Text(Self.isolated(Self.mbps(speed.upload)))
+                }
             }
         }
         .font(.system(size: 11, weight: .medium))
@@ -185,10 +189,29 @@ struct SystemSummaryWidget: View {
         return light ? Color.black.opacity(0.25) : Color.white.opacity(0.35)
     }
 
-    private var refresh: Duration {
+    private var refreshSeconds: Double {
         let seconds = config["refresh"]?.doubleValue ?? 10
-        return .seconds([5.0, 10, 30, 60].contains(seconds) ? seconds : 10)
+        return [5.0, 10, 30, 60].contains(seconds) ? seconds : 10
     }
+
+    private var refresh: Duration { .seconds(refreshSeconds) }
+
+    /// The web's sizer: the longest hover ages, so the charts never shift.
+    private var sizerAges: [String] {
+        let longest = ((Double(Self.columnCount - 1) * refreshSeconds) / 60).rounded(.up)
+        let format = RelativeDateTimeFormatter()
+        format.locale = Locale(identifier: AppLanguage.code)
+        format.unitsStyle = .short
+        format.dateTimeStyle = .named
+        return [59.0, 600, longest * 60].map { seconds in
+            let s = seconds.rounded()
+            return s < 60 ? format.localizedString(from: DateComponents(second: -Int(s)))
+                : format.localizedString(from: DateComponents(minute: -Int((s / 60).rounded())))
+        }
+    }
+
+    /// The web's <bdi> and dir="auto": the text takes its own direction from its first strong letter.
+    private static func isolated(_ s: String) -> String { "\u{2068}\(s)\u{2069}" }
 
     /// Polls the server like the web widget: asks for the seeded past once,
     /// then appends one reading per poll to each slot's columns.
@@ -208,6 +231,7 @@ struct SystemSummaryWidget: View {
                let speed = try? JSONDecoder().decode(SpeedStats.self, from: data) {
                 state.download = speed.download
                 state.upload = speed.upload
+                state.speedFailed = speed.failed == true
                 lastSpeed = Date()
             }
             live = state
@@ -222,7 +246,9 @@ struct SystemSummaryWidget: View {
             let second = slot.secondary.flatMap { live.disks[$0] }
             return SlotReading(type: slot.type, label: label, rgb: slot.rgb, value: first,
                                text: Self.valueText(slot.type, first), secondValue: second,
-                               history: [], scale: .percent)
+                               history: [], scale: .percent,
+                               firstTotal: live.diskTotals[slot.primary], secondName: slot.secondary,
+                               secondTotal: slot.secondary.flatMap { live.diskTotals[$0] })
         }
         let history = index < live.history.count ? live.history[index] : Array(repeating: nil, count: Self.columnCount)
         let latest = history.last ?? nil
@@ -238,7 +264,7 @@ struct SystemSummaryWidget: View {
             let second = slot.secondary.map { min(SummaryDemo.diskShare($0), 100) }
             return SlotReading(type: slot.type, label: label, rgb: slot.rgb, value: first,
                                text: Self.valueText(slot.type, first), secondValue: second,
-                               history: [], scale: .percent)
+                               history: [], scale: .percent, secondName: slot.secondary)
         }
         guard SummaryDemo.hasCurve(slot.type) else {
             return SlotReading(type: slot.type, label: label, rgb: slot.rgb, value: nil, text: "\u{2014}",
@@ -256,39 +282,76 @@ struct SystemSummaryWidget: View {
     private func spoken(readings: [SlotReading], speed: SummaryDemo.Speed) -> String {
         var parts: [String] = []
         for reading in readings {
-            guard let value = reading.value else { continue }
-            switch reading.type {
-            case "temp": parts.append("\(reading.label) \(Int(value.rounded())) degrees")
-            case "procs": parts.append("\(reading.label) \(Int(value.rounded()))")
-            default: parts.append("\(reading.label) \(Int(min(value, 100).rounded())) percent")
+            if reading.type == "disk" {
+                if let value = reading.value {
+                    let size = Self.sizeSpoken(reading.firstTotal, value).map { " (\($0))" } ?? ""
+                    parts.append("\(reading.label) \(reading.text)\(size)")
+                }
+                if let value = reading.secondValue {
+                    let size = Self.sizeSpoken(reading.secondTotal, value).map { " (\($0))" } ?? ""
+                    parts.append("\(reading.secondName ?? "") \(Self.valueText("disk", value))\(size)")
+                }
+                continue
             }
+            if reading.value != nil { parts.append("\(reading.label) \(reading.text)") }
         }
         if showsNetwork {
-            parts.append("download \(Self.spokenRate(speed.download))")
-            parts.append("upload \(Self.spokenRate(speed.upload))")
+            if speed.failed {
+                parts.append(WidgetText.t("system-summary", "sr.testFailed"))
+            } else {
+                if speed.download != nil { parts.append(WidgetText.t("system-summary", "sr.download", ["value": Self.mbps(speed.download)])) }
+                if speed.upload != nil { parts.append(WidgetText.t("system-summary", "sr.upload", ["value": Self.mbps(speed.upload)])) }
+            }
         }
-        return parts.joined(separator: ", ")
+        return parts.formatted(.list(type: .and, width: .narrow).locale(Locale(identifier: AppLanguage.code)))
     }
 
     private static func valueText(_ type: String, _ value: Double?) -> String {
         guard let value else { return "\u{2014}" }
         switch type {
-        case "temp": return "\(Int(value.rounded()))\u{00B0}"
-        case "procs": return Int(value.rounded()).formatted()
-        default: return "\(Int(min(value, 100).rounded()))%"
+        case "temp": return WidgetText.number(Int(value.rounded(.toNearestOrAwayFromZero))) + "\u{00B0}"
+        case "procs": return WidgetText.number(Int(value.rounded(.toNearestOrAwayFromZero)))
+        default:
+            return (min(value, 100) / 100).formatted(
+                .percent.precision(.fractionLength(0...0)).rounded(rule: .toNearestOrAwayFromZero).locale(AppLanguage.numberLocale))
         }
     }
 
-    private static func mbps(_ value: Double) -> String {
-        value >= 1000
-            ? String(format: "%.1f Gbps", value / 1000)
-            : "\(Int(value.rounded())) Mbps"
+    /// The web's fixed(): this many decimals and no grouping, in the language's digits.
+    private static func fixed(_ value: Double, _ digits: Int) -> String {
+        value.formatted(.number.precision(.fractionLength(digits)).grouping(.never)
+            .rounded(rule: .toNearestOrAwayFromZero).locale(AppLanguage.numberLocale))
     }
 
-    private static func spokenRate(_ value: Double) -> String {
-        value >= 1000
-            ? String(format: "%.1f gigabits per second", value / 1000)
-            : "\(Int(value.rounded())) megabits per second"
+    private static func mbps(_ value: Double?) -> String {
+        guard let value else { return WidgetText.t("system-summary", "ui.noData") }
+        return value >= 1000
+            ? WidgetText.t("system-summary", "ui.gbps", ["value": fixed(value / 1000, 1)])
+            : WidgetText.t("system-summary", "ui.mbps", ["value": fixed(value, 0)])
+    }
+
+    /// The web's sizeSpoken. totalGb counts binary gigabytes.
+    private static func sizeSpoken(_ totalGb: Double?, _ pct: Double) -> String? {
+        guard let totalGb, totalGb.isFinite, totalGb > 0 else { return nil }
+        let bytes = totalGb * 1_073_741_824
+        let used = pct / 100 * bytes
+        let units: [UnitInformationStorage] = [.gigabytes, .terabytes, .petabytes]
+        var k = 0
+        while k < units.count - 1 && bytes >= pow(1000, Double(k + 4)) { k += 1 }
+        var digits = k == 0 ? 0 : 1
+        let scaled = bytes / pow(1000, Double(k + 3))
+        let factor = pow(10, Double(digits))
+        if k < units.count - 1 && ((scaled * factor).rounded() / factor) >= 1000 {
+            k += 1
+            digits = 1
+        }
+        let unit = units[k]
+        let divisor = pow(1000, Double(k + 3))
+        let style = Measurement<UnitInformationStorage>.FormatStyle(
+            width: .abbreviated, locale: AppLanguage.numberLocale, usage: .asProvided,
+            numberFormatStyle: FloatingPointFormatStyle<Double>(locale: AppLanguage.numberLocale).precision(.fractionLength(0...digits)))
+        func text(_ n: Double) -> String { Measurement(value: n / divisor, unit: unit).formatted(style) }
+        return WidgetText.t("system-summary", "sr.diskSize", ["used": text(used), "total": text(bytes)])
     }
 }
 
@@ -309,6 +372,9 @@ private struct SlotReading {
     let secondValue: Double?
     let history: [Double?]
     let scale: SummaryScale
+    var firstTotal: Double? = nil
+    var secondName: String? = nil
+    var secondTotal: Double? = nil
 }
 
 private struct SummaryScale {
@@ -426,8 +492,9 @@ private struct SummaryArrow: Shape {
 
 private enum SummaryDemo {
     struct Speed {
-        let download: Double
-        let upload: Double
+        let download: Double?
+        let upload: Double?
+        var failed = false
     }
 
     private static let noise = 0.04
@@ -443,12 +510,12 @@ private enum SummaryDemo {
 
     static func label(_ type: String) -> String {
         switch type {
-        case "cpu": "CPU"
-        case "ram": "RAM"
-        case "temp": "Temperature"
-        case "disk": "Disk"
-        case "iowait": "IO Wait"
-        case "procs": "Processes"
+        case "cpu": WidgetText.t("system-summary", "slots.type.opt.cpu")
+        case "ram": WidgetText.t("system-summary", "slots.type.opt.ram")
+        case "temp": WidgetText.t("system-summary", "slots.type.opt.temp")
+        case "disk": WidgetText.t("system-summary", "row.disk")
+        case "iowait": WidgetText.t("system-summary", "slots.type.opt.iowait")
+        case "procs": WidgetText.t("system-summary", "slots.type.opt.procs")
         default: type
         }
     }
@@ -538,6 +605,7 @@ nonisolated private struct SystemStats: Decodable, Sendable {
     struct Disk: Decodable, Sendable {
         let mount: String
         let usedPct: Double?
+        let totalGb: Double?
     }
     struct Past: Decodable, Sendable {
         let cpu: [Double?]?
@@ -559,12 +627,15 @@ nonisolated private struct SystemStats: Decodable, Sendable {
 nonisolated private struct SpeedStats: Decodable, Sendable {
     let download: Double?
     let upload: Double?
+    let failed: Bool?
 }
 
 private struct SystemLive {
     var history: [[Double?]] = []
     var disks: [String: Double] = [:]
+    var diskTotals: [String: Double] = [:]
     var download: Double?
+    var speedFailed = false
     var upload: Double?
     let columns: Int
 
@@ -581,8 +652,10 @@ private struct SystemLive {
 
     mutating func apply(_ stats: SystemStats, slots: [SummarySlot], seed: Bool) {
         disks = [:]
+        diskTotals = [:]
         for disk in stats.disks ?? [] {
             if let pct = Self.reading(disk.usedPct) { disks[disk.mount] = min(pct, 100) }
+            if let total = Self.reading(disk.totalGb), total > 0 { diskTotals[disk.mount] = total }
         }
         while history.count < slots.count { history.append(Array(repeating: nil, count: columns)) }
         for (index, slot) in slots.enumerated() where slot.type != "disk" {

@@ -67,7 +67,7 @@ struct ConnectScreen: View {
                         Task { await submit() }
                     } label: {
                         HStack {
-                            Text(needsPassword ? "Sign In" : "Continue")
+                            Text(needsPassword ? String(localized: "Sign In") : String(localized: "Continue"))
                             if working {
                                 Spacer()
                                 ProgressView()

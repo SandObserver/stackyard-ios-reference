@@ -21,13 +21,13 @@ struct FolderScreen: View {
                     store.config.reorderChildren(of: folderID, from: source, to: destination)
                 }
             } footer: {
-                Text(children.count == 1 ? "1 app" : "\(children.count) apps")
+                Text("\(children.count) apps")
             }
             Section {
                 Button { addingApps = true } label: { Label("Add Apps", systemImage: "plus") }
             }
         }
-        .navigationTitle(folder?.label ?? "Folder")
+        .navigationTitle(folder?.label ?? String(localized: "Folder"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if let folder {
@@ -117,7 +117,7 @@ struct MoveToFolderSheet: View {
 
         NavigationStack {
             List {
-                row(title: "Dashboard", icon: "square.grid.2x2", folderID: nil, current: current)
+                row(title: String(localized: "Dashboard"), icon: "square.grid.2x2", folderID: nil, current: current)
                 ForEach(store.config.folders) { folder in
                     row(title: folder.label, icon: "folder", folderID: folder.id, current: current)
                 }

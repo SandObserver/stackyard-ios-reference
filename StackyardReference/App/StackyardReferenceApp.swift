@@ -15,13 +15,27 @@ struct StackyardReferenceApp: App {
 /// Applies the device preferences that change the whole app.
 struct AppShell: View {
     @Environment(ConfigStore.self) private var store
-    @Environment(\.layoutDirection) private var systemDirection
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
     @State private var settingsOpen = false
     @SceneStorage("tab") private var settingsTab = AppTab.general
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var settingsZoom
+
+    private var language: String { store.config.settings.language }
+
+    private var direction: LayoutDirection {
+        rightToLeft || language == "fa" ? .rightToLeft : .leftToRight
+    }
+
+    /// Applies the language before any screen is built, and rebuilds them when
+    /// it changes. Text made in code stays in the old language otherwise.
+    private var languageKey: String {
+        AppLanguage.apply(language)
+        UIView.appearance().semanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .unspecified
+        applyDirection(direction)
+        return "\(language)-\(direction)"
+    }
 
     var body: some View {
         // Rebuild every view when the direction changes. Switching it in place
@@ -34,6 +48,7 @@ struct AppShell: View {
                     .overlay { ServerProblem() }
             }
         }
+            .id(languageKey)
             .environment(\.openStackyardSettings, { settingsOpen = true })
             .environment(\.openStackyardSettingsAt, { tab in
                 settingsTab = tab
@@ -42,16 +57,19 @@ struct AppShell: View {
             .environment(\.settingsZoom, settingsZoom)
             .fullScreenCover(isPresented: $settingsOpen) {
                 RootView(tab: $settingsTab)
+                    .environment(\.layoutDirection, direction)
+                    .id(languageKey)
                     .environment(\.closeStackyardSettings, { settingsOpen = false })
                     .navigationTransition(.zoom(sourceID: SettingsZoom.id, in: settingsZoom))
             }
             .environment(\.serverClient, store.client)
             .environment(\.iconLoader, store.iconLoader)
+            .environment(\.locale, Locale(identifier: language))
             .id(rightToLeft)
             .onChange(of: displayMode, initial: true) { _, mode in
                 applyAppearance(mode)
             }
-            .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
+            .environment(\.layoutDirection, direction)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
                 UIApplication.shared.isIdleTimerDisabled = keepAwake
             }
@@ -64,6 +82,20 @@ struct AppShell: View {
             .onChange(of: store.source) { _, source in
                 if source == nil { settingsOpen = false }
             }
+    }
+}
+
+/// Sheets and covers take their direction from the window, not from the view
+/// that presents them.
+private func applyDirection(_ direction: LayoutDirection) {
+    for scene in UIApplication.shared.connectedScenes {
+        for window in (scene as? UIWindowScene)?.windows ?? [] {
+            if direction == .rightToLeft {
+                window.traitOverrides.layoutDirection = .rightToLeft
+            } else {
+                window.traitOverrides.remove(UITraitLayoutDirection.self)
+            }
+        }
     }
 }
 
@@ -93,20 +125,21 @@ enum AppTab: String {
 struct RootView: View {
     @Binding var tab: AppTab
     @Environment(\.closeStackyardSettings) private var close
+    @Environment(\.layoutDirection) private var direction
 
     var body: some View {
         TabView(selection: $tab) {
             Tab("General", systemImage: "gearshape", value: AppTab.general) {
-                GeneralScreen()
+                GeneralScreen().environment(\.layoutDirection, direction)
             }
             Tab("Display", systemImage: "sun.max", value: AppTab.display) {
-                DisplayScreen()
+                DisplayScreen().environment(\.layoutDirection, direction)
             }
             Tab("Dashboard", systemImage: "square.grid.2x2", value: AppTab.dashboard) {
-                DashboardScreen()
+                DashboardScreen().environment(\.layoutDirection, direction)
             }
             Tab("About", systemImage: "info.circle", value: AppTab.about) {
-                AboutScreen()
+                AboutScreen().environment(\.layoutDirection, direction)
             }
         }
         .sidebarOnWideScreens()
@@ -169,7 +202,7 @@ private struct ServerProblem: View {
                 }
                 .background(.regularMaterial)
             } else {
-                ProgressView("Loading Dashboard")
+                ProgressView(String(localized: "Loading Dashboard"))
                     .padding(24)
                     .background(.regularMaterial, in: .rect(cornerRadius: 20))
             }

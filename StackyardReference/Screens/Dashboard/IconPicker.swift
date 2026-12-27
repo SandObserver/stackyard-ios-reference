@@ -115,14 +115,14 @@ struct IconPicker: View {
         } else if let failure {
             ContentUnavailableView("No Results", systemImage: "exclamationmark.triangle", description: Text(failure))
         } else if searching {
-            ProgressView("Searching…")
+            ProgressView(String(localized: "Searching…"))
         } else if !typed.isEmpty {
             ContentUnavailableView {
-                Label(looksLikeAddress ? "Use This Address?" : "No Icon Found", systemImage: looksLikeAddress ? "link" : "magnifyingglass")
+                Label(looksLikeAddress ? String(localized: "Use This Address?") : String(localized: "No Icon Found"), systemImage: looksLikeAddress ? "link" : "magnifyingglass")
             } description: {
                 Text(looksLikeAddress
-                     ? "Stackyard loads the icon from this address."
-                     : "Upload your own, or leave it empty to use the first letter.")
+                     ? String(localized: "Stackyard loads the icon from this address.")
+                     : String(localized: "Upload your own, or leave it empty to use the first letter."))
             } actions: {
                 if looksLikeAddress { Button("Use Address") { choose(typed) } }
             }

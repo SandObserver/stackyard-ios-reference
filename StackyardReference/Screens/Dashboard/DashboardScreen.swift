@@ -46,7 +46,7 @@ struct DashboardScreen: View {
                                 ItemRow(item: item, editing: $editing, actions: actions)
                             }
                         } footer: {
-                            Text(results.count == 1 ? "1 match" : "\(results.count) matches")
+                            Text("\(results.count) matches")
                         }
                     }
                 } else {
@@ -57,7 +57,7 @@ struct DashboardScreen: View {
                         )
                     }
                     reorderableSection(
-                        "Dock",
+                        String(localized: "Dock"),
                         items: config.dockItems,
                         footer: layoutDirection == .rightToLeft
                             ? String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe left on an app to dock or undock it.")
@@ -179,7 +179,7 @@ struct ItemRow: View {
                 Button {
                     toggleDock()
                 } label: {
-                    Label(item.isDocked ? "Undock" : "Dock", systemImage: item.isDocked ? "pin.slash" : "pin")
+                    Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), systemImage: item.isDocked ? "pin.slash" : "pin")
                 }
                 .tint(Color.swipeOrange)
             }
@@ -195,7 +195,7 @@ struct ItemRow: View {
         return layout {
             ItemIcon(item: item)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.label.isEmpty ? "Untitled" : item.label)
+                Text(item.label.isEmpty ? String(localized: "Untitled") : item.label)
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
@@ -211,7 +211,7 @@ struct ItemRow: View {
         switch item.kind {
         case .folder:
             let count = item.children.count
-            return count == 1 ? String(localized: "1 app") : String(localized: "\(count) apps")
+            return String(localized: "\(count) apps")
         case .widget:
             return "\(ItemIcon.widgetTitle(item.widgetType)), \(item.widgetSize.title)"
         case .app:
@@ -247,7 +247,7 @@ private struct RowActionPresenters: ViewModifier {
                 MoveToFolderSheet(itemID: item.id)
             }
             .alert(
-                "Delete \"\(actions.deleting?.label ?? "")\"?",
+                String(localized: "Delete \"\(actions.deleting?.label ?? "")\"?"),
                 isPresented: Binding { actions.deleting != nil } set: { if !$0 { actions.deleting = nil } },
                 presenting: actions.deleting
             ) { item in

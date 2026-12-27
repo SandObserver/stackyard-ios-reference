@@ -10,6 +10,7 @@ struct DiskHealthWidget: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.layoutDirection) private var direction
     @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var data: DiskData?
     @State private var failure: WidgetFailure?
@@ -39,14 +40,14 @@ struct DiskHealthWidget: View {
                     .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let data, data.bays.isEmpty {
-                WidgetFailureCaption(glyph: nil, line: "No drives reported", center: true)
+                WidgetFailureCaption(glyph: nil, line: WidgetText.t("disk-health", "ui.noDrives"), center: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             if let i = active, let d = bays[i] { tip(d, bay: i, in: design, nums: failed.isEmpty) }
         }
         .frame(width: design.width, height: design.height)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Disk health")
+        .accessibilityLabel(WidgetText.t("disk-health", "ui.diskHealth"))
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
     }
 
@@ -66,7 +67,7 @@ struct DiskHealthWidget: View {
                 if failed.isEmpty {
                     HStack(spacing: 0) {
                         ForEach(0..<bayCount, id: \.self) { i in
-                            Text((i + 1).formatted())
+                            Text(WidgetText.number(i + 1))
                                 .font(.system(size: 11, weight: .medium))
                                 .foregroundStyle(more ? hex(0xEBEBF5) : .white.opacity(0.5))
                                 .frame(maxWidth: .infinity)
@@ -79,8 +80,10 @@ struct DiskHealthWidget: View {
                 } else {
                     HStack(spacing: 5) {
                         Circle().fill(hex(0xFF4245)).frame(width: 6, height: 6)
-                        Text(failed.count == 1 ? "Bay \(failed[0].formatted()) failed"
-                             : "Bays \(failed.map { $0.formatted() }.formatted(.list(type: .and))) failed")
+                        Text(WidgetText.t("disk-health", "ui.baysFailed", [
+                            "count": failed.count,
+                            "list": failed.map { WidgetText.number($0) }.formatted(.list(type: .and).locale(Locale(identifier: AppLanguage.code))),
+                        ]))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.white.opacity(0.92))
                             .lineLimit(1)
@@ -126,7 +129,7 @@ struct DiskHealthWidget: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay(alignment: medium ? .top : .center) {
+        .overlay(alignment: !medium ? .center : direction == .rightToLeft ? .bottom : .top) {
             if !loading, let d {
                 Text(d.shortName)
                     .font(.system(size: 11, weight: .medium))
@@ -135,7 +138,8 @@ struct DiskHealthWidget: View {
                     .lineLimit(1)
                     .fixedSize()
                     .rotationEffect(.degrees(90))
-                    .padding(.top, medium ? 18 + nameHalf(d.shortName) : 0)
+                    .padding(direction == .rightToLeft ? .bottom : .top, medium ? 18 + nameHalf(d.shortName) : 0)
+                    .environment(\.layoutDirection, .leftToRight)
             }
         }
         .clipShape(shape)
@@ -194,6 +198,7 @@ struct DiskHealthWidget: View {
                     RoundedRectangle(cornerRadius: 2).fill(hex(0x0091FF)).frame(width: 2.5).padding(.vertical, 2).padding(.leading, 2)
                 }
                 .frame(width: 8, height: 13)
+                .environment(\.layoutDirection, .leftToRight)
             Spacer(minLength: 0)
             Circle().fill(data != nil && failure == nil ? hex(0x30D158) : hex(0x3A3A3C))
                 .frame(width: 4.5, height: 4.5)
@@ -210,7 +215,8 @@ struct DiskHealthWidget: View {
         let lw = leftWidth(design.width)
         let inner = lw - (medium ? 4 : 3)
         let slot = inner / CGFloat(bayCount)
-        let bayX = 16 + (medium ? 2 : 1.5) + slot * (CGFloat(i) + 0.5)
+        let fromStart = 16 + (medium ? 2 : 1.5) + slot * (CGFloat(i) + 0.5)
+        let bayX = direction == .rightToLeft ? design.width - fromStart : fromStart
         let bayTop: CGFloat = 16 + (medium ? 2 : 1.5)
         let bayBottom = design.height - 16 - (nums ? 16 : 18.2) - (medium ? 2 : 1.5)
         var top = bayTop - tipSize.height - 6
@@ -225,12 +231,12 @@ struct DiskHealthWidget: View {
                 } else {
                     Circle().fill(d.ledColor ?? hex(0x3A3A3C)).frame(width: 7, height: 7)
                 }
-                Text(d.unread ? (d.fullName.isEmpty ? "Bay \((i + 1).formatted())" : d.fullName) : d.fullName)
+                Text(d.unread && d.fullName.isEmpty ? WidgetText.t("disk-health", "ui.bay", ["n": i + 1]) : d.fullName)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
             }
-            ForEach(d.unread ? ["Not reporting"] : d.metaLines, id: \.self) { line in
+            ForEach(d.unread ? [WidgetText.t("disk-health", "ui.notReporting")] : d.metaLines, id: \.self) { line in
                 Text(line)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(more ? hex(0xEBEBF5) : .white.opacity(0.62))
@@ -248,8 +254,11 @@ struct DiskHealthWidget: View {
         }
         .frame(maxWidth: design.width - 8, alignment: .leading)
         .fixedSize()
+        .environment(\.layoutDirection, direction)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { tipSize = $0 }
         .offset(x: left, y: top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .environment(\.layoutDirection, .leftToRight)
         .transition(.opacity.combined(with: .offset(y: reduceMotion ? 0 : 2)))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -258,10 +267,10 @@ struct DiskHealthWidget: View {
     // MARK: Behaviour
 
     private func spoken(_ d: DiskData.Bay?, index i: Int) -> String {
-        let bay = "Bay \((i + 1).formatted())"
-        if data == nil { return "\(bay): loading" }
-        guard let d else { return "\(bay): empty" }
-        if d.unread { return "\(bay): Not reporting" }
+        if data == nil { return WidgetText.t("disk-health", "ui.bayLoading", ["n": i + 1]) }
+        guard let d else { return WidgetText.t("disk-health", "ui.bayEmpty", ["n": i + 1]) }
+        let bay = WidgetText.t("disk-health", "ui.bay", ["n": i + 1])
+        if d.unread { return "\(bay): \(WidgetText.t("disk-health", "ui.notReporting"))" }
         var s = "\(bay): \(d.shortName)"
         if let free = d.freeText { s += ", " + free } else if let cap = d.capacityText { s += ", " + cap }
         return s + ", " + d.statusText
@@ -337,17 +346,25 @@ nonisolated private struct DiskData: Sendable {
 
         var failed: Bool { !unread && hasSmart && status != 0 }
         var ledColor: Color? { hasSmart ? (status == 0 ? hex(0x30D158) : hex(0xFF4245)) : nil }
-        var statusText: String { !hasSmart ? "No SMART data" : status == 0 ? "Healthy" : "Failed" }
+        var statusText: String { WidgetText.t("disk-health", !hasSmart ? "ui.noSmart" : status == 0 ? "ui.healthy" : "ui.failed") }
         var capacityText: String? { capacity.flatMap { $0 > 0 ? DiskData.bytes($0) : nil } }
         var freeText: String? {
-            free.map { "\(DiskData.bytes(max(0, $0))) / \(fsTotal.flatMap { $0 > 0 ? DiskData.bytes($0) : nil } ?? "") free" }
+            free.map {
+                WidgetText.t("disk-health", "ui.freeOf", [
+                    "free": DiskData.bytes(max(0, $0)),
+                    "size": fsTotal.flatMap { $0 > 0 ? DiskData.bytes($0) : nil } ?? "",
+                ])
+            }
         }
         var metaLines: [String] {
             var parts: [String] = []
             if free == nil, let cap = capacityText { parts.append(cap) }
             parts.append(statusText)
-            if let temp { parts.append("\(Int(temp).formatted())°C") }
-            return [parts.joined(separator: ", ")] + (freeText.map { [$0] } ?? [])
+            if let temp { parts.append(WidgetText.number(temp) + "°C") }
+            let meta = parts.reduce("") { text, part in
+                text.isEmpty ? part : WidgetText.t("disk-health", "ui.joined", ["text": text, "part": part])
+            }
+            return [meta] + (freeText.map { [$0] } ?? [])
         }
     }
 
@@ -378,7 +395,10 @@ nonisolated private struct DiskData: Sendable {
         var value = tb ? n / 1e12 : n / 1e9
         if !tb && (value * 1).rounded() >= 1000 { tb = true; value = n / 1e12 }
         let digits = tb && value < 10 ? 1 : 0
-        return "\(value.formatted(.number.precision(.fractionLength(0...digits)))) \(tb ? "TB" : "GB")"
+        let style = Measurement<UnitInformationStorage>.FormatStyle(
+            width: .abbreviated, locale: AppLanguage.numberLocale, usage: .asProvided,
+            numberFormatStyle: FloatingPointFormatStyle<Double>(locale: AppLanguage.numberLocale).precision(.fractionLength(0...digits)))
+        return Measurement(value: value, unit: tb ? UnitInformationStorage.terabytes : .gigabytes).formatted(style)
     }
 
     static let demo = DiskData([

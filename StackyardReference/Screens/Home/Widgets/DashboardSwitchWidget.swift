@@ -47,7 +47,7 @@ struct DashboardSwitchWidget: View {
         ZStack(alignment: .topLeading) {
             rail
             if slots.isEmpty {
-                Text("Add a dashboard in settings")
+                Text(WidgetText.t("dashboard-switch", "ui.empty"))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(dark ? Color.white.opacity(0.6) : Color.black.opacity(0.62))
                     .multilineTextAlignment(.center)
@@ -62,12 +62,14 @@ struct DashboardSwitchWidget: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(KeychainButtonStyle(slot: slot, cellW: cellW, dark: dark))
-                .accessibilityLabel(slot.name)
-                .accessibilityHint("Opens the dashboard.")
+                .accessibilityLabel(WidgetText.t("dashboard-switch", "ui.switchTo", ["name": slot.name]))
                 .offset(x: Self.padX + cellW * CGFloat(slot.index))
             }
         }
         .frame(width: Self.side, height: Self.side, alignment: .topLeading)
+        .environment(\.layoutDirection, .leftToRight)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(WidgetText.t("dashboard-switch", "ui.switcher"))
     }
 
     private var rail: some View {
@@ -141,6 +143,7 @@ private struct KeychainCell: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(width: cellW - 6)
+                .environment(\.layoutDirection, KeychainModel.textDirection(slot.name))
                 .alignmentGuide(.top) { $0[.firstTextBaseline] }
                 .offset(x: 3, y: Self.nameBaseline)
 
@@ -367,6 +370,19 @@ private enum KeychainModel {
         let query = parts.percentEncodedQuery.flatMap { $0.isEmpty ? nil : "?" + $0 } ?? ""
         let fragment = parts.percentEncodedFragment.flatMap { $0.isEmpty ? nil : "#" + $0 } ?? ""
         return "\(scheme)://\(host)\(port)\(path)\(query)\(fragment)"
+    }
+
+    static func textDirection(_ text: String) -> LayoutDirection {
+        let letter = text.unicodeScalars.first { scalar in
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter: true
+            default: false
+            }
+        }
+        switch letter?.value ?? 0 {
+        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10E60...0x10E7F, 0x1EE00...0x1EEFF: return .rightToLeft
+        default: return .leftToRight
+        }
     }
 
     static func hostLabel(_ href: String) -> String {

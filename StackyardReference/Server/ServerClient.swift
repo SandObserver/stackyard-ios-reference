@@ -13,19 +13,19 @@ nonisolated enum ServerError: Error, Equatable, Sendable {
     var message: String {
         switch self {
         case .invalidAddress:
-            "Enter the address you open Stackyard at, for example http://192.168.1.10:8702."
+            String(localized: "Enter the address you open Stackyard at, for example http://192.168.1.10:8702.")
         case .unreachable(let detail):
-            "Can't reach the server. Check the address and that this iPhone is on the same network. (\(detail))"
+            String(localized: "Can't reach the server. Check the address and that this iPhone is on the same network. (\(detail))")
         case .insecureConnection:
-            "This address needs HTTPS. Use https://, or the server's IP address or a .local name."
+            String(localized: "This address needs HTTPS. Use https://, or the server's IP address or a .local name.")
         case .notStackyard:
-            "That address answered, but it isn't a Stackyard server."
+            String(localized: "That address answered, but it isn't a Stackyard server.")
         case .incorrectPassword:
-            "Incorrect password."
+            String(localized: "Incorrect password.")
         case .tooManyAttempts:
-            "Too many attempts. Wait 15 minutes, then try again."
+            String(localized: "Too many attempts. Wait 15 minutes, then try again.")
         case .signedOut:
-            "You were signed out. Sign in again."
+            String(localized: "You were signed out. Sign in again.")
         case .server(_, let message):
             message
         }
@@ -122,7 +122,7 @@ nonisolated final class ServerClient: Sendable {
             throw .tooManyAttempts
         default:
             let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
-            throw .server(status: response.statusCode, message: message ?? "The server answered \(response.statusCode).")
+            throw .server(status: response.statusCode, message: message ?? String(localized: "The server answered \(response.statusCode)."))
         }
     }
 
@@ -167,7 +167,7 @@ nonisolated final class ServerClient: Sendable {
             let config = try JSONDecoder().decode(StackyardConfig.self, from: data)
             return (config, response.value(forHTTPHeaderField: "ETag"), response.value(forHTTPHeaderField: "X-Stackyard-Version"))
         } catch {
-            throw .server(status: response.statusCode, message: "The server sent a dashboard this app can't read.")
+            throw .server(status: response.statusCode, message: String(localized: "The server sent a dashboard this app can't read."))
         }
     }
 
@@ -185,11 +185,11 @@ nonisolated final class ServerClient: Sendable {
     /// revision is newer than `config.rev`.
     func saveConfig(_ config: StackyardConfig) async throws(ServerError) -> SaveReply {
         let body: Data
-        do { body = try JSONEncoder().encode(config) } catch { throw .server(status: 0, message: "The dashboard couldn't be prepared for saving.") }
+        do { body = try JSONEncoder().encode(config) } catch { throw .server(status: 0, message: String(localized: "The dashboard couldn't be prepared for saving.")) }
         let (data, response) = try await send("/api/config", method: "POST", body: body)
         try check(data, response)
         guard let reply = try? JSONDecoder().decode(SaveReply.self, from: data) else {
-            throw .server(status: response.statusCode, message: "The server's answer couldn't be read.")
+            throw .server(status: response.statusCode, message: String(localized: "The server's answer couldn't be read."))
         }
         return reply
     }
@@ -198,7 +198,7 @@ nonisolated final class ServerClient: Sendable {
 
     private func post(_ path: String, _ body: some Encodable) async throws(ServerError) -> Data {
         let data: Data
-        do { data = try JSONEncoder().encode(body) } catch { throw .server(status: 0, message: "The request couldn't be prepared.") }
+        do { data = try JSONEncoder().encode(body) } catch { throw .server(status: 0, message: String(localized: "The request couldn't be prepared.")) }
         let (reply, response) = try await send(path, method: "POST", body: data)
         try check(reply, response)
         return reply
@@ -412,7 +412,7 @@ nonisolated final class ServerClient: Sendable {
 
     private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws(ServerError) -> T {
         do { return try JSONDecoder().decode(type, from: data) } catch {
-            throw .server(status: 0, message: "The server's answer couldn't be read.")
+            throw .server(status: 0, message: String(localized: "The server's answer couldn't be read."))
         }
     }
 
@@ -446,7 +446,7 @@ nonisolated final class ServerClient: Sendable {
         try check(reply, response)
         struct Reply: Decodable { let url: String }
         guard let url = (try? JSONDecoder().decode(Reply.self, from: reply))?.url else {
-            throw .server(status: response.statusCode, message: "The server's answer couldn't be read.")
+            throw .server(status: response.statusCode, message: String(localized: "The server's answer couldn't be read."))
         }
         return url
     }
@@ -481,7 +481,7 @@ nonisolated final class ServerClient: Sendable {
         let (data, response) = try await send("/api/config", method: "POST", body: document)
         try check(data, response)
         guard let reply = try? JSONDecoder().decode(SaveReply.self, from: data) else {
-            throw .server(status: response.statusCode, message: "The server's answer couldn't be read.")
+            throw .server(status: response.statusCode, message: String(localized: "The server's answer couldn't be read."))
         }
         return reply
     }
@@ -530,6 +530,6 @@ nonisolated final class ServerClient: Sendable {
             try check(data, response)
             return data
         }
-        throw .server(status: 202, message: "The widget's service did not answer in time.")
+        throw .server(status: 202, message: String(localized: "The widget's service did not answer in time."))
     }
 }

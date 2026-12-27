@@ -4,11 +4,12 @@ struct WeatherWidget: View {
     let item: Item
     @State private var live: WeatherReading?
     @State private var onScreen = true
+    @State private var fetchedAt: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var city: String { live?.city ?? "San Francisco" }
+    private var city: String { live == nil ? "San Francisco" : live?.city ?? "" }
     private var mapped: (WeatherCondition, String) {
-        live.map { WeatherCondition.of(code: $0.code, condition: $0.condition) } ?? (.few, "Mostly Clear")
+        live.map { WeatherCondition.of(code: $0.code, condition: $0.condition) } ?? (.few, WidgetText.t("weather", "ui.mostlyClear"))
     }
     private var condition: String { mapped.1 }
     private var temp: Int { live?.temp ?? 21 }
@@ -16,6 +17,18 @@ struct WeatherWidget: View {
     private var celsius: Double { live?.units == "f" ? (Double(temp) - 32) * 5 / 9 : Double(temp) }
 
     var body: some View {
+        TimelineView(.everyMinute) { timeline in
+            card
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken(at: timeline.date))
+        }
+        .widgetPoll(item, endpoint: "weather", every: .seconds(600), into: Binding(
+            get: { live },
+            set: { live = $0; fetchedAt = .now }
+        ))
+    }
+
+    private var card: some View {
         ZStack(alignment: .bottomLeading) {
             art
 
@@ -25,7 +38,7 @@ struct WeatherWidget: View {
                     .foregroundStyle(isDay ? weatherHex(0x2C2C2E) : .white)
                     .lineLimit(1)
                     .minimumScaleFactor(11.0 / 15.0)
-                Text("\(temp)°")
+                Text("\u{2066}\(WidgetText.number(temp))°\u{2069}")
                     .font(.system(size: 42, weight: .bold))
                     .monospacedDigit()
                     .tracking(-0.42)
@@ -40,10 +53,47 @@ struct WeatherWidget: View {
         .frame(width: 170, height: 170)
         .background(isDay ? Color.white : weatherHex(0x1C1C1E))
         .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Weather")
-        .accessibilityValue("\(city), \(condition), \(temp) degrees")
-        .widgetPoll(item, endpoint: "weather", every: .seconds(600), into: $live)
+    }
+
+    private func spoken(at now: Date) -> String {
+        let shown = "\(WidgetText.number(temp))\(live?.units == "f" ? "°F" : "°C")"
+        let place = city.isEmpty ? WidgetText.t("weather", "ui.currentLocation") : city
+        let summary = WidgetText.t("weather", "ui.summary", [
+            "place": place,
+            "condition": condition,
+            "temp": live?.usedFeels == true ? WidgetText.t("weather", "ui.feelsLikeTemp", ["temp": shown]) : shown,
+        ])
+        let alerts = (live?.alerts ?? []).filter(\.valid)
+        let withAlerts = alerts.reduce(summary) { text, alert in
+            WidgetText.t("weather", "ui.withAlert", ["summary": text, "alert": alert.spoken])
+        }
+        let sources: [String] = switch live?.source ?? "" {
+        case "openweather": [WidgetText.t("weather", "ui.sourceOpenWeather")] + (alerts.isEmpty ? [] : [WidgetText.t("weather", "ui.sourceAir")])
+        case "openmeteo": [WidgetText.t("weather", "ui.sourceOpenMeteo")]
+        default: []
+        }
+        let updated = WidgetText.t("weather", "ui.updated", ["summary": withAlerts, "time": Self.since(fetchedAt ?? now, now: now)])
+        return sources.reduce(updated) { text, source in
+            WidgetText.t("weather", "ui.withSource", ["text": text, "source": source])
+        }
+    }
+
+    private static func since(_ then: Date, now: Date) -> String {
+        let s = max(0, Int((now.timeIntervalSince(then)).rounded()))
+        if s < 45 { return String(localized: "just now") }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = Locale(identifier: AppLanguage.code)
+        formatter.unitsStyle = .short
+        formatter.dateTimeStyle = .named
+        var parts = DateComponents()
+        if s < 3600 {
+            parts.minute = -Int((Double(s) / 60).rounded())
+        } else if s < 86400 {
+            parts.hour = -Int((Double(s) / 3600).rounded())
+        } else {
+            parts.day = -Int((Double(s) / 86400).rounded())
+        }
+        return formatter.localizedString(from: parts)
     }
 }
 
@@ -69,5 +119,34 @@ nonisolated private struct WeatherReading: Decodable, Sendable {
     let condition: String?
     let isDay: Bool
     let city: String?
+    let usedFeels: Bool?
+    let source: String?
+    let alerts: [WeatherAlert]?
+}
+
+nonisolated private struct WeatherAlert: Decodable, Sendable {
+    let kind: String?
+    let value: Double?
+    let band: String?
+    let level: Int?
+
+    private static let bands: [String: String] = [
+        "moderate": "ui.moderate", "high": "ui.high", "veryHigh": "ui.veryHigh", "extreme": "ui.extreme",
+        "sensitive": "ui.sensitive", "unhealthy": "ui.unhealthy", "veryUnhealthy": "ui.veryUnhealthy",
+        "hazardous": "ui.hazardous", "poor": "ui.poor", "veryPoor": "ui.veryPoor", "extremelyPoor": "ui.extremelyPoor",
+    ]
+
+    var valid: Bool {
+        (kind == "uv" || kind == "air") && value?.isFinite == true && band.flatMap { Self.bands[$0] } != nil
+            && (1...5).contains(level ?? 0)
+    }
+
+    var spoken: String {
+        let vars: [String: Any] = [
+            "value": WidgetText.number(value ?? 0),
+            "level": WidgetText.t("weather", band.flatMap { Self.bands[$0] } ?? ""),
+        ]
+        return WidgetText.t("weather", kind == "uv" ? "ui.uvAlert" : "ui.airAlert", vars)
+    }
 }
 

@@ -59,11 +59,11 @@ struct ProxmoxScreen: View {
         Form {
             URLFieldSection(title: "Proxmox URL", text: $store.config.settings.proxmoxUrl, prompt: "https://pve.example.com:8006")
             Section {
-                FieldRow(title: "Token ID", text: $store.config.settings.proxmoxTokenId)
+                FieldRow(title: String(localized: "Token ID"), text: $store.config.settings.proxmoxTokenId)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 FieldRow(
-                    title: "Secret",
+                    title: String(localized: "Secret"),
                     text: $secret,
                     prompt: settings.proxmoxSecretSet ? String(localized: "Configured") : String(localized: "Not Set"),
                     secure: true
@@ -161,7 +161,7 @@ struct AllowedAddressesScreen: View {
             Text("A host name or IP address, such as nas.local or 192.168.1.10.")
         }
         .alert(
-            "Address Not Added",
+            String(localized: "Address Not Added"),
             isPresented: Binding { refusal != nil } set: { if !$0 { refusal = nil } },
             presenting: refusal
         ) { _ in
@@ -257,7 +257,7 @@ struct PasswordSheet: View {
                     }
                 }
             }
-            .navigationTitle(isChange ? "Change Password" : "Set Password")
+            .navigationTitle(isChange ? String(localized: "Change Password") : String(localized: "Set Password"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

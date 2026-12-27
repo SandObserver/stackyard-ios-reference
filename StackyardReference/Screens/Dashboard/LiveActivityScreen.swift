@@ -116,12 +116,12 @@ struct LiveActivityScreen: View {
         Section {
             Toggle("Authentication", isOn: $activity.authOn.animation())
             if activity.authOn {
-                FieldRow(title: "Username", text: $activity.username)
+                FieldRow(title: String(localized: "Username"), text: $activity.username)
                     .textContentType(.username)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 FieldRow(
-                    title: "Password",
+                    title: String(localized: "Password"),
                     text: $activity.password,
                     prompt: activity.passwordSet ? String(localized: "Configured") : String(localized: "Not Set"),
                     secure: true
@@ -185,7 +185,7 @@ struct LiveActivityScreen: View {
                     ? String(localized: "Connected, but this is the app's web page. Add the path of its API, such as /api.")
                     : String(localized: "Connected, no numeric values found"))
             } else {
-                status = (true, found.count == 1 ? String(localized: "Found 1 value") : String(localized: "Found \(found.count) values"))
+                status = (true, String(localized: "Found \(found.count) values"))
                 if activity.labels.isEmpty { addLabel() }
             }
         } catch {
@@ -230,11 +230,11 @@ private struct KeyValueScreen: View {
     var body: some View {
         Form {
             Section {
-                FieldRow(title: "Key", text: $row.key)
+                FieldRow(title: String(localized: "Key"), text: $row.key)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 FieldRow(
-                    title: "Value",
+                    title: String(localized: "Value"),
                     text: $row.value,
                     prompt: row.valueSet ? String(localized: "Configured") : "",
                     secure: row.secret
@@ -276,8 +276,8 @@ struct ActivityLabelScreen: View {
                     }
                 }
                 .pickerStyle(.navigationLink)
-                FieldRow(title: "Name", text: $label.name, prompt: String(localized: "Optional"))
-                FieldRow(title: "Unit", text: $label.unit, prompt: String(localized: "e.g. GB"))
+                FieldRow(title: String(localized: "Name"), text: $label.name, prompt: String(localized: "Optional"))
+                FieldRow(title: String(localized: "Unit"), text: $label.unit, prompt: String(localized: "e.g. GB"))
                 LabeledContent("Show From") {
                     HStack(spacing: 12) {
                         TextField("e.g. 5", text: $label.min)
@@ -314,7 +314,7 @@ struct FixedLabelScreen: View {
             }
             if item.fixedLabelOn {
                 Section {
-                    FieldRow(title: "Label Text", text: $item.fixedLabelText, prompt: String(localized: "e.g. Backup"))
+                    FieldRow(title: String(localized: "Label Text"), text: $item.fixedLabelText, prompt: String(localized: "e.g. Backup"))
                 } footer: {
                     Text("Up to \(Item.fixedLabelMax) characters.")
                 }

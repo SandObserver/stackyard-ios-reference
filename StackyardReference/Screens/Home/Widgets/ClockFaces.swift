@@ -80,15 +80,35 @@ struct ClockText {
         script == "fa" ? persianDate(date, month: "MMM") : style("dMMM", date)
     }
 
+    func longFull(_ date: Date) -> String {
+        script == "fa" ? "\(weekday(date)) \(persianDate(date, month: "MMMM"))" : style("EEEEdMMMM", date)
+    }
+
+    func shortWeekday(_ date: Date) -> String { style("EEE", date) }
+
+    func shortFullNoYear(_ date: Date) -> String {
+        script == "fa" ? "\(style("EEE", date)) \(persianDate(date, month: "MMM", year: false))" : style("EEEdMMM", date)
+    }
+
+    func shortDateNoYear(_ date: Date) -> String {
+        script == "fa" ? persianDate(date, month: "MMM", year: false) : style("dMMM", date)
+    }
+
     /// Day, month and the Shahanshahi year, which is the solar year plus 1180.
-    private func persianDate(_ date: Date, month: String) -> String {
+    private func persianDate(_ date: Date, month: String, year withYear: Bool = true) -> String {
         let f = NumberFormatter()
         f.locale = locale
         f.usesGroupingSeparator = false
         let p = calendar.dateComponents([.day, .year], from: date)
         let day = f.string(from: NSNumber(value: p.day ?? 1)) ?? ""
+        guard withYear else { return "\(day) \(style(month, date))" }
         let year = f.string(from: NSNumber(value: (p.year ?? 0) + 1180)) ?? ""
         return "\(day) \(style(month, date)) \(year)"
+    }
+
+    func spoken(_ date: Date) -> String {
+        let p = parts(date)
+        return String(format: "%02d:%02d, ", p.hour, p.minute) + longFull(date)
     }
 
     /// The Captain line for a date. Keep the literal search: the Persian line
@@ -97,16 +117,7 @@ struct ClockText {
         captainLine.replacingOccurrences(of: "{weekday}", with: weekday(date), options: .literal)
     }
 
-    var captainLine: String {
-        switch script {
-        case "de": "Kapitän, es ist {weekday}!"
-        case "es": "¡Capitán, es {weekday}!"
-        case "fa": "کاپیتان، امروز {weekday}\u{200C}ست!"
-        case "fr": "Capitaine, on est {weekday} !"
-        case "zh": "船长，今天是{weekday}！"
-        default: "Captain, it\u{2019}s {weekday}!"
-        }
-    }
+    var captainLine: String { WidgetText.t("clock", "ui.captainLine") }
 }
 
 // MARK: Digital
@@ -137,6 +148,7 @@ struct DigitalClockFace: View {
                 overlap.clip(to: minutes)
                 overlap.fill(hours, with: .color(dark ? hex(0x633680) : hex(0x4A2470)))
             }
+            .environment(\.layoutDirection, .leftToRight)
             if showDate {
                 ViewThatFits(in: .horizontal) {
                     dateLine(text.shortFull(date))
@@ -148,7 +160,6 @@ struct DigitalClockFace: View {
             }
         }
         .frame(width: 170, height: 170)
-        .environment(\.layoutDirection, .leftToRight)
     }
 
     private func dateLine(_ s: String) -> some View {

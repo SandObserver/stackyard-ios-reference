@@ -35,7 +35,7 @@ struct ImportReview: View {
                         ForEach(Array(folders.enumerated()), id: \.offset) { _, folder in
                             let o = folder.objectValue ?? [:]
                             let count = o["children"]?.arrayValue?.count ?? 0
-                            entry(o["label"]?.stringValue ?? "", detail: count == 1 ? String(localized: "1 app") : String(localized: "\(count) apps"))
+                            entry(o["label"]?.stringValue ?? "", detail: String(localized: "\(count) apps"))
                         }
                     }
                 }

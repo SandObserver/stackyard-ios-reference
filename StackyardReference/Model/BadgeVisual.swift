@@ -21,7 +21,7 @@ nonisolated struct BadgeVisual: Equatable, Sendable {
         if item.kind == .folder {
             let children = item.children.compactMap { id in items.first { $0.id == id } }
             if children.contains(where: { unhealthy.contains($0.id) }) {
-                return BadgeVisual(tone: .red, text: "!", fill: nil, spoken: "Needs attention")
+                return BadgeVisual(tone: .red, text: "!", fill: nil, spoken: String(localized: "Needs attention"))
             }
             let total = children.compactMap { badges[$0.id]?.value }.reduce(0, +)
             return total >= 1 ? count(total, fill: nil) : nil
@@ -37,7 +37,7 @@ nonisolated struct BadgeVisual: Equatable, Sendable {
         let reading = badges[item.id]
 
         if unhealthy.contains(item.id) {
-            return BadgeVisual(tone: .red, text: "!", fill: nil, spoken: "Needs attention")
+            return BadgeVisual(tone: .red, text: "!", fill: nil, spoken: String(localized: "Needs attention"))
         }
         if activity["combine"]?.boolValue != true,
            let labels = activity["labels"]?.arrayValue, let values = reading?.values {

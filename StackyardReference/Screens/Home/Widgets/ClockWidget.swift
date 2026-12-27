@@ -35,8 +35,7 @@ struct ClockWidget: View {
                             }
                         }
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Clock")
-                        .accessibilityValue(spoken(timeline.date, zone: zone))
+                        .accessibilityLabel(style == "captain" ? captainSpoken(timeline.date, text) : text.spoken(timeline.date))
                     }
                 }
             } else {
@@ -47,20 +46,23 @@ struct ClockWidget: View {
     }
 
     private func analog(_ zone: TimeZone) -> some View {
-                TimelineView(schedule) { timeline in
-                    face(at: timeline.date, zone: zone)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Clock")
-                        .accessibilityValue(spoken(timeline.date, zone: zone))
-                }
+        TimelineView(.everyMinute) { minute in
+            let text = ClockText(language: store.config.settings.language, zone: zone)
+            let label = showDate
+                ? DateLabel(full: text.shortFullNoYear(minute.date), weekday: text.shortWeekday(minute.date), day: text.shortDateNoYear(minute.date))
+                : nil
+            TimelineView(schedule) { timeline in
+                face(at: timeline.date, zone: zone, label: label)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(text.spoken(minute.date))
+        }
     }
 
     private var unknown: some View {
-                Text("Unknown timezone")
+                Text(WidgetText.t("clock", "ui.unknownZone"))
                     .font(.footnote)
                     .foregroundStyle(.secondary)
-                    .accessibilityLabel("Clock")
-                    .accessibilityValue("Unknown timezone")
     }
 
     private var schedule: PeriodicTimelineSchedule {
@@ -68,7 +70,7 @@ struct ClockWidget: View {
         return .periodic(from: start, by: reduceMotion ? 1 : 0.066)
     }
 
-    private func face(at date: Date, zone: TimeZone) -> some View {
+    private func face(at date: Date, zone: TimeZone, label: DateLabel?) -> some View {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let parts = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
@@ -81,7 +83,6 @@ struct ClockWidget: View {
             minute: (m + s / 60) * 6,
             second: (s + fraction) * 6
         )
-        let label = showDate ? DateLabel(date, zone: zone) : nil
         let dark = colorScheme == .dark
         let ink = contrast == .increased ? Color.black : Color.black.opacity(0.6)
         return Canvas { context, _ in
@@ -90,11 +91,10 @@ struct ClockWidget: View {
         .frame(width: 170, height: 170)
     }
 
-    private func spoken(_ date: Date, zone: TimeZone) -> String {
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: zone))
-        guard showDate else { return time }
-        let day = date.formatted(Date.FormatStyle(timeZone: zone).weekday(.wide).month(.wide).day())
-        return "\(time), \(day)"
+    private func captainSpoken(_ date: Date, _ text: ClockText) -> String {
+        [text.captain(date), text.hm(date), showDate ? text.dateWithYear(date) : ""]
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
     }
 }
 
@@ -108,13 +108,6 @@ nonisolated private struct DateLabel: Sendable {
     var full: String
     var weekday: String
     var day: String
-
-    init(_ date: Date, zone: TimeZone) {
-        let style = Date.FormatStyle(timeZone: zone)
-        full = date.formatted(style.weekday(.abbreviated).month(.abbreviated).day())
-        weekday = date.formatted(style.weekday(.abbreviated))
-        day = date.formatted(style.month(.abbreviated).day())
-    }
 }
 
 extension ClockWidget {

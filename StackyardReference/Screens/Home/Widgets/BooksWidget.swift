@@ -11,6 +11,7 @@ struct BooksWidget: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.layoutDirection) private var layoutDirection
     @State private var data: BooksData?
     @State private var failure: WidgetFailure?
     @State private var pointed: Book.ID?
@@ -57,7 +58,7 @@ struct BooksWidget: View {
         let empty = all.isEmpty
         let shelfLink = d.link.isEmpty ? href : d.link
         let footBook = pointed.flatMap { id in all.first { $0.id == id } } ?? resting
-        let headText = shelfCount > 1 ? "Books" : shelfName(d.shelves.first)
+        let headText = shelfCount > 1 ? WidgetText.t("books", "widget.label") : shelfName(d.shelves.first)
         let inner = width - 24
         let wrapHeight = shelfCount > 1 ? (height - 24 - 16 - 10 - 23 - 16) / 3 : height - 24 - 16 - 6 - 23
 
@@ -67,19 +68,22 @@ struct BooksWidget: View {
                 .foregroundStyle(grey)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
+                .autoDirection(headText)
             if empty {
-                WidgetFailureCaption(glyph: nil, line: "No books", center: true)
+                WidgetFailureCaption(glyph: nil, line: WidgetText.t("books", "ui.noBooks"), center: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 VStack(spacing: 8) {
                     ForEach(0..<shelfCount, id: \.self) { i in
                         VStack(alignment: .leading, spacing: 4) {
                             if shelfCount > 1 {
-                                Text(shelfName(i < d.shelves.count ? d.shelves[i] : nil))
+                                let name = shelfName(i < d.shelves.count ? d.shelves[i] : nil)
+                                Text(name)
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundStyle(grey)
                                     .lineLimit(1)
-                                    .frame(height: 13)
+                                    .frame(maxWidth: .infinity, minHeight: 13, maxHeight: 13, alignment: .leading)
+                                    .autoDirection(name)
                             }
                             shelf(rows[i], reading: reading, link: shelfLink, width: inner,
                                   height: shelfCount > 1 ? wrapHeight - 17 : wrapHeight)
@@ -96,7 +100,7 @@ struct BooksWidget: View {
         .contentShape(.rect)
         .onTapGesture { open(shelfLink) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Books")
+        .accessibilityLabel(WidgetText.t("books", "widget.label"))
     }
 
     private func shelf(_ books: [Book], reading: Book?, link: String, width: CGFloat, height: CGFloat) -> some View {
@@ -116,7 +120,7 @@ struct BooksWidget: View {
 
         return ZStack(alignment: .bottom) {
             if books.isEmpty {
-                Text("No books")
+                Text(WidgetText.t("books", "ui.noBooks"))
                     .font(.system(size: 11))
                     .foregroundStyle(grey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -169,6 +173,7 @@ struct BooksWidget: View {
         let dim = pointed != nil && !up
         let top: CGFloat = current ? 15 : 7
         let maxLen = max(0, height - (current || b.finished ? 24 : 16))
+        let rtl = layoutDirection == .rightToLeft
         return ZStack(alignment: .top) {
             Rectangle().fill(b.color)
             LinearGradient(colors: [.white.opacity(0.07), .black.opacity(0.07)], startPoint: .top, endPoint: .bottom)
@@ -195,7 +200,7 @@ struct BooksWidget: View {
                 .foregroundStyle(ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(width: maxLen, height: 11, alignment: .leading)
+                .frame(width: maxLen, height: 11, alignment: rtl ? .trailing : .leading)
                 .rotationEffect(.degrees(90))
                 .frame(width: 11, height: maxLen)
                 .padding(.top, top)
@@ -211,7 +216,7 @@ struct BooksWidget: View {
         .brightness(up ? 0.03 : 0)
         .offset(y: up && !reduceMotion ? -4 : 0)
         .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2), value: up)
-        .rotationEffect(.degrees(lean ? -8 : 0), anchor: .bottomLeading)
+        .rotationEffect(.degrees(lean ? (rtl ? 8 : -8) : 0), anchor: UnitPoint(x: rtl ? 1 : 0, y: 1))
         .padding(.leading, lean ? 10 : 0)
         .contentShape(.rect)
         .onTapGesture { pick(b, link: link) }
@@ -224,11 +229,13 @@ struct BooksWidget: View {
     private func foot(_ b: Book?) -> some View {
         let small = item.widgetSize == .small
         let progress = b.map(progressText)
+        let title = b.map { $0.title.isEmpty ? WidgetText.t("books", "ui.untitled") : $0.title } ?? ""
         return HStack(spacing: 8) {
-            Text(b.map { $0.title.isEmpty ? "Untitled" : $0.title } ?? "")
+            Text(title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(light ? Color.black : .white)
                 .lineLimit(1)
+                .autoDirection(title)
                 .layoutPriority(1)
             if small {
                 Spacer(minLength: 0)
@@ -238,6 +245,7 @@ struct BooksWidget: View {
                     .foregroundStyle(grey)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .autoDirection(b?.author ?? "")
                 if let b, b.inProgress {
                     Capsule().fill(Color(.sRGB, red: 120 / 255, green: 120 / 255, blue: 128 / 255, opacity: 0.36))
                         .frame(width: 44, height: 3)
@@ -262,22 +270,24 @@ struct BooksWidget: View {
     private func shelfName(_ s: BooksData.Shelf?) -> String {
         if let name = s?.name, !name.isEmpty { return name }
         switch s?.source {
-        case "recently": return "Recently Added"
-        case "unread": return "On Deck"
-        default: return "Reading"
+        case "recently": return WidgetText.t("books", "ui.srcRecently")
+        case "unread": return WidgetText.t("books", "ui.srcUnread")
+        default: return WidgetText.t("books", "ui.reading")
         }
     }
 
     private func progressText(_ b: Book) -> (text: String, done: Bool) {
-        if b.finished { return ("Finished", true) }
-        if let p = b.progress { return ("\(Int((p * 100).rounded()).formatted())% read", false) }
-        return ("Unread", false)
+        if b.finished { return (WidgetText.t("books", "ui.finished"), true) }
+        if let p = b.progress { return (WidgetText.t("books", "ui.percentRead", ["pct": Int((p * 100).rounded())]), false) }
+        return (WidgetText.t("books", "ui.unread"), false)
     }
 
     private func describe(_ b: Book) -> String {
-        let title = b.title.isEmpty ? "Untitled" : b.title
+        let title = b.title.isEmpty ? WidgetText.t("books", "ui.untitled") : b.title
         let p = progressText(b).text
-        return b.author.isEmpty ? "\(title), \(p)" : "\(title) by \(b.author), \(p)"
+        return b.author.isEmpty
+            ? WidgetText.t("books", "ui.describe", ["title": title, "progress": p])
+            : WidgetText.t("books", "ui.describeAuthor", ["title": title, "author": b.author, "progress": p])
     }
 
     private static let palette: [UInt32] = [0xE7E0D2, 0x3D5A80, 0xA8483E, 0xC9BBA0, 0x5C6B57, 0x8D99A6, 0x2E3340, 0xB58B52, 0x7B5E57, 0x4E6E6A]
@@ -334,6 +344,39 @@ struct BooksWidget: View {
             try? await Task.sleep(for: .seconds(300))
         }
     }
+}
+
+private extension View {
+    /// The web's dir="auto": the first strong letter sets the text's direction.
+    func autoDirection(_ text: String) -> some View {
+        modifier(AutoDirection(text: text))
+    }
+}
+
+private struct AutoDirection: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        if let rtl = firstStrongIsRightToLeft(text) {
+            content.environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+        } else {
+            content
+        }
+    }
+}
+
+private func firstStrongIsRightToLeft(_ text: String) -> Bool? {
+    for u in text.unicodeScalars {
+        switch u.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter:
+            switch u.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: return true
+            default: return false
+            }
+        default: continue
+        }
+    }
+    return nil
 }
 
 private func hex(_ v: UInt32, _ a: Double = 1) -> Color {

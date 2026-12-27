@@ -20,10 +20,22 @@ struct NowPlayingWidget: View {
     @State private var live: NowPlayingFeed?
     private typealias G = NowPlayingGeometry
 
+    private var provider: String {
+        if let p = live?.provider, !p.isEmpty { return p }
+        return item.raw["widgetConfig"]?.objectValue?["provider"]?.stringValue ?? ""
+    }
+
     private var sessions: [NowPlayingSession] {
         guard let live else { return NowPlayingSession.demo }
-        let mapped = live.sessions.map(NowPlayingSession.init)
-        return mapped.isEmpty ? [NowPlayingSession.idle] : mapped
+        let provider = self.provider
+        let mapped = live.sessions.map { NowPlayingSession($0, provider: provider) }
+        return mapped.isEmpty ? [NowPlayingSession.idle(provider: provider)] : mapped
+    }
+
+    private var spokenLine: String {
+        let all = sessions
+        guard all.count > 1 else { return session.spoken }
+        return WidgetText.t("nowplaying", "ui.describeSessions", ["text": session.spoken, "count": all.count])
     }
 
     private func session(at i: Int) -> NowPlayingSession {
@@ -38,8 +50,7 @@ struct NowPlayingWidget: View {
         ZStack(alignment: .topLeading) {
             summary
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Now Playing")
-                .accessibilityValue(session.spoken + ", session \(index + 1) of \(sessions.count)")
+                .accessibilityLabel(spokenLine)
             band
         }
         .frame(width: 170, height: 170)
@@ -148,12 +159,16 @@ struct NowPlayingWidget: View {
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(G.hex(0x1C1C1E))
                         .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .autoDirection(shown.title)
                     Spacer(minLength: 0)
                     Text(shown.subtitle)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(G.hex(0x48484A))
                         .lineLimit(1)
                         .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .autoDirection(shown.subtitle)
                 }
                 .frame(width: 116, height: 46, alignment: .topLeading)
             }
@@ -168,6 +183,7 @@ struct NowPlayingWidget: View {
                     .font(.system(size: 11, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .autoDirection(shown.player)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityHidden(true)
@@ -176,8 +192,8 @@ struct NowPlayingWidget: View {
                 Button { go(-1) } label: {
                     NowPlayingChevron(next: false).frame(width: 10, height: 10)
                 }
-                .accessibilityLabel("Previous session")
-                Text("\(index + 1)/\(sessions.count)")
+                .accessibilityLabel(WidgetText.t("nowplaying", "ui.previous"))
+                Text(localiseDigits("\(index + 1)/\(sessions.count)"))
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .opacity(0.8)
                     .frame(minWidth: 14)
@@ -185,7 +201,7 @@ struct NowPlayingWidget: View {
                 Button { go(1) } label: {
                     NowPlayingChevron(next: true).frame(width: 10, height: 10)
                 }
-                .accessibilityLabel("Next session")
+                .accessibilityLabel(WidgetText.t("nowplaying", "ui.next"))
             }
             .buttonStyle(NowPlayingNavStyle())
             .fixedSize()
@@ -272,6 +288,7 @@ nonisolated private struct NowPlayingFeed: Decodable, Sendable {
         let state: String?
         let player: String?
     }
+    var provider: String?
     let sessions: [Session]
 }
 
@@ -292,50 +309,46 @@ private struct NowPlayingSession {
         self.spoken = spoken
     }
 
+    static let providerNames = ["plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "navidrome": "Navidrome"]
+
     /// Same text as the web widget's withCode, subline and describe.
-    init(_ feed: NowPlayingFeed.Session) {
+    init(_ feed: NowPlayingFeed.Session, provider: String) {
+        func t(_ key: String, _ vars: [String: Any] = [:]) -> String { WidgetText.t("nowplaying", key, vars) }
         var base = feed.subtitle ?? ""
         if let season = feed.season, let episode = feed.episode {
-            let code = "S\(season), E\(episode)"
-            base = base.isEmpty ? code : "\(base), \(code)"
+            let code = episodeCode(season, episode)
+            base = base.isEmpty ? code : t("ui.seriesEpisode", ["series": base, "code": code])
         }
         let paused = feed.state == "paused"
         let title = feed.title ?? ""
         let player = feed.player ?? ""
-        var spoken = "Now playing: \(title)"
-        if !base.isEmpty { spoken += ", \(base)" }
-        if !player.isEmpty { spoken += " on \(player)" }
-        if paused { spoken += " (paused)" }
+        let providerName = Self.providerNames[provider]
+        var spoken = t("ui.describeTitle", ["title": title])
+        if !base.isEmpty { spoken = t("ui.describeSubtitle", ["text": spoken, "subtitle": base]) }
+        if !player.isEmpty { spoken = t("ui.describePlayer", ["text": spoken, "player": player]) }
+        if let providerName { spoken = t("ui.describeProvider", ["text": spoken, "provider": providerName]) }
+        if paused { spoken = t("ui.describePaused", ["text": spoken]) }
         self.init(
             title: title,
-            subtitle: paused ? (base.isEmpty ? "Paused" : "Paused, \(base)") : base,
-            player: player,
+            subtitle: paused ? (base.isEmpty ? t("ui.paused") : t("ui.pausedSubtitle", ["subtitle": "\u{2068}\(base)\u{2069}"])) : base,
+            player: player.isEmpty ? providerName ?? "" : player,
             progress: feed.progress ?? 0,
             playing: !paused,
             spoken: spoken
         )
     }
 
-    static let idle = NowPlayingSession(title: "Nothing playing", subtitle: "", player: "", progress: 0, playing: false, spoken: "Nothing playing")
+    static func idle(provider: String) -> NowPlayingSession {
+        let nothing = WidgetText.t("nowplaying", "ui.nothingPlaying")
+        return NowPlayingSession(title: nothing, subtitle: "", player: providerNames[provider] ?? "", progress: 0, playing: false, spoken: nothing)
+    }
 
-    static let demo: [NowPlayingSession] = [
-        NowPlayingSession(
-            title: "Interstellar",
-            subtitle: "2014",
-            player: "Living Room TV",
-            progress: 0.9,
-            playing: true,
-            spoken: "Interstellar, 2014, Living Room TV"
-        ),
-        NowPlayingSession(
-            title: "Time",
-            subtitle: "Paused, Hans Zimmer",
-            player: "Kitchen Speaker",
-            progress: 0.4,
-            playing: false,
-            spoken: "Time, Hans Zimmer, paused, Kitchen Speaker"
-        ),
-    ]
+    static var demo: [NowPlayingSession] {
+        [
+            NowPlayingFeed.Session(title: "Interstellar", subtitle: "2014", season: nil, episode: nil, progress: 0.9, state: "playing", player: "Living Room TV"),
+            NowPlayingFeed.Session(title: "Time", subtitle: "Hans Zimmer", season: nil, episode: nil, progress: 0.4, state: "paused", player: "Kitchen Speaker"),
+        ].map { NowPlayingSession($0, provider: "jellyfin") }
+    }
 }
 
 private struct NowPlayingLabelPhase {
@@ -383,7 +396,58 @@ nonisolated private enum NowPlayingGeometry {
     }
 }
 
+/// The web's shared episode code, from the dashboard's widget strings.
+nonisolated private func episodeCode(_ season: Int, _ episode: Int) -> String {
+    let forms: [String: String] = [
+        "en": "S{season}, E{episode}",
+        "de": "S{season}, F{episode}",
+        "es": "T{season}, E{episode}",
+        "fr": "S{season}, \u{00C9}{episode}",
+        "fa": "\u{0641}\u{0635}\u{0644} {season}\u{060C} \u{0642}\u{0633}\u{0645}\u{062A} {episode}",
+        "zh-Hans": "\u{7B2C}{season}\u{5B63}\u{7B2C}{episode}\u{96C6}",
+    ]
+    return (forms[AppLanguage.code] ?? forms["en"]!)
+        .replacingOccurrences(of: "{season}", with: localiseDigits(String(season)))
+        .replacingOccurrences(of: "{episode}", with: localiseDigits(String(episode)))
+}
+
+/// The web's localiseDigits: each ASCII digit in the chosen language's digits, no separators.
+nonisolated private func localiseDigits(_ text: String) -> String {
+    text.map { c in c.isASCII && c.isNumber ? WidgetText.number(Int(String(c)) ?? 0) : String(c) }.joined()
+}
+
+private struct AutoDirection: ViewModifier {
+    let text: String
+
+    func body(content: Content) -> some View {
+        if let rtl = firstStrongIsRightToLeft(text) {
+            content.environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+        } else {
+            content
+        }
+    }
+}
+
+nonisolated private func firstStrongIsRightToLeft(_ text: String) -> Bool? {
+    for u in text.unicodeScalars {
+        switch u.properties.generalCategory {
+        case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter:
+            switch u.value {
+            case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF: return true
+            default: return false
+            }
+        default: continue
+        }
+    }
+    return nil
+}
+
 private extension View {
+    /// The web's dir="auto": the first strong letter sets the text's direction.
+    func autoDirection(_ text: String) -> some View {
+        modifier(AutoDirection(text: text))
+    }
+
     func nowPlayingPlace(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> some View {
         frame(width: width, height: height).position(x: x + width / 2, y: y + height / 2)
     }

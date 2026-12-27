@@ -17,9 +17,9 @@ enum DisplayMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .system: "System Default"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .system: String(localized: "System Default")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
         }
     }
 
@@ -36,7 +36,7 @@ enum IconStyle: String, CaseIterable, Identifiable {
     case standard = "default"
     case clear
     var id: String { rawValue }
-    var title: String { self == .standard ? "Default" : "Clear" }
+    var title: String { self == .standard ? String(localized: "Default") : String(localized: "Clear") }
 }
 
 struct Language: Identifiable {

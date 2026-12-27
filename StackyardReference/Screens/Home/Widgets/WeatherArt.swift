@@ -17,35 +17,35 @@ nonisolated enum WeatherCondition: String, Sendable {
 
     static func of(code: Int, condition: String?) -> (WeatherCondition, String) {
         switch code {
-        case 0: return (.clear, "Clear")
-        case 1: return (.few, "Mostly Clear")
-        case 2: return (.scattered, "Partly Cloudy")
-        case 3: return (.broken, "Cloudy")
-        case 4: return condition == "ash" ? (.ash, "Volcanic Ash") : (.smoke, "Smoke")
-        case 5: return (.haze, "Haze")
+        case 0: return (.clear, WidgetText.t("weather", "ui.clear"))
+        case 1: return (.few, WidgetText.t("weather", "ui.mostlyClear"))
+        case 2: return (.scattered, WidgetText.t("weather", "ui.partlyCloudy"))
+        case 3: return (.broken, WidgetText.t("weather", "ui.cloudy"))
+        case 4: return condition == "ash" ? (.ash, WidgetText.t("weather", "ui.volcanicAsh")) : (.smoke, WidgetText.t("weather", "ui.smoke"))
+        case 5: return (.haze, WidgetText.t("weather", "ui.haze"))
         default: break
         }
-        if condition == "sand" { return (.dust, "Sand") }
+        if condition == "sand" { return (.dust, WidgetText.t("weather", "ui.sand")) }
         switch code {
-        case 6...9, 30...35: return (.dust, "Dust")
-        case 10: return (.thinmist, "Mist")
-        case 18: return (.squall, "Squalls")
-        case 19: return (.tornado, "Tornado")
-        case 45: return (.mist, "Fog")
-        case 48: return (.rime, "Rime Fog")
-        case 56, 57: return (.fdrizzle, "Freezing Drizzle")
-        case 51...55: return (.drizzle, "Drizzle")
-        case 66, 67: return (.frain, "Freezing Rain")
-        case 68, 69: return (.rainsnow, "Rain and Snow")
-        case 61...65: return (.rain, "Rain")
-        case 77: return (.grains, "Snow Grains")
-        case 79: return (.sleet, "Sleet")
-        case 80...82: return (.shower, "Showers")
-        case 71...76: return (.snow, "Snow")
-        case 85, 86: return (.snow, "Snow Showers")
-        case 96, 99: return (.hail, "Hailstorm")
-        case 95...: return (.thunder, "Thunderstorm")
-        default: return (.broken, "Cloudy")
+        case 6...9, 30...35: return (.dust, WidgetText.t("weather", "ui.dust"))
+        case 10: return (.thinmist, WidgetText.t("weather", "ui.mist"))
+        case 18: return (.squall, WidgetText.t("weather", "ui.squalls"))
+        case 19: return (.tornado, WidgetText.t("weather", "ui.tornado"))
+        case 45: return (.mist, WidgetText.t("weather", "ui.fog"))
+        case 48: return (.rime, WidgetText.t("weather", "ui.rimeFog"))
+        case 56, 57: return (.fdrizzle, WidgetText.t("weather", "ui.freezingDrizzle"))
+        case 51...55: return (.drizzle, WidgetText.t("weather", "ui.drizzle"))
+        case 66, 67: return (.frain, WidgetText.t("weather", "ui.freezingRain"))
+        case 68, 69: return (.rainsnow, WidgetText.t("weather", "ui.rainAndSnow"))
+        case 61...65: return (.rain, WidgetText.t("weather", "ui.rain"))
+        case 77: return (.grains, WidgetText.t("weather", "ui.snowGrains"))
+        case 79: return (.sleet, WidgetText.t("weather", "ui.sleet"))
+        case 80...82: return (.shower, WidgetText.t("weather", "ui.showers"))
+        case 71...76: return (.snow, WidgetText.t("weather", "ui.snow"))
+        case 85, 86: return (.snow, WidgetText.t("weather", "ui.snowShowers"))
+        case 96, 99: return (.hail, WidgetText.t("weather", "ui.hailstorm"))
+        case 95...: return (.thunder, WidgetText.t("weather", "ui.thunderstorm"))
+        default: return (.broken, WidgetText.t("weather", "ui.cloudy"))
         }
     }
 }

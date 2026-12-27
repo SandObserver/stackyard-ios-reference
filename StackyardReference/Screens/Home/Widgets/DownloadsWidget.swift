@@ -13,6 +13,7 @@ struct DownloadsWidget: View {
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.layoutDirection) private var direction
     @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var data: DownloadData?
     @State private var failure: WidgetFailure?
@@ -29,7 +30,8 @@ struct DownloadsWidget: View {
     private var medium: Bool { item.widgetSize != .small }
     private var light: Bool { colorScheme == .light }
     private var leftMode: Bool { item.raw["widgetConfig"]?.objectValue?["headerShows"]?.stringValue == "left" }
-    private var geom: Geom { Geom(medium: medium) }
+    private var rtl: Bool { direction == .rightToLeft }
+    private var geom: Geom { Geom(medium: medium, width: HomeLayout.design(of: item.widgetSize).width, rtl: rtl) }
     private var ink: Ink { Ink(light: light, more: contrast == .increased) }
 
     var body: some View {
@@ -38,16 +40,19 @@ struct DownloadsWidget: View {
         let clock = now ?? Date()
         let head = data.map { heading($0, now: clock) }
         ZStack(alignment: .topLeading) {
-            Canvas { ctx, size in drawBelt(ctx, width: size.width, left: items.isEmpty ? leftover : nil) }
-                .accessibilityHidden(true)
-            Group {
-                if data == nil && failure == nil {
-                    ghosts
-                } else if failure == nil || data != nil {
-                    belt(items)
+            ZStack(alignment: .topLeading) {
+                Canvas { ctx, size in drawBelt(ctx, width: size.width, left: items.isEmpty ? leftover : nil) }
+                    .accessibilityHidden(true)
+                Group {
+                    if data == nil && failure == nil {
+                        ghosts
+                    } else if failure == nil || data != nil {
+                        belt(items)
+                    }
                 }
+                .opacity(failure != nil && data != nil ? 0.5 : 1)
             }
-            .opacity(failure != nil && data != nil ? 0.5 : 1)
+            .environment(\.layoutDirection, .leftToRight)
             header(head)
                 .padding(.leading, 18)
                 .padding(.trailing, 14)
@@ -59,7 +64,7 @@ struct DownloadsWidget: View {
         .contentShape(.rect)
         .onTapGesture { open() }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Downloads")
+        .accessibilityLabel(Fmt.t("widget.label"))
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
     }
 
@@ -77,56 +82,66 @@ struct DownloadsWidget: View {
     private func heading(_ d: DownloadData, now: Date) -> Heading {
         let s = d.summary
         let sub = { (t: String) in Text(t).foregroundStyle(ink.sub) }
+        let say = { (title: String, detail: String) in Fmt.t("ui.sayHeading", ["title": title, "detail": detail]) }
         switch s.kind {
         case "time":
-            let problem: (String, Color)? = s.failed > 0 ? ("\(s.failed.formatted()) failed", ink.error)
-                : s.stalled > 0 ? ("\(s.stalled.formatted()) stalled", ink.stall) : nil
+            let problem: (String, Color)? = s.failed > 0 ? (Fmt.t("ui.failedCount", ["count": s.failed]), ink.error)
+                : s.stalled > 0 ? (Fmt.t("ui.stalledCount", ["count": s.stalled]), ink.stall) : nil
             var lead: String
             var period = ""
-            var rest: String
+            let rest: String
             if let seconds = s.seconds {
                 if leftMode {
                     lead = Fmt.duration(seconds, narrow: false)
-                    rest = s.moving == 1 ? "until done" : "until all \(s.moving.formatted()) done"
+                    rest = Fmt.t("ui.untilDone", ["count": s.moving])
                 } else {
                     (lead, period) = Fmt.clockParts(now.addingTimeInterval(seconds), now: now)
-                    rest = s.moving == 1 ? "done" : "all \(s.moving.formatted()) done"
+                    rest = Fmt.t("ui.allDoneAt", ["count": s.moving])
                 }
             } else {
-                lead = "Waiting"
-                rest = medium ? (s.moving == 1 ? "1 download, no estimate yet" : "\(s.moving.formatted()) downloads, no estimate yet") : "no estimate yet"
+                lead = Fmt.t("ui.waiting")
+                rest = medium ? Fmt.t("ui.noEstimateYet", ["count": s.moving]) : Fmt.t("ui.noEstimateShort")
             }
             let text: Text
-            let detail: String
+            let shown: String
             if let problem {
                 let mark = Text(problem.0).foregroundStyle(problem.1)
-                text = medium ? Text("\(sub(rest + ", "))\(mark)") : mark
-                detail = rest + ", " + problem.0
+                if medium && !rest.isEmpty {
+                    let (before, after) = Fmt.joinParts(rest)
+                    text = Text("\(sub(before))\(mark)\(sub(after))")
+                    shown = Fmt.join(rest, problem.0)
+                } else {
+                    text = mark
+                    shown = problem.0
+                }
             } else {
-                let line = medium && s.speed > 0 ? rest + ", " + Fmt.speed(s.speed) : rest
-                text = sub(line)
-                detail = line
+                shown = medium && s.speed > 0 ? Fmt.join(rest, Fmt.speed(s.speed)) : rest
+                text = sub(shown)
             }
             let title = period.isEmpty ? lead : "\(lead) \(period)"
-            return Heading(big: lead, period: period, bigColor: ink.run, time: true, sub: text, spoken: "\(title), \(detail)")
+            let detail = problem != nil && !medium && !rest.isEmpty ? Fmt.join(rest, shown) : shown
+            return Heading(big: lead, period: period, bigColor: ink.run, time: true, sub: text, spoken: detail.isEmpty ? title : say(title, detail))
         case "paused":
             let count = Fmt.finishedToday(d.finished, now: now).count
-            let line = count > 0 ? "\(count.formatted()) today" : ""
-            return Heading(big: "Paused", bigColor: ink.pause, sub: sub(line), spoken: line.isEmpty ? "Paused" : "Paused, \(line)")
+            let line = count > 0 ? Fmt.t("ui.finishedToday", ["count": count]) : ""
+            let title = Fmt.t("ui.paused")
+            return Heading(big: title, bigColor: ink.pause, sub: sub(line), spoken: line.isEmpty ? title : say(title, line))
         case "stall", "error":
-            let title = s.kind == "error" ? "Error" : "Stalled"
+            let title = s.kind == "error" ? Fmt.t("ui.error") : Fmt.t("ui.stalled")
             let reason = Fmt.reason(s.reason)
-            return Heading(big: title, bigColor: s.kind == "error" ? ink.error : ink.stall, sub: sub(reason), spoken: "\(title), \(reason)")
+            return Heading(big: title, bigColor: s.kind == "error" ? ink.error : ink.stall, sub: sub(reason), spoken: say(title, reason))
         default:
             let (count, last) = Fmt.finishedToday(d.finished, now: now)
-            if count == 0 { return Heading(big: nil, sub: sub("Nothing downloading"), spoken: "Nothing downloading") }
-            var line = "\(count.formatted()) today"
-            if medium, let last {
-                let (t, p) = Fmt.clockParts(last, now: now)
-                let at = p.isEmpty ? t : "\(t) \(p)"
-                line = count == 1 ? "1 finished today, at \(at)" : "\(count.formatted()) finished today, last at \(at)"
+            if count == 0 {
+                let nothing = Fmt.t("ui.nothing")
+                return Heading(big: nil, sub: sub(nothing), spoken: nothing)
             }
-            return Heading(big: "All done", bigColor: ink.done, sub: sub(line), spoken: "All done, \(line)")
+            var line = Fmt.t("ui.finishedToday", ["count": count])
+            if medium, let last {
+                line = Fmt.t("ui.finishedLast", ["count": count, "time": Fmt.clock(last, now: now)])
+            }
+            let title = Fmt.t("ui.allDone")
+            return Heading(big: title, bigColor: ink.done, sub: sub(line), spoken: say(title, line))
         }
     }
 
@@ -169,7 +184,7 @@ struct DownloadsWidget: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(failure?.line ?? h?.spoken ?? "")
+        .accessibilityLabel(failure?.line ?? h.map { Fmt.plain($0.spoken) } ?? "")
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -215,11 +230,12 @@ struct DownloadsWidget: View {
         let shift = CGFloat(page * geom.per) * geom.box
         return ZStack(alignment: .topLeading) {
             ForEach(Array(items.enumerated()), id: \.element.name) { i, it in
-                BoxView(item: it, look: looks[i], geom: geom, ink: ink, reduceMotion: reduceMotion)
+                BoxView(item: it, look: looks[i], geom: geom, ink: ink, reduceMotion: reduceMotion, textDirection: direction)
                     .offset(x: geom.slotX(i))
+                    .zIndex(rtl ? Double(items.count - i) : 0)
             }
         }
-        .offset(x: -shift)
+        .offset(x: rtl ? shift : -shift)
         .animation(reduceMotion ? nil : .timingCurve(0.65, 0, 0.35, 1, duration: 0.75), value: page)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
@@ -230,17 +246,17 @@ struct DownloadsWidget: View {
 
     private func spokenAll(_ items: [DownloadData.Download]) -> String {
         let summary = data.map { heading($0, now: now ?? Date()).spoken } ?? ""
-        var text: String = items.isEmpty ? summary : summary + ". " + items.prefix(3).map(\.spoken).formatted(.list(type: .and))
-        if !(data?.link.isEmpty ?? true) { text += ". Activate to open the download client." }
-        return text
+        let text = items.isEmpty ? summary : Fmt.t("ui.sayAll", ["heading": summary, "items": Fmt.list(items.prefix(3).map(\.spoken))])
+        let linked = !(data?.link.isEmpty ?? true)
+        return Fmt.plain(linked ? Fmt.t("ui.openClient", ["text": text]) : text)
     }
 
     private func pager(_ items: [DownloadData.Download]) -> some View {
         let pages = (items.count + geom.per - 1) / geom.per
-        let label = geom.per > 1 ? "Page \((page + 1).formatted()) of \(pages.formatted())" : "Download \((page + 1).formatted()) of \(pages.formatted())"
+        let label = Fmt.t(geom.per > 1 ? "ui.pageGroup" : "ui.pageOf", ["n": page + 1, "total": pages])
         return HStack(spacing: 0) {
             pagerButton(next: false, pages: pages, items: items)
-            Text("\((page + 1).formatted())/\(pages.formatted())")
+            Text(verbatim: "\(WidgetText.number(page + 1))/\(WidgetText.number(pages))")
                 .font(.system(size: 11, weight: .bold))
                 .monospacedDigit()
                 .frame(minWidth: 22)
@@ -260,19 +276,19 @@ struct DownloadsWidget: View {
         Button {
             page = ((page + (next ? 1 : -1)) % pages + pages) % pages
             let first = page * geom.per
-            let said = items[first..<min(items.count, first + geom.per)].map(\.spoken).formatted(.list(type: .and))
+            let said = Fmt.plain(Fmt.list(items[first..<min(items.count, first + geom.per)].map(\.spoken)))
             AccessibilityNotification.Announcement(said).post()
         } label: {
             Chevron()
                 .stroke(style: StrokeStyle(lineWidth: 2 * 10 / 24, lineCap: .round, lineJoin: .round))
                 .frame(width: 10, height: 10)
-                .scaleEffect(x: next ? -1 : 1)
+                .scaleEffect(x: next != rtl ? -1 : 1)
                 .frame(width: 18, height: 15)
                 .background(alignment: .bottom) { Color.clear.frame(width: 28, height: 44).contentShape(.rect) }
                 .contentShape(.rect)
         }
         .buttonStyle(PagerPress())
-        .accessibilityLabel(next ? "Next download" : "Previous download")
+        .accessibilityLabel(Fmt.t(next ? "ui.next" : "ui.previous"))
     }
 
     // MARK: Data
@@ -341,6 +357,8 @@ private func hex(_ v: UInt32, _ a: Double = 1) -> Color {
 
 private struct Geom {
     let medium: Bool
+    let width: CGFloat
+    let rtl: Bool
     var box: CGFloat { medium ? 104 : 124 }
     var depth: CGFloat { medium ? 10 : 11 }
     var x0: CGFloat { 18 }
@@ -349,7 +367,7 @@ private struct Geom {
     var per: Int { medium ? 3 : 1 }
     var belt: CGFloat { 170 - 19 }
     var flapLift: CGFloat { medium ? 5 : 4.5 }
-    func slotX(_ i: Int) -> CGFloat { x0 + CGFloat(i) * box }
+    func slotX(_ i: Int) -> CGFloat { rtl ? width - x0 - depth - CGFloat(i + 1) * box : x0 + CGFloat(i) * box }
 }
 
 private struct Ink {
@@ -426,6 +444,7 @@ private struct BoxView: View {
     let geom: Geom
     let ink: Ink
     let reduceMotion: Bool
+    let textDirection: LayoutDirection
 
     private static let nameFont = UIFont.systemFont(ofSize: 12, weight: .bold)
     private static let detailFont = UIFont.systemFont(ofSize: 11, weight: .semibold)
@@ -505,9 +524,12 @@ private struct BoxView: View {
                 .foregroundStyle(hex(0x1C1C1E))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .environment(\.layoutDirection, Fmt.rtlText(item.name) ? .rightToLeft : .leftToRight)
             Group {
                 if let problem = dt.problem {
-                    Text("\(dt.text), \(Text(problem).foregroundStyle(problemColour))")
+                    let (before, after) = Fmt.joinParts(dt.text)
+                    Text("\(before)\(Text(problem).foregroundStyle(problemColour))\(after)")
                 } else {
                     Text(dt.text)
                 }
@@ -515,11 +537,13 @@ private struct BoxView: View {
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(hex(0x6C6C70))
             .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 6)
         .frame(width: geom.box - 14, height: labelHeight, alignment: .topLeading)
         .background(.white, in: .rect(cornerRadius: 3))
+        .environment(\.layoutDirection, textDirection)
     }
 
     private var problemColour: Color {
@@ -734,32 +758,88 @@ private struct Leftover: Sendable {
 // MARK: Data and formats
 
 nonisolated private enum Fmt {
+    static func t(_ key: String, _ vars: [String: Any] = [:]) -> String { WidgetText.t("downloads", key, vars) }
+
+    /// First-strong isolate, so a time or a size keeps its own order inside right-to-left text.
+    static func iso(_ text: String) -> String { "\u{2068}\(text)\u{2069}" }
+
+    /// Spoken text carries no isolates.
+    static func plain(_ text: String) -> String {
+        text.replacingOccurrences(of: "\u{2068}", with: "").replacingOccurrences(of: "\u{2069}", with: "")
+    }
+
+    static func join(_ text: String, _ part: String) -> String { t("ui.joined", ["text": text, "part": part]) }
+
+    /// The joined template around its part, for a part drawn in its own colour.
+    static func joinParts(_ text: String) -> (String, String) {
+        let template = t("ui.joined", ["text": text])
+        guard let r = template.range(of: "{part}") else { return (template, "") }
+        return (String(template[..<r.lowerBound]), String(template[r.upperBound...]))
+    }
+
+    static func list(_ items: [String]) -> String {
+        items.formatted(.list(type: .and).locale(Locale(identifier: AppLanguage.code)))
+    }
+
+    /// The web's dir="auto": the first strong letter decides.
+    static func rtlText(_ text: String) -> Bool {
+        for u in text.unicodeScalars where u.properties.isAlphabetic {
+            return (0x0590...0x08FF).contains(u.value) || (0xFB1D...0xFDFF).contains(u.value) || (0xFE70...0xFEFF).contains(u.value)
+        }
+        return false
+    }
+
     static func hoursMinutes(_ seconds: Double) -> (h: Int, m: Int) {
         let total = max(1, Int((seconds / 60).rounded(.up)))
         return (total / 60, total % 60)
     }
 
-    /// The web's formatDuration in English: "1h 5m" narrow, "1 hr 5 min" short.
+    /// The web's formatDuration: the two largest units in the interface language.
     static func duration(_ seconds: Double, narrow: Bool) -> String {
         let (h, m) = hoursMinutes(seconds)
-        func say(_ v: Int, _ unit: String) -> String {
-            if narrow { return "\(v.formatted())\(unit.prefix(1))" }
-            switch unit {
-            case "day": return v == 1 ? "1 day" : "\(v.formatted()) days"
-            case "hour": return "\(v.formatted()) hr"
-            default: return "\(v.formatted()) min"
-            }
+        func say(_ v: Int, _ unit: Calendar.Component) -> String {
+            let text = unitText(v, unit, narrow ? .abbreviated : .short)
+            if !narrow || !latin(text) { return iso(text) }
+            let short = unitText(v, unit, .short)
+            return iso(latin(short) ? text : short)
         }
-        if h >= 24 { return h % 24 > 0 ? "\(say(h / 24, "day")) \(say(h % 24, "hour"))" : say(h / 24, "day") }
-        if h == 0 { return say(m, "minute") }
-        return m > 0 ? "\(say(h, "hour")) \(say(m, "minute"))" : say(h, "hour")
+        if h >= 24 { return h % 24 > 0 ? "\(say(h / 24, .day)) \(say(h % 24, .hour))" : say(h / 24, .day) }
+        if h == 0 { return say(m, .minute) }
+        return m > 0 ? "\(say(h, .hour)) \(say(m, .minute))" : say(h, .hour)
     }
 
-    static func percent(_ p: Double) -> String { "\(Int((p * 100).rounded(.down)).formatted())%" }
+    private static func unitText(_ v: Int, _ unit: Calendar.Component, _ style: DateComponentsFormatter.UnitsStyle) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: AppLanguage.code)
+        let f = DateComponentsFormatter()
+        f.calendar = calendar
+        f.unitsStyle = style
+        var parts = DateComponents()
+        switch unit {
+        case .day:
+            parts.day = v
+            f.allowedUnits = [.day]
+        case .hour:
+            parts.hour = v
+            f.allowedUnits = [.hour]
+        default:
+            parts.minute = v
+            f.allowedUnits = [.minute]
+        }
+        return f.string(from: parts) ?? WidgetText.number(v)
+    }
+
+    private static func latin(_ text: String) -> Bool {
+        text.unicodeScalars.contains { (0x41...0x5A).contains($0.value) || (0x61...0x7A).contains($0.value) }
+    }
+
+    static func percent(_ p: Double) -> String {
+        iso(p.formatted(.percent.precision(.fractionLength(0)).rounded(rule: .towardZero).locale(AppLanguage.numberLocale)))
+    }
 
     /// The web's formatByteRate from kilobytes: kB/s whole, larger units to one decimal.
     static func speed(_ bps: Double) -> String {
-        let units = ["kB/s", "MB/s", "GB/s", "TB/s"]
+        let units: [UnitInformationStorage] = [.kilobytes, .megabytes, .gigabytes, .terabytes]
         var k = 0
         while k < units.count - 1 && bps >= pow(1000, Double(k + 2)) { k += 1 }
         var value = bps / pow(1000, Double(k + 1))
@@ -769,30 +849,55 @@ nonisolated private enum Fmt {
             value = bps / pow(1000, Double(k + 1))
             digits = 1
         }
-        return "\(value.formatted(.number.precision(.fractionLength(0...digits)))) \(units[k])"
+        let size = Measurement(value: value, unit: units[k]).formatted(
+            .measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...digits)))
+                .locale(AppLanguage.numberLocale))
+        return iso(size + "/s")
     }
 
     static func reason(_ r: String?) -> String {
         switch r {
-        case "noPeers": "no peers"
-        case "missingFiles": "files missing"
-        case "paused": "paused"
-        default: "error"
+        case "noPeers", "missingFiles", "paused": t("ui.reason.\(r ?? "")")
+        default: t("ui.reason.error")
         }
     }
 
-    /// A finish time without its day period: today "6:58", this week "Thu 6:58", later "Dec 26".
+    /// The web's finishParts: a finish time in the interface language without its day
+    /// period, and the period from the catalogue when the reader's clock has one.
     static func clockParts(_ date: Date, now: Date) -> (String, String) {
         let cal = Calendar.current
         let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: date)).day ?? 0
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
+        var parts = Locale.Components(identifier: AppLanguage.code)
+        parts.hourCycle = Locale.current.hourCycle
+        let locale = Locale(components: parts)
+        var calendar = Calendar(identifier: AppLanguage.code == "fa" ? .persian : .gregorian)
+        calendar.locale = locale
+        var style = Date.FormatStyle(locale: locale, calendar: calendar)
         if days >= 7 {
-            f.dateFormat = "MMM d"
-            return (f.string(from: date), "")
+            style = style.month(.abbreviated).day()
+        } else if days >= 1 {
+            style = style.weekday(.abbreviated).hour(.defaultDigits(amPM: .abbreviated)).minute(.twoDigits)
+        } else {
+            style = style.hour(.defaultDigits(amPM: .abbreviated)).minute(.twoDigits)
         }
-        f.dateFormat = days < 1 ? "h:mm" : "EEE h:mm"
-        return (f.string(from: date), cal.component(.hour, from: date) < 12 ? "AM" : "PM")
+        let shown = date.formatted(style.attributed)
+        var time = ""
+        var half = false
+        for run in shown.runs {
+            if run[AttributeScopes.FoundationAttributes.DateFieldAttribute.self] == .amPM {
+                half = true
+            } else {
+                time += String(shown[run.range].characters)
+            }
+        }
+        time = time.trimmingCharacters(in: .whitespaces)
+        guard half else { return (time, "") }
+        return (time, t(cal.component(.hour, from: date) < 12 ? "ui.am" : "ui.pm"))
+    }
+
+    static func clock(_ date: Date, now: Date) -> String {
+        let (time, period) = clockParts(date, now: now)
+        return iso(period.isEmpty ? time : "\(time) \(period)")
     }
 
     static func finishedToday(_ finished: [Date], now: Date) -> (count: Int, last: Date?) {
@@ -815,14 +920,14 @@ nonisolated private struct DownloadData: Sendable {
             let p = Fmt.percent(progress)
             if state != "run" { return (p, Fmt.reason(reason)) }
             guard let eta else { return (p, nil) }
-            return ("\(p), \(Fmt.duration(eta, narrow: true)) left", nil)
+            return (Fmt.t("ui.progressLeft", ["percent": p, "left": Fmt.duration(eta, narrow: true)]), nil)
         }
 
         var spoken: String {
             let p = Fmt.percent(progress)
-            if state != "run" { return "\(name), \(p), \(Fmt.reason(reason))" }
-            guard let eta else { return "\(name), \(p)" }
-            return "\(name), \(p), \(Fmt.duration(eta, narrow: false)) left"
+            if state != "run" { return Fmt.t("ui.sayProblem", ["name": name, "percent": p, "reason": Fmt.reason(reason)]) }
+            guard let eta else { return Fmt.t("ui.sayNoEta", ["name": name, "percent": p]) }
+            return Fmt.t("ui.sayItem", ["name": name, "percent": p, "left": Fmt.duration(eta, narrow: false)])
         }
     }
 

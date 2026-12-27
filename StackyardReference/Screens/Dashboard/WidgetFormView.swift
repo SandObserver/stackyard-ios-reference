@@ -177,9 +177,9 @@ private struct GroupSections: View {
                     source: OptionsSource(widgetType: source.widgetType, itemId: source.itemId, row: (field.key, index), draft: source.draft)
                 )
                 if !fixed, rows.count > lo {
-                    Button("Remove \(field.title) \(index + 1)", role: .destructive) { removing = index }
+                    Button(String(localized: "Remove \(field.title) \(index + 1)"), role: .destructive) { removing = index }
                         .confirmationDialog(
-                            "Remove \(field.title) \(index + 1)?",
+                            String(localized: "Remove \(field.title) \(index + 1)?"),
                             isPresented: Binding { removing == index } set: { if !$0 { removing = nil } },
                             titleVisibility: .visible
                         ) {

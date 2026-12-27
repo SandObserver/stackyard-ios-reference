@@ -95,7 +95,7 @@ struct HomeSearch: View {
                 Text(group.title)
                 Spacer()
                 if more {
-                    Button(isExpanded ? "Show Less" : "Show More") {
+                    Button(isExpanded ? String(localized: "Show Less") : String(localized: "Show More")) {
                         withAnimation {
                             if isExpanded { expanded.remove(group.id) } else { expanded.insert(group.id) }
                         }

@@ -52,8 +52,8 @@ struct DisplayScreen: View {
                     .disabled(reduceTransparency || systemReduceTransparency)
                 } footer: {
                     Text(reduceTransparency || systemReduceTransparency
-                         ? "Saved on this device only. Glass is off while Reduce Transparency is on."
-                         : "Saved on this device only.")
+                         ? String(localized: "Saved on this device only. Glass is off while Reduce Transparency is on.")
+                         : String(localized: "Saved on this device only."))
                 }
 
                 Section {
@@ -79,13 +79,13 @@ struct DisplayScreen: View {
                                 keyDraft = ""
                                 editingKey = true
                             } label: {
-                                ValueRow("API Key", value: keyStored == true ? "Set" : "Not Set")
+                                ValueRow(String(localized: "API Key"), value: keyStored == true ? String(localized: "Set") : String(localized: "Not Set"))
                             }
                             .foregroundStyle(.primary)
                         } else {
-                            FieldRow(title: "API Key", text: $unsplashKey, prompt: "Paste your Unsplash API key", secure: true)
+                            FieldRow(title: String(localized: "API Key"), text: $unsplashKey, prompt: String(localized: "Paste your Unsplash API key"), secure: true)
                         }
-                        FieldRow(title: "Collection ID", text: $store.config.settings.wallpaperCollection)
+                        FieldRow(title: String(localized: "Collection ID"), text: $store.config.settings.wallpaperCollection)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         Button {
@@ -99,7 +99,7 @@ struct DisplayScreen: View {
                         .sensoryFeedback(.success, trigger: shuffled)
                             .disabled(store.isServer && keyStored != true)
                     case .url:
-                        ValueRow("Image", value: photoName ?? String(localized: "None"))
+                        ValueRow(String(localized: "Image"), value: photoName ?? String(localized: "None"))
                         PhotosPicker(selection: $photo, matching: .images) { [uploading] in
                             LabeledContent("Choose Photo…") {
                                 if uploading { ProgressView() }
@@ -153,7 +153,7 @@ struct DisplayScreen: View {
                 } header: {
                     Text("Accessibility")
                 } footer: {
-                    Text(systemReduceTransparency ? "On in iOS Settings." : "Saved on this device only.")
+                    Text(systemReduceTransparency ? String(localized: "On in iOS Settings.") : String(localized: "Saved on this device only."))
                 }
             }
             .navigationTitle("Display")
@@ -163,7 +163,7 @@ struct DisplayScreen: View {
                 if store.isServer {
                     upload(item)
                 } else {
-                    photoName = "Photo"
+                    photoName = String(localized: "Photo")
                 }
             }
             .task(id: store.client.map(ObjectIdentifier.init)) {
@@ -177,7 +177,7 @@ struct DisplayScreen: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(keyStored == true ? "A key is stored on the server. A new one replaces it." : "The key is stored on the server and never sent back.")
+                Text(keyStored == true ? String(localized: "A key is stored on the server. A new one replaces it.") : String(localized: "The key is stored on the server and never sent back."))
             }
             .alert(
                 problem?.title ?? "",
@@ -198,7 +198,7 @@ struct DisplayScreen: View {
                 try await store.perform { client throws(ServerError) in try await client.setUnsplashKey(trimmed) }
                 keyStored = !trimmed.isEmpty
             } catch {
-                problem = .failed(title: "Key Not Saved", message: error.message)
+                problem = .failed(title: String(localized: "Key Not Saved"), message: error.message)
             }
         }
     }
@@ -212,7 +212,7 @@ struct DisplayScreen: View {
                 try await store.perform { client throws(ServerError) in try await client.nextWallpaper() }
                 shuffled += 1
             } catch {
-                problem = .failed(title: "No New Photo", message: error.message)
+                problem = .failed(title: String(localized: "No New Photo"), message: error.message)
             }
         }
     }
@@ -229,7 +229,7 @@ struct DisplayScreen: View {
             guard let original = try? await item.loadTransferable(type: Data.self),
                   let file = WallpaperFile(original)
             else {
-                problem = .failed(title: "Photo Not Uploaded", message: "The photo couldn't be read.")
+                problem = .failed(title: String(localized: "Photo Not Uploaded"), message: String(localized: "The photo couldn't be read."))
                 return
             }
             do throws(ServerError) {
@@ -240,7 +240,7 @@ struct DisplayScreen: View {
                 store.config.settings.wallpaperUrl = address
                 photoName = file.filename
             } catch {
-                problem = .failed(title: "Photo Not Uploaded", message: error.message)
+                problem = .failed(title: String(localized: "Photo Not Uploaded"), message: error.message)
             }
         }
     }
@@ -290,7 +290,7 @@ struct DisplayScreen: View {
                 photoName = nil
             } catch {
                 urlDraft = store.config.settings.wallpaperUrl
-                problem = .failed(title: "Wallpaper Not Saved", message: error.message)
+                problem = .failed(title: String(localized: "Wallpaper Not Saved"), message: error.message)
             }
         }
     }
