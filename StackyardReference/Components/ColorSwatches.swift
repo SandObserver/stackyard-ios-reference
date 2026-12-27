@@ -29,8 +29,6 @@ struct ColorSwatches: View {
 
     private func same(_ value: String) -> Bool { value.caseInsensitiveCompare(selection) == .orderedSame }
 
-    @State private var picking = false
-
     var body: some View {
         Grid(horizontalSpacing: 10, verticalSpacing: 12) {
             ForEach(0..<(swatches.count + 5) / 6, id: \.self) { row in
@@ -47,9 +45,7 @@ struct ColorSwatches: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityHidden(true)
                     } else {
-                        HStack(spacing: 8) {
-                            ForEach(styles) { styleButton($0) }
-                        }
+                        stylePicker
                     }
                 }
                 .gridCellColumns(5)
@@ -57,12 +53,6 @@ struct ColorSwatches: View {
             }
         }
         .padding(.vertical, 6)
-        .sheet(isPresented: $picking) {
-            SystemColorPicker(color: Palette.color(selection, dark: colorScheme == .dark) ?? Color(hex: selection) ?? .blue) {
-                selection = $0.hexString
-            }
-            .presentationDetents([.medium, .large])
-        }
     }
 
     private func ring(selected: Bool) -> some View {
@@ -87,72 +77,35 @@ struct ColorSwatches: View {
         .accessibilityAddTraits(same(swatch.value) ? .isSelected : [])
     }
 
-    private func styleButton(_ style: Style) -> some View {
-        Button {
-            selection = style.value
-        } label: {
-            Text(style.title)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .background(same(style.value) ? Color.accentColor : Color(.tertiarySystemFill), in: Capsule())
-                .foregroundStyle(same(style.value) ? Color.white : Color.primary)
-                .contentShape(Capsule())
+    private var stylePicker: some View {
+        Picker("Style", selection: Binding<String?> {
+            styles.first { same($0.value) }?.value
+        } set: {
+            if let value = $0 { selection = value }
+        }) {
+            ForEach(styles) { style in
+                Text(style.title).tag(Optional(style.value))
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(same(style.value) ? .isSelected : [])
+        .pickerStyle(.segmented)
+        .labelsHidden()
     }
 
-    /// A rainbow ring around the custom colour, the size of a swatch.
     private var customButton: some View {
-        Button {
-            picking = true
-        } label: {
-            Circle()
-                .strokeBorder(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center), lineWidth: 4)
-                .overlay {
-                    if isCustom {
-                        Circle()
-                            .fill(Color(hex: selection) ?? .clear)
-                            .padding(7)
-                    }
-                }
-                .padding(4)
+        ColorPicker("Custom Color", selection: Binding {
+            Palette.color(selection, dark: colorScheme == .dark) ?? Color(hex: selection) ?? .blue
+        } set: {
+            selection = $0.hexString
+        }, supportsOpacity: false)
+        .labelsHidden()
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .overlay {
+            ring(selected: isCustom)
                 .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Circle())
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Custom Color")
         .accessibilityAddTraits(isCustom ? .isSelected : [])
-    }
-}
-
-/// The system colour picker, as a sheet.
-private struct SystemColorPicker: UIViewControllerRepresentable {
-    let color: Color
-    let onPick: (Color) -> Void
-
-    func makeUIViewController(context: Context) -> UIColorPickerViewController {
-        let picker = UIColorPickerViewController()
-        picker.supportsAlpha = false
-        picker.selectedColor = UIColor(color)
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ picker: UIColorPickerViewController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
-
-    final class Coordinator: NSObject, UIColorPickerViewControllerDelegate {
-        let onPick: (Color) -> Void
-        init(onPick: @escaping (Color) -> Void) { self.onPick = onPick }
-
-        func colorPickerViewController(_ picker: UIColorPickerViewController, didSelect color: UIColor, continuously: Bool) {
-            onPick(Color(uiColor: color))
-        }
     }
 }
 

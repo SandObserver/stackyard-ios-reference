@@ -19,7 +19,35 @@ nonisolated enum Palette {
     }
 
     @MainActor static func color(_ name: String, dark: Bool) -> Color? {
-        (hex(name, dark: dark) ?? name).flatMap { Color(hex: $0) }
+        systemColor(name).map { Color(uiColor: $0) } ?? (hex(name, dark: dark) ?? name).flatMap { Color(hex: $0) }
+    }
+
+    @MainActor static func systemColor(_ name: String) -> UIColor? {
+        switch name {
+        case "red": .systemRed
+        case "orange": .systemOrange
+        case "yellow": .systemYellow
+        case "green": .systemGreen
+        case "mint": .systemMint
+        case "teal": .systemTeal
+        case "cyan": .systemCyan
+        case "blue": .systemBlue
+        case "indigo": .systemIndigo
+        case "purple": .systemPurple
+        case "pink": .systemPink
+        case "brown": .systemBrown
+        case "gray": .systemGray
+        default: nil
+        }
+    }
+
+    @MainActor static func resolvedHex(_ name: String, dark: Bool, increasedContrast: Bool) -> String? {
+        guard let system = systemColor(name) else { return hex(name, dark: dark) }
+        let traits = UITraitCollection { traits in
+            traits.userInterfaceStyle = dark ? .dark : .light
+            traits.accessibilityContrast = increasedContrast ? .high : .normal
+        }
+        return Color(uiColor: system.resolvedColor(with: traits)).hexString
     }
 
     static func title(_ name: String) -> String {

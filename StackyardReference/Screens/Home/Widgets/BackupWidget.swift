@@ -10,6 +10,7 @@ struct BackupWidget: View {
     @Environment(\.serverClient) private var client
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var jobs: [BackupJob?]?
     @State private var failure: WidgetFailure?
     @State private var revealed: Int?
@@ -34,8 +35,12 @@ struct BackupWidget: View {
         return max(10, value)
     }
 
+    private var loading: Bool { jobs == nil && failure == nil }
+    private var stale: Bool { jobs != nil && failure != nil }
+
     var body: some View {
-        let design = medium ? CGSize(width: 360, height: 170) : CGSize(width: 170, height: 170)
+        let layout = HomeLayout.design(of: item.widgetSize)
+        let design = CGSize(width: layout.width, height: layout.height)
         let card = Self.cardSize(design, medium: medium)
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -44,6 +49,9 @@ struct BackupWidget: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .redacted(reason: loading ? .placeholder : [])
+            .opacity(stale ? 0.5 : 1)
+            .saturation(stale ? 0.1 : 1)
             if let failure {
                 WidgetFailureCaption(failure: failure)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,7 +62,7 @@ struct BackupWidget: View {
         .frame(width: design.width, height: design.height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WidgetText.t("backup", "ui.backupStatus"))
-        .task(id: client?.baseURL) { await poll() }
+        .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
         .onAppear { if haikus.count != count { haikus = assignHaikus() } }
         .task(id: revealed) {
             guard revealed != nil else { return }
@@ -78,7 +86,7 @@ struct BackupWidget: View {
     private func cardView(_ i: Int, size: CGSize) -> some View {
         let slot = slots[i]
         let job = slot == nil ? nil : jobs?[safe: i] ?? nil
-        let state = BackupCardState(slot: slot, job: job, failure: slot == nil ? nil : failure)
+        let state = BackupCardState(slot: slot, job: job, failure: slot == nil || jobs != nil ? nil : failure)
         let link = job?.link ?? slot?.href ?? ""
         return BackupCard(state: state, haiku: haikus[safe: i] ?? nil, seed: UInt32(i * 9371 + 3), revealed: revealed == i)
             .frame(width: size.width, height: size.height)
@@ -93,7 +101,7 @@ struct BackupWidget: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(state.spoken)
+            .accessibilityLabel(loading ? String(localized: "Loading") : state.spoken)
             .accessibilityAddTraits(link.isEmpty ? [] : .isLink)
             .accessibilityAction {
                 if let url = URL(string: link), !link.isEmpty { openURL(url) }
@@ -114,6 +122,8 @@ struct BackupWidget: View {
             jobs = slots.map { $0.map(BackupJob.demo) }
             return
         }
+        var everOk = false
+        var fails = 0
         while !Task.isCancelled {
             var running = false
             do throws(ServerError) {
@@ -122,9 +132,17 @@ struct BackupWidget: View {
                 let decoded = list.map { BackupJob($0) }
                 jobs = decoded
                 failure = nil
+                everOk = true
+                fails = 0
                 running = decoded.contains { $0?.status == "running" }
             } catch {
-                if jobs == nil { failure = WidgetFailure(error) }
+                fails += 1
+                if demoWidgetData {
+                    jobs = slots.map { $0.map(BackupJob.demo) }
+                    failure = nil
+                } else if !everOk || fails >= (pollSeconds >= 300 ? 1 : 2) {
+                    failure = WidgetFailure(error)
+                }
             }
             try? await Task.sleep(for: .seconds(running ? 5 : pollSeconds))
         }
@@ -352,16 +370,25 @@ struct BackupCard: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var statusColor: Color? { state.color.map { hex($0) } }
+    private var statusColor: Color? {
+        switch state.color {
+        case 0x30D158?: Color(.systemGreen)
+        case 0xFFD600?: Color(.systemYellow)
+        case 0x0091FF?: Color(.systemBlue)
+        case 0x8E8E93?: Color(.systemGray)
+        case 0xFF4245?: Color(.systemRed)
+        default: state.color.map { hex($0) }
+        }
+    }
 
     private var markInk: Color {
         if state.color != nil { return Self.ink }
-        return dark ? .white : .black
+        return .primary
     }
 
     private var backFill: Color {
         switch state.kind {
-        case .inactive: dark ? hex(0x2C2C2E) : hex(0xE5E5EA)
+        case .inactive: Color(.systemGray5)
         case .job where statusColor != nil: statusColor!
         default: dark ? .white.opacity(0.06) : .black.opacity(0.06)
         }

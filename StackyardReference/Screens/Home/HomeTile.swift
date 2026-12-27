@@ -70,6 +70,17 @@ struct FolderZoom: ViewModifier, Animatable {
 /// Corner of a home screen icon as a share of its side. Same as ICON_R.
 let homeIconCorner: CGFloat = 0.26
 
+struct TilePreview: Shape {
+    static let space = "tile"
+    let icon: CGRect
+    let corner: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let frame = icon.isEmpty ? rect : icon.offsetBy(dx: rect.minX, dy: rect.minY)
+        return Path(roundedRect: frame, cornerRadius: corner, style: .continuous)
+    }
+}
+
 /// One item on the home grid, drawn by its kind.
 struct HomeTile: View {
     let item: Item
@@ -111,6 +122,7 @@ struct AppTile: View {
     @Environment(ConfigStore.self) private var store
     @Environment(\.openStackyardSettings) private var openSettings
     @Environment(\.settingsZoom) private var settingsZoom
+    @State private var iconFrame: CGRect = .zero
 
     var body: some View {
         Button {
@@ -126,14 +138,17 @@ struct AppTile: View {
                         if let badge = store.badge(for: item) { TileBadge(visual: badge) }
                     }
                     .settingsZoomSource(item.isSystem ? settingsZoom : nil, corner: iconSide * homeIconCorner)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TilePreview.space)) } action: { iconFrame = $0 }
                 if showsLabel {
                     TileLabel(text: item.label, onGlass: labelOnGlass)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
             .contentShape(Rectangle())
+            .coordinateSpace(.named(TilePreview.space))
         }
         .buttonStyle(.plain)
+        .contentShape(.contextMenuPreview, TilePreview(icon: iconFrame, corner: iconSide * homeIconCorner))
         .accessibilityLabel(item.label)
         .accessibilityValue(store.badge(for: item)?.spoken ?? "")
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
@@ -152,6 +167,7 @@ struct FolderTile: View {
     @Environment(\.openFolder) private var openFolder
     @Environment(\.folderFrames) private var folderFrames
     @Environment(\.hiddenFolderID) private var hiddenFolderID
+    @State private var iconFrame: CGRect = .zero
 
     var body: some View {
         let children = Array(store.config.children(of: item.id).prefix(9))
@@ -175,6 +191,7 @@ struct FolderTile: View {
                     }
                 }
                 .padding(padding)
+                .environment(\.iconOnGlass, true)
                 .frame(width: iconSide, height: iconSide)
                 .homeGlass(RoundedRectangle(cornerRadius: (iconSide * homeIconCorner).rounded(), style: .continuous))
                 .overlay(alignment: .topTrailing) {
@@ -183,6 +200,7 @@ struct FolderTile: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [id = item.id] rect in
                     folderFrames?.rects[id] = rect
                 }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TilePreview.space)) } action: { iconFrame = $0 }
                 .opacity(hiddenFolderID == item.id ? 0 : 1)
                 if showsLabel {
                     TileLabel(text: item.label)
@@ -190,8 +208,10 @@ struct FolderTile: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
+            .coordinateSpace(.named(TilePreview.space))
         }
         .buttonStyle(.plain)
+        .contentShape(.contextMenuPreview, TilePreview(icon: iconFrame, corner: (iconSide * homeIconCorner).rounded()))
         .accessibilityLabel(item.label)
         .accessibilityValue(String(localized: "\(children.count) apps"))
         .accessibilityHint("Opens the folder.")
@@ -208,6 +228,9 @@ struct WidgetCard: View {
     let actions: RowActions
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
+    @AppStorage(PrefKey.iconStyle) private var iconStyle = IconStyle.standard
+    @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
 
     var body: some View {
         let design = HomeLayout.design(of: item.widgetSize)
@@ -219,10 +242,11 @@ struct WidgetCard: View {
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
         }
-        .background(fill, in: shape)
+        .background { card(shape) }
         .clipShape(shape)
-        .overlay { edge(shape) }
-        .environment(\.colorScheme, fixedDark ? .dark : colorScheme)
+        .containerShape(shape)
+        .overlay { if !clear { edge(shape) } }
+        .environment(\.colorScheme, fixedDark || clear ? .dark : colorScheme)
         .contentShape(.contextMenuPreview, shape)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isSummaryElement)
@@ -259,6 +283,24 @@ struct WidgetCard: View {
     }
 
     /// Now Playing and Disk Health keep their graphite card in Light, as their manifests ask.
+    /// Widgets whose manifest marks them clear in the dashboard's Clear style.
+    private var clear: Bool {
+        guard iconStyle == .clear, !reduceTransparency, !systemReduceTransparency, contrast != .increased else { return false }
+        switch item.widgetType {
+        case "backup", "books", "connections", "dns", "github", "system-summary", "upnext": return true
+        case "clock": return item.raw["widgetConfig"]?.objectValue?["clockStyle"]?.stringValue != "captain"
+        default: return false
+        }
+    }
+
+    @ViewBuilder private func card(_ shape: RoundedRectangle) -> some View {
+        if clear {
+            Color.clear.homeGlass(shape)
+        } else {
+            shape.fill(fill)
+        }
+    }
+
     private var fixedDark: Bool { item.widgetType == "nowplaying" || item.widgetType == "disk-health" }
 
     private var dark: Bool { fixedDark || colorScheme == .dark }
@@ -270,7 +312,7 @@ struct WidgetCard: View {
         switch item.widgetType {
         case "nowplaying", "disk-health": Color(red: 0x2C / 255, green: 0x2C / 255, blue: 0x2E / 255)
         case "weather": .white
-        default: dark ? Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255) : .white
+        default: Color(.secondarySystemGroupedBackground)
         }
     }
 
@@ -344,8 +386,10 @@ struct TileMenu: View {
             }
         }
         if !item.isSystem {
-            Button(role: .destructive) { actions.deleting = item } label: {
-                Label("Delete", systemImage: "trash")
+            Section {
+                Button(role: .destructive) { actions.deleting = item } label: {
+                    Label("Delete", systemImage: "trash")
+                }
             }
         }
     }
@@ -374,6 +418,7 @@ struct FolderOverlay: View {
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @State private var page: Int? = 0
+    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
         let folder = store.config.items.first { $0.id == folderID }
@@ -391,10 +436,12 @@ struct FolderOverlay: View {
                 .accessibilityHidden(true)
             Text(folder?.label ?? "")
                 .font(.system(size: f.titleSize, weight: .bold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(.white)
                 .lineLimit(1)
                 .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
-                .padding(.leading, f.boxLeft + f.titleInset)
+                .padding(.leading, f.titleInset)
+                .environment(\.layoutDirection, layoutDirection)
+                .padding(.leading, f.boxLeft)
                 .padding(.top, f.titleTop)
                 .opacity(titleShown ? 1 : 0)
                 .accessibilityAddTraits(.isHeader)
@@ -409,6 +456,7 @@ struct FolderOverlay: View {
                     targetCorner: f.corner
                 )
                 panel(pages, f: f, labels: labels)
+                    .environment(\.layoutDirection, layoutDirection)
                     .padding(.leading, f.boxLeft)
                     .padding(.top, f.boxTop)
                     .modifier(FolderZoom(progress: shown ? 1 : 0, source: source, target: target))
@@ -416,6 +464,7 @@ struct FolderOverlay: View {
             .opacity(source == nil && !shown ? 0 : 1)
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .environment(\.layoutDirection, .leftToRight)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
         .onChange(of: folder == nil) { _, gone in
@@ -445,6 +494,7 @@ struct FolderOverlay: View {
                         }
                     }
                     .padding(.top, f.topPadding)
+                    .environment(\.iconOnGlass, true)
                     .frame(width: f.boxWidth, height: f.boxHeight, alignment: .top)
                     .id(index)
                 }
@@ -459,7 +509,7 @@ struct FolderOverlay: View {
         .overlay(alignment: .bottom) {
             if pages.count > 1 {
                 PageControl(count: pages.count, page: $page)
-                    .padding(.bottom, f.dotsFromBottom)
+                    .frame(height: f.boxHeight - f.topPadding - f.iconSide * 3 - f.gap * 2)
             }
         }
     }

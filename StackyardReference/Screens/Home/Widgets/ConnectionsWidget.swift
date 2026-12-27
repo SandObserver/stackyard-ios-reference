@@ -120,6 +120,11 @@ private struct VPNData: Sendable {
     init(failure: WidgetFailure) {
         self.failure = failure
     }
+
+    static let demo = VPNData(["service": .string("gluetun"), "name": .string("Gluetun"), "connected": .bool(true),
+                               "city": .string("Toronto"), "country": .string("Canada"), "countryCode": .string("CA"),
+                               "ip": .string("203.0.113.24"), "org": .string("AS212238 Datacamp Limited"),
+                               "lat": .number(43.7143), "lng": .number(-79.4065)])
 }
 
 private struct VPNView: View {
@@ -127,8 +132,8 @@ private struct VPNView: View {
 
     @Environment(\.serverClient) private var client
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.openURL) private var openURL
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var data: VPNData?
 
     private var small: Bool { item.widgetSize == .small }
@@ -140,29 +145,27 @@ private struct VPNView: View {
             if let data {
                 content(data)
             } else {
-                Color.clear
+                content(VPNData.demo, placeholder: true)
+                    .redacted(reason: .placeholder)
             }
         }
         .frame(width: design.width, height: design.height)
-        .task(id: client?.baseURL) { await poll() }
+        .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
     }
 
-    private var fg: Color { light ? .black : .white }
-    private var fg2: Color {
-        if contrast == .increased { return light ? hex(0x3C3C43) : hex(0xEBEBF5) }
-        return light ? Color.black.opacity(0.6) : hex(0xEBEBF5, 0.6)
-    }
-    private var fg3: Color { light ? Color.black.opacity(0.32) : hex(0xEBEBF5, 0.32) }
+    private var fg: Color { .primary }
+    private var fg2: Color { .secondary }
+    private var fg3: Color { Color(.tertiaryLabel) }
     private var red: Color { light ? hex(0xD70015) : hex(0xFF4245) }
 
-    private func content(_ d: VPNData) -> some View {
+    private func content(_ d: VPNData, placeholder: Bool = false) -> some View {
         let isErr = d.failure != nil
         let on = d.connected
         let netbird = d.service == "netbird"
         let color = rgbOf(d.color) ?? rgbOf(on ? "#30D158" : "#8E8E93")!
         let stateText = ct(isErr ? "ui.unavailable" : on ? (netbird ? "ui.connected" : "ui.secured") : (netbird ? "ui.disconnected" : "ui.notSecured"))
         let stateInk = isErr ? red : on ? rgbColor(readableInk(color, light: light)) : fg2
-        let dotInk = isErr ? red : on ? rgbColor(color) : fg3
+        let dotInk = placeholder ? fg3 : isErr ? red : on ? rgbColor(color) : fg3
         let trimmed = d.name.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = trimmed.isEmpty ? (netbird ? ct("ui.mesh") : "VPN") : trimmed
         let place: String = {
@@ -189,7 +192,10 @@ private struct VPNView: View {
         }
         let cells = WorldMap.shared.cells(of: d.countryCode)
         let city: (Double, Double)? = on ? d.lat.flatMap { lat in d.lng.map { (lat, $0) } } : nil
-        let spoken = "\(name): \(stateText)" + (on && !place.isEmpty && place != "\u{2014}" ? ", \(place)" : "") + (d.ip.isEmpty ? "" : ", IP \(d.ip)")
+        var said = [name, stateText]
+        if on && !place.isEmpty && place != "\u{2014}" { said.append(place) }
+        if !d.ip.isEmpty { said.append("\(ct("ui.ipLabel")) \(d.ip)") }
+        let spoken = placeholder ? String(localized: "Loading") : joinedList(said, plain: true)
 
         let state = HStack(spacing: 5) {
             Circle().fill(dotInk).frame(width: 7, height: 7)
@@ -199,7 +205,7 @@ private struct VPNView: View {
         .lineLimit(1)
         .fixedSize()
 
-        let geo = VPNGeo(cells: cells, color: color, connected: on, city: city)
+        let geo = VPNGeo(cells: cells, color: color, connected: on && !placeholder, city: placeholder ? nil : city)
 
         return Group {
                 if small {
@@ -254,8 +260,7 @@ private struct VPNView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         geo.frame(width: 150, height: 150)
                     }
-                    .padding(.vertical, 18)
-                    .padding(.horizontal, 20)
+                    .padding(16)
                 }
             }
         .contentShape(.rect)
@@ -269,22 +274,26 @@ private struct VPNView: View {
 
     private func poll() async {
         guard let client else {
-            data = VPNData(["service": .string("gluetun"), "name": .string("Gluetun"), "connected": .bool(true),
-                            "city": .string("Toronto"), "country": .string("Canada"), "countryCode": .string("CA"),
-                            "ip": .string("203.0.113.24"), "org": .string("AS212238 Datacamp Limited"),
-                            "lat": .number(43.7143), "lng": .number(-79.4065)])
+            data = .demo
             return
         }
         var everOk = false
+        var fails = 0
         while !Task.isCancelled {
             do throws(ServerError) {
                 let raw = try await client.widgetData(id: item.id, endpoint: "vpn")
                 if let o = try? JSONDecoder().decode(JSONValue.self, from: raw).objectValue {
                     data = VPNData(o)
                     everOk = true
+                    fails = 0
                 }
             } catch {
-                if !everOk { data = VPNData(failure: WidgetFailure(error)) }
+                fails += 1
+                if demoWidgetData {
+                    data = .demo
+                } else if !everOk || fails >= 2 {
+                    data = VPNData(failure: WidgetFailure(error))
+                }
             }
             try? await Task.sleep(for: .seconds(30))
         }
@@ -343,6 +352,7 @@ private struct MapService: Sendable {
     let adminURL: String
     let error: String
     let failure: WidgetFailure?
+    let mark: Int
 }
 
 private struct LitCell: Sendable {
@@ -352,6 +362,34 @@ private struct LitCell: Sendable {
     let cc: String
     let users: Double
     let service: String
+    let mark: Int
+}
+
+/// Each service's dots take one of three shapes, so services differ by more than colour.
+nonisolated private func markPath(_ mark: Int, _ x: Double, _ y: Double, _ r: Double) -> Path {
+    switch mark % 3 {
+    case 1:
+        let side = r * 1.6
+        return Path(roundedRect: CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side), cornerRadius: r * 0.2)
+    case 2:
+        let h = r * 1.15
+        var p = Path()
+        p.move(to: CGPoint(x: x, y: y - h))
+        p.addLine(to: CGPoint(x: x + h, y: y))
+        p.addLine(to: CGPoint(x: x, y: y + h))
+        p.addLine(to: CGPoint(x: x - h, y: y))
+        p.closeSubpath()
+        return p
+    default:
+        return Path(ellipseIn: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
+    }
+}
+
+private struct MarkShape: Shape {
+    let mark: Int
+    func path(in rect: CGRect) -> Path {
+        markPath(mark, rect.midX, rect.midY, min(rect.width, rect.height) / 2 / (mark % 3 == 2 ? 1.15 : 1))
+    }
 }
 
 private struct MapPoint: Sendable {
@@ -387,12 +425,14 @@ private struct MapLayers: Sendable {
         }.sorted { $0.name.compare($1.name, options: [.caseInsensitive, .numeric, .diacriticInsensitive], locale: lang) == .orderedAscending }
         var taken = Set<String>()
         var said: [String: String] = [:]
+        var marks: [String: Int] = [:]
         let M = WorldMap.shared
-        for s in services {
+        for (index, s) in services.enumerated() {
             let color = rgbOf(s.o["color"]?.stringValue) ?? fallback
             let error = s.o["error"]?.stringValue ?? ""
             let failure = error.isEmpty ? nil : WidgetFailure(kind: s.o["errorKind"]?.stringValue ?? "internal", code: s.o["errorCode"]?.stringValue)
-            legend.append(MapService(role: s.role, name: s.name, color: color, adminURL: s.o["adminUrl"]?.stringValue ?? "", error: error, failure: failure))
+            marks[s.role] = index % 3
+            legend.append(MapService(role: s.role, name: s.name, color: color, adminURL: s.o["adminUrl"]?.stringValue ?? "", error: error, failure: failure, mark: index % 3))
             if let failure {
                 said[s.role] = "\(failure.line). \(error.hasSuffix(".") ? String(error.dropLast()) : error)"
                 continue
@@ -411,7 +451,7 @@ private struct MapLayers: Sendable {
             let shares = M.allocate(regions.compactMapValues { $0.doubleValue })
             for a in shares {
                 for cell in M.place(a.cc, a.n, taken: &taken) {
-                    lit[cell.key] = LitCell(color: color, over: a.over, role: s.role, cc: a.cc, users: a.users, service: s.name)
+                    lit[cell.key] = LitCell(color: color, over: a.over, role: s.role, cc: a.cc, users: a.users, service: s.name, mark: marks[s.role] ?? 0)
                 }
             }
             let top = shares.sorted { $0.users > $1.users }
@@ -511,7 +551,7 @@ private struct ConnectionsMapView: View {
             }
             for (k, v) in lit where shown(v.role) {
                 let c = k.split(separator: ",").compactMap { Int($0) }
-                disc(Self.cx(c[0]), Self.cy(c[1]), v.over ? p * 0.75 : p / 2, rgbColor(v.color))
+                ctx.fill(markPath(v.mark, Self.cx(c[0]), Self.cy(c[1]), v.over ? p * 0.75 : p / 2), with: .color(rgbColor(v.color)))
             }
             for pt in points where shown(pt.role) { disc(Self.cx(pt.cell.col), Self.cy(pt.cell.row), p, background) }
             for pt in points where shown(pt.role) { disc(Self.cx(pt.cell.col), Self.cy(pt.cell.row), p * 2 / 3, rgbColor(pt.color)) }
@@ -528,7 +568,7 @@ private struct ConnectionsMapView: View {
         }
         .accessibilityElement()
         .accessibilityLabel(ct("ui.worldMap"))
-        .accessibilityValue(layers?.spoken ?? "")
+        .accessibilityValue(layers?.spoken ?? (failure?.line ?? String(localized: "Loading")))
         .accessibilityAddTraits((layers?.href.isEmpty ?? true) ? .isImage : [.isImage, .isLink])
         .accessibilityAction {
             if let href = layers?.href, let url = URL(string: href), !href.isEmpty { openURL(url) }
@@ -570,15 +610,15 @@ private struct ConnectionsMapView: View {
                         .font(.system(size: 14, weight: .bold)).kerning(-0.14).foregroundStyle(.white)
                     Spacer(minLength: 0)
                     HStack(spacing: 4) {
-                        Circle().fill(hex(0x30D158)).frame(width: 6, height: 6)
+                        Circle().fill(Color(.systemGreen)).frame(width: 6, height: 6)
                         Text(ct("ui.online"))
                     }
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(hex(0x30D158))
+                    .foregroundStyle(Color(.systemGreen))
                 }
                 .padding(.bottom, 4)
                 HStack(spacing: 16) {
-                    Text(ct("ui.users")).foregroundStyle(hex(0xEBEBF5, 0.62))
+                    Text(ct("ui.users")).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     Text(WidgetText.number(info.users)).fontWeight(.semibold).monospacedDigit().foregroundStyle(.white)
                 }
@@ -593,6 +633,7 @@ private struct ConnectionsMapView: View {
         .frame(minWidth: 118, maxWidth: 210, alignment: .leading)
         .fixedSize()
         .environment(\.layoutDirection, direction)
+        .environment(\.colorScheme, .dark)
         .background {
             RoundedRectangle(cornerRadius: 13)
                 .fill(.ultraThinMaterial)
@@ -653,9 +694,9 @@ private struct ConnectionsMapView: View {
     private func dot(_ l: MapService, size: CGFloat = 9) -> some View {
         ZStack {
             if l.failure != nil {
-                Circle().strokeBorder(rgbColor(l.color), lineWidth: 1.5)
+                MarkShape(mark: l.mark).stroke(rgbColor(l.color), lineWidth: 1.5).padding(0.75)
             } else {
-                Circle().fill(rgbColor(l.color))
+                MarkShape(mark: l.mark).fill(rgbColor(l.color))
             }
         }
         .frame(width: size, height: size)
@@ -697,7 +738,7 @@ private struct ConnectionsMapView: View {
     }
 
     private func popRows(_ rows: [MapService]) -> some View {
-        let sub = light ? hex(0x636366) : hex(0xAEAEB2)
+        let sub = Color.secondary
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, l in
@@ -717,7 +758,7 @@ private struct ConnectionsMapView: View {
                             if !l.adminURL.isEmpty, let url = URL(string: l.adminURL) {
                                 Button(ct("ui.openService", ["service": l.name])) { popover = nil; openURL(url) }
                                     .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(light ? hex(0x0066CC) : hex(0x409CFF))
+                                    .foregroundStyle(.tint)
                                     .padding(.top, 6)
                             }
                         }
@@ -740,6 +781,7 @@ private struct ConnectionsMapView: View {
             return
         }
         var everOk = false
+        var fails = 0
         while !Task.isCancelled {
             do throws(ServerError) {
                 let raw = try await client.widgetData(id: item.id, endpoint: "map")
@@ -747,9 +789,11 @@ private struct ConnectionsMapView: View {
                     layers = MapLayers(o)
                     failure = nil
                     everOk = true
+                    fails = 0
                 }
             } catch {
-                if !everOk { failure = WidgetFailure(error) }
+                fails += 1
+                if !everOk || fails >= 2 { failure = WidgetFailure(error) }
             }
             try? await Task.sleep(for: .seconds(60))
         }

@@ -3,9 +3,17 @@ import SwiftUI
 struct WeatherWidget: View {
     let item: Item
     @State private var live: WeatherReading?
+    @State private var failure: WidgetFailure?
     @State private var onScreen = true
     @State private var fetchedAt: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.serverClient) private var client
+    @Environment(\.openURL) private var openURL
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
+
+    private var demo: Bool { live == nil && (client == nil || demoWidgetData) }
+    private var pending: Bool { live == nil && !demo }
+    private var shownFailure: WidgetFailure? { demo ? nil : failure }
 
     private var city: String { live == nil ? "San Francisco" : live?.city ?? "" }
     private var mapped: (WeatherCondition, String) {
@@ -16,35 +24,66 @@ struct WeatherWidget: View {
     private var isDay: Bool { live?.isDay ?? true }
     private var celsius: Double { live?.units == "f" ? (Double(temp) - 32) * 5 / 9 : Double(temp) }
 
+    private var link: URL? {
+        let href = item.raw["widgetConfig"]?.objectValue?["href"]?.stringValue ?? ""
+        guard !href.isEmpty, ForeignImport.isSafeLinkUrl(href) else { return nil }
+        return URL(string: href)
+    }
+
     var body: some View {
         TimelineView(.everyMinute) { timeline in
-            card
+            linked(card)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(spoken(at: timeline.date))
+                .accessibilityLabel(pending ? shownFailure?.line ?? WidgetText.t("weather", "widget.label") : spoken(at: timeline.date))
+                .accessibilityValue(pending ? "" : shownFailure?.line ?? "")
         }
         .widgetPoll(item, endpoint: "weather", every: .seconds(600), into: Binding(
             get: { live },
             set: { live = $0; fetchedAt = .now }
-        ))
+        ), failure: $failure)
+    }
+
+    @ViewBuilder private func linked(_ content: some View) -> some View {
+        if let link {
+            Button { openURL(link) } label: { content.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isLink)
+        } else {
+            content
+        }
     }
 
     private var card: some View {
-        ZStack(alignment: .bottomLeading) {
-            art
+        let stale = live != nil && shownFailure != nil
+        return ZStack(alignment: .bottomLeading) {
+            Group {
+                if pending { placeholderArt } else { art }
+            }
+            .opacity(stale ? 0.5 : 1)
+            .saturation(stale ? 0.1 : 1)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(condition)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(isDay ? weatherHex(0x2C2C2E) : .white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(11.0 / 15.0)
-                Text("\u{2066}\(WidgetText.number(temp))°\u{2069}")
-                    .font(.system(size: 42, weight: .bold))
-                    .monospacedDigit()
-                    .tracking(-0.42)
-                    .foregroundStyle(WeatherScene.tempColor(celsius, lightCard: isDay))
-                    .lineLimit(1)
-                    .frame(height: 42)
+                Group {
+                    Text(condition)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(isDay ? weatherHex(0x2C2C2E) : .white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(11.0 / 15.0)
+                    Text("\u{2066}\(WidgetText.number(temp))°\u{2069}")
+                        .font(.system(size: 42, weight: .bold))
+                        .monospacedDigit()
+                        .tracking(-0.42)
+                        .foregroundStyle(WeatherScene.tempColor(celsius, lightCard: isDay))
+                        .lineLimit(1)
+                        .frame(height: 42)
+                }
+                .redacted(reason: pending ? .placeholder : [])
+                .opacity(stale ? 0.5 : 1)
+                .saturation(stale ? 0.1 : 1)
+                if let shownFailure {
+                    WidgetFailureCaption(failure: shownFailure)
+                        .padding(.top, 3)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
@@ -52,7 +91,16 @@ struct WeatherWidget: View {
         }
         .frame(width: 170, height: 170)
         .background(isDay ? Color.white : weatherHex(0x1C1C1E))
+        .environment(\.colorScheme, isDay ? .light : .dark)
         .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
+    }
+
+    private var placeholderArt: some View {
+        Circle()
+            .fill(Color(.quaternaryLabel))
+            .frame(width: 55, height: 55)
+            .position(x: 85, y: 54.5)
+            .frame(width: 170, height: 170)
     }
 
     private func spoken(at now: Date) -> String {

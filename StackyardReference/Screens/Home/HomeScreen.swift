@@ -43,10 +43,11 @@ struct HomeScreen: View {
                         if store.config.items.allSatisfy(\.isSystem) {
                             EmptyDashboard(
                                 add: { openSettingsAt(.dashboard) },
-                                importFile: { openSettingsAt(.general) }
+                                importFile: { openSettingsAt(.general) },
+                                onWallpaper: true
                             )
                             .padding(.vertical, 12)
-                            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
                             .padding(.horizontal, 24)
                             .frame(width: size.width, height: size.height)
                         }
@@ -374,6 +375,7 @@ private struct Dock: View {
         }
         .padding(.horizontal, geometry.padding)
         .frame(width: geometry.width, height: geometry.height)
+        .environment(\.iconOnGlass, true)
         .homeGlass(RoundedRectangle(cornerRadius: geometry.corner, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Dock")

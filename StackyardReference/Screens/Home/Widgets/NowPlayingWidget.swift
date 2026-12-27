@@ -5,6 +5,9 @@ struct NowPlayingWidget: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.serverClient) private var client
+    @Environment(\.openURL) private var openURL
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
 
     @State private var index = 0
     @State private var previousIndex = 0
@@ -18,7 +21,13 @@ struct NowPlayingWidget: View {
     @State private var spinStart = Date()
 
     @State private var live: NowPlayingFeed?
+    @State private var failure: WidgetFailure?
+    @State private var onScreen = true
     private typealias G = NowPlayingGeometry
+
+    private var demo: Bool { live == nil && (client == nil || demoWidgetData) }
+    private var pending: Bool { live == nil && !demo }
+    private var shownFailure: WidgetFailure? { demo ? nil : failure }
 
     private var provider: String {
         if let p = live?.provider, !p.isEmpty { return p }
@@ -26,13 +35,23 @@ struct NowPlayingWidget: View {
     }
 
     private var sessions: [NowPlayingSession] {
-        guard let live else { return NowPlayingSession.demo }
+        guard let live else {
+            return demo ? NowPlayingSession.demo : [NowPlayingSession.loading(provider: self.provider)]
+        }
         let provider = self.provider
         let mapped = live.sessions.map { NowPlayingSession($0, provider: provider) }
         return mapped.isEmpty ? [NowPlayingSession.idle(provider: provider)] : mapped
     }
 
+    private var link: URL? {
+        let href = item.raw["widgetConfig"]?.objectValue?["href"]?.stringValue ?? ""
+        let target = [session.link, live?.link ?? "", href].first { !$0.isEmpty } ?? ""
+        guard !target.isEmpty, ForeignImport.isSafeLinkUrl(target) else { return nil }
+        return URL(string: target)
+    }
+
     private var spokenLine: String {
+        if pending { return shownFailure?.line ?? WidgetText.t("nowplaying", "widget.label") }
         let all = sessions
         guard all.count > 1 else { return session.spoken }
         return WidgetText.t("nowplaying", "ui.describeSessions", ["text": session.spoken, "count": all.count])
@@ -44,22 +63,40 @@ struct NowPlayingWidget: View {
     }
 
     private var session: NowPlayingSession { session(at: index) }
-    private var spinning: Bool { session.playing && !reduceMotion }
+    private var targetRadius: CGFloat { G.packRadius(session.progress) }
+    private var spinning: Bool { session.playing && !reduceMotion && shownFailure == nil }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            summary
+            linked(summary)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(spokenLine)
+                .accessibilityValue(pending ? "" : shownFailure?.line ?? "")
             band
         }
         .frame(width: 170, height: 170)
         .environment(\.colorScheme, .dark)
-        .widgetPoll(item, endpoint: nil, every: .seconds(10), into: $live)
-        .onChange(of: reduceMotion) { wasCalm, _ in
+        .widgetPoll(item, endpoint: nil, every: .seconds(10), into: $live, failure: $failure)
+        .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
+        .onAppear {
+            packRadius = targetRadius
+            strandRadius = targetRadius
+        }
+        .onChange(of: targetRadius) { _, radius in movePack(to: radius) }
+        .onChange(of: spinning) { wasSpinning, _ in
             let now = Date()
-            spinBase = angle(at: now, spinning: session.playing && !wasCalm).truncatingRemainder(dividingBy: 360)
+            spinBase = angle(at: now, spinning: wasSpinning).truncatingRemainder(dividingBy: 360)
             spinStart = now
+        }
+    }
+
+    @ViewBuilder private func linked(_ content: some View) -> some View {
+        if let link {
+            Button { openURL(link) } label: { content.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isLink)
+        } else {
+            content
         }
     }
 
@@ -67,9 +104,6 @@ struct NowPlayingWidget: View {
         ZStack(alignment: .topLeading) {
             window
             sticker
-            UnevenRoundedRectangle(cornerRadii: .init(bottomLeading: 14, bottomTrailing: 14), style: .circular)
-                .fill(G.tint.shadow(.inner(color: .black.opacity(0.2), radius: 0, x: 0, y: 0.5)))
-                .nowPlayingPlace(x: 14, y: 73, width: 142, height: 19)
         }
         .frame(width: 170, height: 170)
     }
@@ -95,7 +129,7 @@ struct NowPlayingWidget: View {
                     .shadow(.inner(color: .black.opacity(0.5), radius: 2.5, x: 0, y: 2))
                 )
                 .overlay(shape.stroke(Color.black.opacity(0.28), lineWidth: 2).clipShape(shape))
-                .nowPlayingPlace(x: 14, y: 99, width: 142, height: 57)
+                .nowPlayingPlace(x: G.margin, y: 99, width: G.inner, height: G.windowHeight)
 
             NowPlayingStrand(radius: strandRadius)
                 .stroke(G.hex(0x0B0B0C), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
@@ -112,7 +146,7 @@ struct NowPlayingWidget: View {
                 .frame(width: 2 * packRadius - 0.5, height: 2 * packRadius - 0.5)
                 .position(G.centre)
 
-            TimelineView(.animation(minimumInterval: nil, paused: !spinning)) { context in
+            TimelineView(.animation(minimumInterval: nil, paused: !spinning || !onScreen)) { context in
                 NowPlayingReel(tint: G.tint)
                     .frame(width: G.reelBox, height: G.reelBox)
                     .rotationEffect(.degrees(angle(at: context.date, spinning: spinning)))
@@ -136,43 +170,57 @@ struct NowPlayingWidget: View {
                         endPoint: UnitPoint(x: 0.82, y: 1)
                     )
                 )
-                .nowPlayingPlace(x: 14, y: 99, width: 142, height: 57)
+                .nowPlayingPlace(x: G.margin, y: 99, width: G.inner, height: G.windowHeight)
         }
         .frame(width: 170, height: 170)
         .clipShape(NowPlayingWindowClip())
     }
 
     private var sticker: some View {
-        ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 14, style: .circular)
+        let shape = ContainerRelativeShape()
+        return ZStack(alignment: .topLeading) {
+            shape
                 .fill(
                     LinearGradient(colors: [.white, G.hex(0xD2D2D2)], startPoint: .top, endPoint: .bottom)
                         .shadow(.inner(color: .white.opacity(0.6), radius: 0, x: 0, y: 1))
                 )
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .circular).strokeBorder(Color.black.opacity(0.18), lineWidth: 1))
-                .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
-                .nowPlayingPlace(x: 14, y: 14, width: 142, height: 78)
-
-            swappingLabel { shown in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(shown.title)
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(G.hex(0x1C1C1E))
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .autoDirection(shown.title)
-                    Spacer(minLength: 0)
-                    Text(shown.subtitle)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(G.hex(0x48484A))
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .autoDirection(shown.subtitle)
+                .overlay(shape.strokeBorder(Color.black.opacity(0.18), lineWidth: 1))
+                .overlay(alignment: .bottom) {
+                    Rectangle()
+                        .fill((shownFailure == nil ? G.tint : G.hex(0x636366)).shadow(.inner(color: .black.opacity(0.2), radius: 0, x: 0, y: 0.5)))
+                        .frame(height: 19)
                 }
-                .frame(width: 116, height: 46, alignment: .topLeading)
+                .clipShape(shape)
+                .shadow(color: .black.opacity(0.35), radius: 1, x: 0, y: 1)
+                .nowPlayingPlace(x: G.margin, y: G.margin, width: G.inner, height: 92 - G.margin)
+
+            if let shownFailure {
+                NowPlayingFailureLine(failure: shownFailure)
+                    .frame(width: G.inner - 26, height: 46, alignment: .topLeading)
+                    .nowPlayingPlace(x: G.margin + 13, y: G.margin + 9, width: G.inner - 26, height: 46)
+            } else {
+                swappingLabel { shown in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(shown.title)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(G.hex(0x1C1C1E))
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .autoDirection(shown.title)
+                        Spacer(minLength: 0)
+                        Text(shown.subtitle)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(G.hex(0x48484A))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .autoDirection(shown.subtitle)
+                    }
+                    .frame(width: G.inner - 26, height: 46, alignment: .topLeading)
+                }
+                .redacted(reason: pending ? .placeholder : [])
+                .nowPlayingPlace(x: G.margin + 13, y: G.margin + 9, width: G.inner - 26, height: 46)
             }
-            .nowPlayingPlace(x: 27, y: 23, width: 116, height: 46)
         }
     }
 
@@ -187,11 +235,13 @@ struct NowPlayingWidget: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .accessibilityHidden(true)
+            .allowsHitTesting(false)
 
             HStack(spacing: 0) {
                 Button { go(-1) } label: {
                     NowPlayingChevron(next: false).frame(width: 10, height: 10)
                 }
+                .buttonStyle(NowPlayingNavStyle(next: false))
                 .accessibilityLabel(WidgetText.t("nowplaying", "ui.previous"))
                 Text(localiseDigits("\(index + 1)/\(sessions.count)"))
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -201,15 +251,15 @@ struct NowPlayingWidget: View {
                 Button { go(1) } label: {
                     NowPlayingChevron(next: true).frame(width: 10, height: 10)
                 }
+                .buttonStyle(NowPlayingNavStyle(next: true))
                 .accessibilityLabel(WidgetText.t("nowplaying", "ui.next"))
             }
-            .buttonStyle(NowPlayingNavStyle())
             .fixedSize()
         }
         .foregroundStyle(.white)
         .padding(.leading, 12)
         .padding(.trailing, 4)
-        .nowPlayingPlace(x: 14, y: 73, width: 142, height: 19)
+        .nowPlayingPlace(x: G.margin, y: 73, width: G.inner, height: 19)
     }
 
     private func swappingLabel<Content: View>(@ViewBuilder _ content: @escaping (NowPlayingSession) -> Content) -> some View {
@@ -253,10 +303,12 @@ struct NowPlayingWidget: View {
         index = (index + step + sessions.count) % sessions.count
         labelDirection = Double(step)
         swapCount += 1
-        movePack(to: G.packRadius(session.progress))
     }
 
     private func movePack(to radius: CGFloat) {
+        let now = Date()
+        spinBase = angle(at: now, spinning: spinning).truncatingRemainder(dividingBy: 360)
+        spinStart = now
         packCount += 1
         let mine = packCount
         guard !reduceMotion, abs(radius - packRadius) >= 1.5 else {
@@ -287,8 +339,10 @@ nonisolated private struct NowPlayingFeed: Decodable, Sendable {
         let progress: Double?
         let state: String?
         let player: String?
+        let link: String?
     }
     var provider: String?
+    var link: String?
     let sessions: [Session]
 }
 
@@ -299,14 +353,16 @@ private struct NowPlayingSession {
     let progress: Double
     let playing: Bool
     let spoken: String
+    let link: String
 
-    init(title: String, subtitle: String, player: String, progress: Double, playing: Bool, spoken: String) {
+    init(title: String, subtitle: String, player: String, progress: Double, playing: Bool, spoken: String, link: String = "") {
         self.title = title
         self.subtitle = subtitle
         self.player = player
         self.progress = progress
         self.playing = playing
         self.spoken = spoken
+        self.link = link
     }
 
     static let providerNames = ["plex": "Plex", "jellyfin": "Jellyfin", "emby": "Emby", "navidrome": "Navidrome"]
@@ -334,7 +390,8 @@ private struct NowPlayingSession {
             player: player.isEmpty ? providerName ?? "" : player,
             progress: feed.progress ?? 0,
             playing: !paused,
-            spoken: spoken
+            spoken: spoken,
+            link: feed.link ?? ""
         )
     }
 
@@ -343,10 +400,16 @@ private struct NowPlayingSession {
         return NowPlayingSession(title: nothing, subtitle: "", player: providerNames[provider] ?? "", progress: 0, playing: false, spoken: nothing)
     }
 
+    static func loading(provider: String) -> NowPlayingSession {
+        let label = WidgetText.t("nowplaying", "widget.label")
+        return NowPlayingSession(title: label, subtitle: WidgetText.t("nowplaying", "ui.nothingPlaying"),
+                                 player: providerNames[provider] ?? "", progress: 0, playing: false, spoken: label)
+    }
+
     static var demo: [NowPlayingSession] {
         [
-            NowPlayingFeed.Session(title: "Interstellar", subtitle: "2014", season: nil, episode: nil, progress: 0.9, state: "playing", player: "Living Room TV"),
-            NowPlayingFeed.Session(title: "Time", subtitle: "Hans Zimmer", season: nil, episode: nil, progress: 0.4, state: "paused", player: "Kitchen Speaker"),
+            NowPlayingFeed.Session(title: "Interstellar", subtitle: "2014", season: nil, episode: nil, progress: 0.9, state: "playing", player: "Living Room TV", link: nil),
+            NowPlayingFeed.Session(title: "Time", subtitle: "Hans Zimmer", season: nil, episode: nil, progress: 0.4, state: "paused", player: "Kitchen Speaker", link: nil),
         ].map { NowPlayingSession($0, provider: "jellyfin") }
     }
 }
@@ -358,6 +421,9 @@ private struct NowPlayingLabelPhase {
 }
 
 nonisolated private enum NowPlayingGeometry {
+    static let margin: CGFloat = 16
+    static let inner: CGFloat = 170 - 2 * margin
+    static let windowHeight: CGFloat = 170 - margin - 99
     static let packMax: CGFloat = 55
     static let pxPerMM: CGFloat = packMax / 42
     static let centre = CGPoint(x: 85, y: 99)
@@ -459,7 +525,7 @@ private struct NowPlayingWindowClip: Shape {
             cornerRadii: .init(topLeading: 5, bottomLeading: 38, bottomTrailing: 38, topTrailing: 5),
             style: .circular
         )
-        .path(in: CGRect(x: 14, y: 99, width: 142, height: 57))
+        .path(in: CGRect(x: NowPlayingGeometry.margin, y: 99, width: NowPlayingGeometry.inner, height: NowPlayingGeometry.windowHeight))
     }
 }
 
@@ -582,15 +648,20 @@ private struct NowPlayingChevron: Shape {
 }
 
 private struct NowPlayingNavStyle: ButtonStyle {
+    let next: Bool
+    @Environment(\.layoutDirection) private var layoutDirection
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let outwardLeft = next == (layoutDirection == .rightToLeft)
+        let x: CGFloat = next ? (outwardLeft ? -20 : -9) : (outwardLeft ? -24 : -5)
+        return configuration.label
             .flipsForRightToLeftLayoutDirection(true)
             .frame(width: 19, height: 19)
             .background(
                 RoundedRectangle(cornerRadius: 6)
                     .fill(Color(red: 0.5, green: 0.5, blue: 0.5).opacity(configuration.isPressed ? 0.32 : 0))
             )
-            .contentShape(.interaction, Path(CGRect(x: -5, y: -12.5, width: 29, height: 44)))
+            .contentShape(.interaction, Path(CGRect(x: x, y: -14.5, width: 48, height: 48)))
     }
 }
 
@@ -621,5 +692,24 @@ private struct NowPlayingGlare: Shape {
         p.addCurve(to: pt(62.575, 0.014), control1: pt(71.141, 24.788), control2: pt(66.862, 12.399))
         p.closeSubpath()
         return p
+    }
+}
+
+private struct NowPlayingFailureLine: View {
+    let failure: WidgetFailure
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 5) {
+            Image(failure.glyph)
+                .resizable()
+                .frame(width: 14, height: 14)
+                .padding(.top, 0.5)
+                .accessibilityHidden(true)
+            Text(failure.line)
+                .font(.system(size: 12.5, weight: .semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+        }
+        .foregroundStyle(NowPlayingGeometry.hex(0x1C1C1E))
     }
 }

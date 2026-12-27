@@ -7,6 +7,7 @@ struct ClockWidget: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(ConfigStore.self) private var store
+    @State private var onScreen = true
 
     private var config: [String: JSONValue] { item.raw["widgetConfig"]?.objectValue ?? [:] }
 
@@ -51,12 +52,19 @@ struct ClockWidget: View {
             let label = showDate
                 ? DateLabel(full: text.shortFullNoYear(minute.date), weekday: text.shortWeekday(minute.date), day: text.shortDateNoYear(minute.date))
                 : nil
-            TimelineView(schedule) { timeline in
-                face(at: timeline.date, zone: zone, label: label)
+            Group {
+                if onScreen {
+                    TimelineView(schedule) { timeline in
+                        face(at: timeline.date, zone: zone, label: label)
+                    }
+                } else {
+                    face(at: minute.date, zone: zone, label: label)
+                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(text.spoken(minute.date))
         }
+        .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
     }
 
     private var unknown: some View {

@@ -3,9 +3,10 @@ import SwiftUI
 struct DNSWidget: View {
     let item: Item
 
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.serverClient) private var client
+    @Environment(\.openURL) private var openURL
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
 
     private struct Segment: Identifiable {
         let id: String
@@ -15,6 +16,11 @@ struct DNSWidget: View {
     }
 
     @State private var live: DNSStats?
+    @State private var failure: WidgetFailure?
+
+    private var demo: Bool { live == nil && (client == nil || demoWidgetData) }
+    private var loading: Bool { live == nil && !demo && failure == nil }
+    private var shownFailure: WidgetFailure? { demo ? nil : failure }
 
     private var total: Int { live?.num_dns_queries ?? 49_000 }
     private var blocked: Int {
@@ -22,20 +28,23 @@ struct DNSWidget: View {
         return live.num_blocked_filtering + (live.num_replaced_safebrowsing ?? 0) + (live.num_replaced_parental ?? 0)
     }
     private var cached: Int { live.map { $0.num_cached ?? 0 } ?? Int((Double(total) * 0.31).rounded()) }
+    private var link: String {
+        if let l = live?.link, !l.isEmpty { return l }
+        return item.raw[path: ["widgetConfig", "dnsHref"]]?.stringValue ?? ""
+    }
     private var allowed: Int { max(0, total - blocked - cached) }
     private var percent: Int { total > 0 ? Int((Double(blocked) / Double(total) * 100).rounded()) : 0 }
 
-    private static let blockedRed = rgb(0xFF4245)
+    private static let blockedRed = Color(.systemRed)
 
     private var segments: [Segment] {
         [
-            Segment(id: "allowed", label: WidgetText.t("dns", "ui.allowed"), value: allowed, color: Self.rgb(0x30D158)),
-            Segment(id: "cached", label: WidgetText.t("dns", "ui.cached"), value: cached, color: Self.rgb(0x0091FF)),
+            Segment(id: "allowed", label: WidgetText.t("dns", "ui.allowed"), value: allowed, color: Color(.systemGreen)),
+            Segment(id: "cached", label: WidgetText.t("dns", "ui.cached"), value: cached, color: Color(.systemBlue)),
             Segment(id: "blocked", label: WidgetText.t("dns", "ui.blocked"), value: blocked, color: Self.blockedRed),
         ].filter { $0.value > 0 }
     }
 
-    private var dark: Bool { colorScheme == .dark }
     private var rtl: Bool { direction == .rightToLeft }
 
     /// The web's fmt: k and M stay Latin symbols, the digits follow the language.
@@ -54,12 +63,9 @@ struct DNSWidget: View {
         return WidgetText.t("dns", hasCached ? "ui.summary" : "ui.summaryUncached", counts)
     }
 
-    private var inkSecondary: Color {
-        if contrast == .increased { return dark ? Self.rgb(0xEBEBF5) : Self.rgb(0x3C3C43) }
-        return dark ? Self.rgb(0xEBEBF5, 0.6) : Color.black.opacity(0.62)
-    }
+    private var inkSecondary: Color { .secondary }
 
-    private var sourceColor: Color { dark ? .white : Self.rgb(0x1C1C1E) }
+    private var sourceColor: Color { Color(.label) }
 
     private static let side: CGFloat = 170
     private static let padTop: CGFloat = 16
@@ -79,6 +85,43 @@ struct DNSWidget: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            content
+                .opacity(shownFailure != nil && live != nil ? 0.5 : 1)
+                .saturation(shownFailure != nil && live != nil ? 0.1 : 1)
+                .opacity(shownFailure != nil && live == nil ? 0 : 1)
+            if let shownFailure {
+                WidgetFailureCaption(failure: shownFailure)
+                    .frame(width: Self.innerWidth, alignment: rtl ? .trailing : .leading)
+                    .environment(\.layoutDirection, direction)
+                    .padding(.bottom, Self.padBottom)
+                    .frame(width: Self.side, height: Self.side, alignment: .bottom)
+            }
+        }
+        .frame(width: Self.side, height: Self.side, alignment: .topLeading)
+        .environment(\.layoutDirection, .leftToRight)
+        .contentShape(.rect)
+        .onTapGesture { open() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(WidgetText.t("dns", "ui.aria"))
+        .accessibilityValue(spokenValue)
+        .accessibilityAddTraits(link.isEmpty ? [] : .isLink)
+        .accessibilityAction { open() }
+        .widgetPoll(item, endpoint: "stats", every: .seconds(30), into: $live, failure: $failure)
+    }
+
+    private var spokenValue: String {
+        if loading { return String(localized: "Loading") }
+        if let shownFailure, live == nil { return shownFailure.line }
+        if let shownFailure { return "\(summary) \(shownFailure.line)" }
+        return summary
+    }
+
+    private func open() {
+        if !link.isEmpty, let url = URL(string: link) { openURL(url) }
+    }
+
+    private var content: some View {
+        ZStack(alignment: .topLeading) {
             Text((Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(AppLanguage.numberLocale)))
                 .font(.system(size: 26, weight: .bold))
                 .kerning(-0.52)
@@ -95,6 +138,7 @@ struct DNSWidget: View {
                 .lineLimit(1)
                 .environment(\.layoutDirection, direction)
                 .frame(width: Self.innerWidth, height: Self.subHeight, alignment: rtl ? .trailing : .leading)
+                .unredacted()
                 .offset(x: Self.padX, y: Self.padTop + Self.pctHeight + 2)
 
             flow
@@ -119,20 +163,20 @@ struct DNSWidget: View {
             }
             .frame(width: Self.innerWidth, alignment: .leading)
             .offset(x: Self.padX, y: Self.legendTop)
+            .opacity(loading ? 0 : 1)
         }
         .frame(width: Self.side, height: Self.side, alignment: .topLeading)
-        .environment(\.layoutDirection, .leftToRight)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(WidgetText.t("dns", "ui.aria"))
-        .accessibilityValue(summary)
-        .widgetPoll(item, endpoint: "stats", every: .seconds(30), into: $live)
+        .redacted(reason: loading ? .placeholder : [])
     }
 
     private var flow: some View {
-        let segs = segments
-        let source = sourceColor
+        let ph = loading
+        let segs: [(Int, Color)] = ph
+            ? [(6, Color.secondary.opacity(0.3)), (3, Color.secondary.opacity(0.3)), (2, Color.secondary.opacity(0.3))]
+            : segments.map { ($0.value, $0.color) }
+        let source = ph ? Color.secondary.opacity(0.3) : sourceColor
         return Canvas { context, size in
-            Self.drawFlow(in: &context, size: size, segments: segs.map { ($0.value, $0.color) }, source: source)
+            Self.drawFlow(in: &context, size: size, segments: segs, source: source)
         }
     }
 
@@ -181,15 +225,6 @@ struct DNSWidget: View {
         p.addCurve(to: CGPoint(x: x0, y: c0 + h), control1: CGPoint(x: cx, y: c1 + h), control2: CGPoint(x: cx, y: c0 + h))
         p.closeSubpath()
         return p
-    }
-
-    nonisolated private static func rgb(_ hex: UInt32, _ alpha: Double = 1) -> Color {
-        Color(
-            red: Double((hex >> 16) & 0xFF) / 255,
-            green: Double((hex >> 8) & 0xFF) / 255,
-            blue: Double(hex & 0xFF) / 255,
-            opacity: alpha
-        )
     }
 }
 
@@ -252,4 +287,5 @@ nonisolated private struct DNSStats: Decodable, Sendable {
     let num_replaced_safebrowsing: Int?
     let num_replaced_parental: Int?
     let num_cached: Int?
+    let link: String?
 }

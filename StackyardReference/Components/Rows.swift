@@ -33,7 +33,7 @@ struct ValueRow: View {
 struct FieldRow: View {
     let title: String
     @Binding var text: String
-    var prompt = String(localized: "Not set")
+    var prompt = String(localized: "Not Set")
     var secure = false
     @Environment(\.dynamicTypeSize) private var typeSize
 

@@ -272,6 +272,7 @@ private struct RowActionPresenters: ViewModifier {
 struct EmptyDashboard: View {
     let add: () -> Void
     let importFile: () -> Void
+    var onWallpaper = false
 
     var body: some View {
         ContentUnavailableView {
@@ -279,8 +280,13 @@ struct EmptyDashboard: View {
         } description: {
             Text("Add your apps, folders and widgets.")
         } actions: {
-            Button("Add Apps", action: add)
-                .buttonStyle(.borderedProminent)
+            if onWallpaper {
+                Button("Add Apps", action: add)
+                    .buttonStyle(.glassProminent)
+            } else {
+                Button("Add Apps", action: add)
+                    .buttonStyle(.borderedProminent)
+            }
             Button("Import a Backup, Homepage or Dashy Config", action: importFile)
         }
     }

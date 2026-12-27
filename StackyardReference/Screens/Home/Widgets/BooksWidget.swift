@@ -36,71 +36,150 @@ struct BooksWidget: View {
 
     var body: some View {
         let design = HomeLayout.design(of: item.widgetSize)
-        ZStack {
-            if let failure {
-                WidgetFailureCaption(failure: failure)
-                    .padding(.horizontal, 14)
-            } else if let data {
-                card(data, width: design.width, height: design.height)
-            }
-        }
-        .frame(width: design.width, height: design.height)
-        .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+        let demo = data == nil && (client == nil || demoWidgetData)
+        card(data ?? (demo ? BooksData.demo : nil), failure: demo ? nil : failure, width: design.width, height: design.height)
+            .frame(width: design.width, height: design.height)
+            .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
     }
 
     // MARK: Layout
 
-    private func card(_ d: BooksData, width: CGFloat, height: CGFloat) -> some View {
-        let rows = (0..<shelfCount).map { i in decorate(Array((i < d.shelves.count ? d.shelves[i].books : []).prefix(show))) }
+    private func card(_ d: BooksData?, failure: WidgetFailure?, width: CGFloat, height: CGFloat) -> some View {
+        let pending = d == nil
+        let stale = failure != nil && !pending
+        let rows = (0..<shelfCount).map { i in
+            decorate(Array((d.map { i < $0.shelves.count ? $0.shelves[i].books : [] } ?? []).prefix(show)))
+        }
         let all = rows.flatMap { $0 }
         let reading = all.first(where: \.inProgress)
         let resting = reading ?? all.first
-        let empty = all.isEmpty
-        let shelfLink = d.link.isEmpty ? href : d.link
+        let empty = !pending && all.isEmpty
+        let shelfLink = d.map { $0.link.isEmpty ? href : $0.link } ?? href
         let footBook = pointed.flatMap { id in all.first { $0.id == id } } ?? resting
-        let headText = shelfCount > 1 ? WidgetText.t("books", "widget.label") : shelfName(d.shelves.first)
-        let inner = width - 24
-        let wrapHeight = shelfCount > 1 ? (height - 24 - 16 - 10 - 23 - 16) / 3 : height - 24 - 16 - 6 - 23
+        let headText = shelfCount > 1 || pending ? WidgetText.t("books", "widget.label") : shelfName(d?.shelves.first)
+        let inner = width - 32
+        let capRoom: CGFloat = failure == nil ? 0 : 14
+        let room = height - 32 - 16 - (shelfCount > 1 ? 26 : 6) - 23 - capRoom
+        let wrapHeight = shelfCount > 1 ? room / 3 : room
 
         return VStack(alignment: .leading, spacing: 0) {
-            Text(headText)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(grey)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
-                .autoDirection(headText)
-            if empty {
-                WidgetFailureCaption(glyph: nil, line: WidgetText.t("books", "ui.noBooks"), center: true)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(0..<shelfCount, id: \.self) { i in
-                        VStack(alignment: .leading, spacing: 4) {
-                            if shelfCount > 1 {
-                                let name = shelfName(i < d.shelves.count ? d.shelves[i] : nil)
-                                Text(name)
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .foregroundStyle(grey)
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, minHeight: 13, maxHeight: 13, alignment: .leading)
-                                    .autoDirection(name)
-                            }
-                            shelf(rows[i], reading: reading, link: shelfLink, width: inner,
-                                  height: shelfCount > 1 ? wrapHeight - 17 : wrapHeight)
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                Text(headText)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(grey)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
+                    .autoDirection(headText)
+                    .redacted(reason: pending ? .placeholder : [])
+                if empty {
+                    WidgetFailureCaption(glyph: nil, line: WidgetText.t("books", "ui.noBooks"), center: true)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    shelves(d, rows: rows, reading: reading, link: shelfLink, width: inner,
+                            height: shelfCount > 1 ? wrapHeight - 17 : wrapHeight)
+                        .padding(.top, shelfCount > 1 ? 10 : 6)
                 }
-                .padding(.top, shelfCount > 1 ? 10 : 6)
+            }
+            .opacity(stale ? 0.5 : 1)
+            .saturation(stale ? 0.1 : 1)
+            .accessibilityHidden(pending)
+            if let failure {
+                WidgetFailureCaption(failure: failure)
+                    .frame(maxWidth: .infinity, minHeight: 15 + capRoom, maxHeight: 15 + capRoom, alignment: .topLeading)
+                    .padding(.top, 8)
+            } else if pending {
+                placeholderFoot
+                    .padding(.top, 8)
+            } else if !empty {
                 foot(footBook)
                     .padding(.top, 8)
             }
         }
-        .padding(12)
+        .padding(16)
         .frame(width: width, height: height, alignment: .topLeading)
         .contentShape(.rect)
         .onTapGesture { open(shelfLink) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WidgetText.t("books", "widget.label"))
+    }
+
+    private func shelves(_ d: BooksData?, rows: [[Book]], reading: Book?, link: String, width: CGFloat, height: CGFloat) -> some View {
+        VStack(spacing: 8) {
+            ForEach(0..<shelfCount, id: \.self) { i in
+                VStack(alignment: .leading, spacing: 4) {
+                    if shelfCount > 1 {
+                        let name = d.map { shelfName(i < $0.shelves.count ? $0.shelves[i] : nil) } ?? WidgetText.t("books", "ui.reading")
+                        Text(name)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(grey)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 13, maxHeight: 13, alignment: .leading)
+                            .autoDirection(name)
+                            .redacted(reason: d == nil ? .placeholder : [])
+                    }
+                    if d == nil {
+                        placeholderShelf(width: width, height: height)
+                    } else {
+                        shelf(rows[i], reading: reading, link: link, width: width, height: height)
+                    }
+                }
+            }
+        }
+    }
+
+    private func placeholderShelf(width: CGFloat, height: CGFloat) -> some View {
+        let n = min(show, max(5, Int((width / 18).rounded(.down))))
+        return ZStack(alignment: .bottom) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<n, id: \.self) { i in
+                    UnevenRoundedRectangle(topLeadingRadius: 1.5, topTrailingRadius: 1.5)
+                        .fill(Color(.quaternaryLabel))
+                        .frame(width: CGFloat(14 + (i * 7) % 5), height: (height - 1) * CGFloat(62 + (i * 37) % 32) / 100)
+                }
+            }
+            .padding(.horizontal, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .padding(.bottom, 1)
+            .clipped()
+            shelfFloor(width: width)
+        }
+        .frame(width: width, height: height)
+    }
+
+    private var placeholderFoot: some View {
+        HStack(spacing: 8) {
+            Text(WidgetText.t("books", "ui.reading"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color(.label))
+            Spacer(minLength: 0)
+            Text(WidgetText.t("books", "ui.unread"))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(grey)
+        }
+        .lineLimit(1)
+        .redacted(reason: .placeholder)
+        .frame(height: 15)
+        .accessibilityHidden(true)
+    }
+
+    private func shelfFloor(width: CGFloat) -> some View {
+        let line = light ? Color.black.opacity(0.5) : hex(0xEBEBF5, 0.5)
+        let shadowAlpha = light ? 0.175 : 0.5
+        return ZStack(alignment: .bottom) {
+            Rectangle().fill(line).frame(height: 1)
+            Canvas { ctx, size in
+                let rx = size.width / 2, ry = size.height
+                ctx.scaleBy(x: rx / ry, y: 1)
+                let c = CGPoint(x: size.width / 2 * ry / rx, y: size.height)
+                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width * ry / rx, height: size.height)),
+                         with: .radialGradient(Gradient(colors: [.black.opacity(shadowAlpha), .black.opacity(0)]),
+                                               center: c, startRadius: 0, endRadius: ry))
+            }
+            .frame(width: width * 0.9, height: 10)
+            .offset(y: 1)
+            .allowsHitTesting(false)
+        }
+        .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
     private func shelf(_ books: [Book], reading: Book?, link: String, width: CGFloat, height: CGFloat) -> some View {
@@ -115,8 +194,6 @@ struct BooksWidget: View {
         }
         let sparse = shown.count > 1 && used < room * 2 / 3
         let content = height - 1
-        let line = light ? Color.black.opacity(0.5) : hex(0xEBEBF5, 0.5)
-        let shadowAlpha = light ? 0.175 : 0.5
 
         return ZStack(alignment: .bottom) {
             if books.isEmpty {
@@ -136,18 +213,7 @@ struct BooksWidget: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: sparse ? .bottomLeading : .bottom)
                 .padding(.bottom, 1)
             }
-            Rectangle().fill(line).frame(height: 1)
-            Canvas { ctx, size in
-                let rx = size.width / 2, ry = size.height
-                ctx.scaleBy(x: rx / ry, y: 1)
-                let c = CGPoint(x: size.width / 2 * ry / rx, y: size.height)
-                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width * ry / rx, height: size.height)),
-                         with: .radialGradient(Gradient(colors: [.black.opacity(shadowAlpha), .black.opacity(0)]),
-                                               center: c, startRadius: 0, endRadius: ry))
-            }
-            .frame(width: width * 0.9, height: 10)
-            .offset(y: 1)
-            .allowsHitTesting(false)
+            shelfFloor(width: width)
         }
         .frame(width: width, height: height)
     }
@@ -233,7 +299,7 @@ struct BooksWidget: View {
         return HStack(spacing: 8) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(light ? Color.black : .white)
+                .foregroundStyle(Color(.label))
                 .lineLimit(1)
                 .autoDirection(title)
                 .layoutPriority(1)
@@ -247,17 +313,17 @@ struct BooksWidget: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .autoDirection(b?.author ?? "")
                 if let b, b.inProgress {
-                    Capsule().fill(Color(.sRGB, red: 120 / 255, green: 120 / 255, blue: 128 / 255, opacity: 0.36))
+                    Capsule().fill(Color(.systemFill))
                         .frame(width: 44, height: 3)
                         .overlay(alignment: .leading) {
-                            Capsule().fill(.white).frame(width: 44 * (b.progress! * 100).rounded() / 100)
+                            Capsule().fill(Color.primary).frame(width: 44 * (b.progress! * 100).rounded() / 100)
                         }
                 }
             }
             Text(progress?.text ?? "")
                 .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(progress?.done == true ? hex(0x30D158) : grey)
+                .foregroundStyle(progress?.done == true ? Color(.systemGreen) : grey)
                 .lineLimit(1)
                 .fixedSize()
         }
@@ -323,23 +389,20 @@ struct BooksWidget: View {
 
     private func poll() async {
         if preset != nil { return }
-        guard let client else { data = BooksData.demo; return }
-        var everOk = false
+        guard let client else {
+            data = nil
+            failure = nil
+            return
+        }
         while !Task.isCancelled {
             do throws(ServerError) {
                 let raw = try await client.widgetData(id: item.id, endpoint: nil)
                 if let o = try? JSONDecoder().decode(JSONValue.self, from: raw).objectValue {
                     data = BooksData(o)
                     failure = nil
-                    everOk = true
                 }
             } catch {
-                if demoWidgetData {
-                    data = BooksData.demo
-                    failure = nil
-                } else if !everOk {
-                    failure = WidgetFailure(error)
-                }
+                failure = WidgetFailure(error)
             }
             try? await Task.sleep(for: .seconds(300))
         }

@@ -14,6 +14,7 @@ struct IconPicker: View {
     @State private var failure: String?
     @State private var importing = false
     @State private var uploading = false
+    @State private var uploadError: String?
     @ScaledMetric(relativeTo: .body) private var cell: CGFloat = 84
 
     private var typed: String { query.trimmingCharacters(in: .whitespaces) }
@@ -43,7 +44,7 @@ struct IconPicker: View {
                         Button {
                             importing = true
                         } label: {
-                            Label("Upload Icon…", systemImage: "square.and.arrow.up")
+                            Label("Upload Icon…", systemImage: "photo.badge.plus")
                         }
                         .disabled(!store.isServer)
                         if !typed.isEmpty {
@@ -59,7 +60,11 @@ struct IconPicker: View {
                             Label("Use First Letter", systemImage: "textformat")
                         }
                     } label: {
-                        if uploading { ProgressView() } else { Label("More", systemImage: "ellipsis") }
+                        if uploading {
+                            ProgressView().accessibilityLabel("Uploading")
+                        } else {
+                            Label("More", systemImage: "ellipsis")
+                        }
                     }
                 }
             }
@@ -68,6 +73,11 @@ struct IconPicker: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: [.png, .ico, .svg]) { result in
                 guard case .success(let url) = result else { return }
                 upload(url)
+            }
+            .alert("Icon Not Uploaded", isPresented: Binding { uploadError != nil } set: { if !$0 { uploadError = nil } }) {
+                Button("OK") {}
+            } message: {
+                Text(uploadError ?? "")
             }
     }
 
@@ -165,9 +175,13 @@ struct IconPicker: View {
     private func upload(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let client = store.client, let data = try? Data(contentsOf: url) else { return }
+        guard let client = store.client else { return }
+        guard let data = try? Data(contentsOf: url) else {
+            uploadError = String(localized: "The file couldn't be read.")
+            return
+        }
         guard data.count <= 2 * 1024 * 1024 else {
-            failure = String(localized: "An icon can be at most 2 MB.")
+            uploadError = String(localized: "An icon can be at most 2 MB.")
             return
         }
         let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
@@ -177,7 +191,7 @@ struct IconPicker: View {
             do throws(ServerError) {
                 choose(try await client.uploadIcon(data, filename: url.lastPathComponent, mimeType: mime))
             } catch {
-                failure = error.message
+                uploadError = error.message
             }
         }
     }

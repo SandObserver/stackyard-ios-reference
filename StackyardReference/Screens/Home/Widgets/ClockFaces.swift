@@ -107,8 +107,13 @@ struct ClockText {
     }
 
     func spoken(_ date: Date) -> String {
-        let p = parts(date)
-        return String(format: "%02d:%02d, ", p.hour, p.minute) + longFull(date)
+        let f = DateFormatter()
+        f.locale = AppLanguage.locale
+        f.calendar = calendar
+        f.timeZone = zone
+        let h24 = [.zeroToTwentyThree, .oneToTwentyFour].contains(Locale.current.hourCycle)
+        f.setLocalizedDateFormatFromTemplate(h24 ? "Hmm" : "hmma")
+        return "\(f.string(from: date)), \(longFull(date))"
     }
 
     /// The Captain line for a date. Keep the literal search: the Persian line

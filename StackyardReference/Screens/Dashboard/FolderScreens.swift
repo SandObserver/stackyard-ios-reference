@@ -31,7 +31,7 @@ struct FolderScreen: View {
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if let folder {
-                    Button { editing = .edit(folder) } label: { Label("Edit Folder", systemImage: "pencil") }
+                    Button { editing = .edit(folder) } label: { Label("Rename", systemImage: "pencil") }
                 }
             }
             ToolbarSpacer(.fixed, placement: .primaryAction)
@@ -65,7 +65,7 @@ struct AddAppsSheet: View {
         NavigationStack {
             List {
                 if apps.isEmpty {
-                    ContentUnavailableView("No apps available", systemImage: "app")
+                    ContentUnavailableView("No Apps Available", systemImage: "app")
                 }
                 ForEach(apps) { app in
                     let isSelected = selected.contains(app.id)

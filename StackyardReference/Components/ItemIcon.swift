@@ -9,13 +9,23 @@ struct ItemIcon: View {
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
     @Environment(\.iconLoader) private var loader
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.iconOnGlass) private var onGlass
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
+    @AppStorage(PrefKey.iconStyle) private var iconStyle = IconStyle.standard
+    @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
+    @AppStorage(PrefKey.glass) private var glass = 0.0
     @State private var image: UIImage?
 
     private var side: CGFloat { fixedSide ?? min(size, 48) }
+    private var inList: Bool { fixedSide == nil }
+
+    private var clear: Bool {
+        !inList && iconStyle == .clear && !reduceTransparency && !systemReduceTransparency && contrast != .increased
+    }
 
     var body: some View {
-        RoundedRectangle(cornerRadius: side * cornerRatio, style: .continuous)
-            .fill(background)
+        plate
             .frame(width: side, height: side)
             .overlay {
                 if let image, item.kind == .app {
@@ -26,7 +36,7 @@ struct ItemIcon: View {
                 } else {
                     glyph
                         .font(.system(size: side * 0.5, weight: .semibold))
-                        .foregroundStyle(foreground)
+                        .foregroundStyle(clear ? .white : foreground)
                 }
             }
             .task(id: TaskKey(raw: item.iconUrl, loader: loader.map(ObjectIdentifier.init))) {
@@ -39,6 +49,20 @@ struct ItemIcon: View {
             .accessibilityHidden(true)
     }
 
+    @ViewBuilder private var plate: some View {
+        let shape = RoundedRectangle(cornerRadius: side * cornerRatio, style: .continuous)
+        if !clear {
+            shape.fill(background)
+        } else if onGlass {
+            shape.fill(.regularMaterial.opacity(glass))
+                .overlay { shape.fill(colorScheme == .dark
+                ? Color(.sRGB, red: 16 / 255, green: 16 / 255, blue: 16 / 255, opacity: 0.742)
+                : Color(.sRGB, red: 96 / 255, green: 96 / 255, blue: 96 / 255, opacity: 0.314)) }
+        } else {
+            Color.clear.homeGlass(shape)
+        }
+    }
+
     private struct TaskKey: Equatable {
         let raw: String?
         let loader: ObjectIdentifier?
@@ -47,12 +71,12 @@ struct ItemIcon: View {
     @ViewBuilder private var glyph: some View {
         switch item.kind {
         case .folder:
-            tileIcon("folder")
+            if inList { listSymbol("folder") } else { tileIcon("folder") }
         case .widget:
-            tileIcon(Self.widgetSymbol(item.widgetType))
+            if inList { listSymbol("widget.small") } else { tileIcon(Self.widgetSymbol(item.widgetType)) }
         case .app:
             if item.isSystem {
-                tileIcon("general")
+                if inList { listSymbol("gearshape") } else { tileIcon("general") }
             } else {
                 Text(item.label.prefix(1).uppercased())
             }
@@ -66,12 +90,18 @@ struct ItemIcon: View {
             .frame(width: side * 0.6, height: side * 0.6)
     }
 
+    private func listSymbol(_ name: String) -> some View {
+        Image(systemName: name)
+            .symbolVariant(.fill)
+            .font(.system(size: side * 0.5, weight: .medium))
+    }
+
     /// The tile's fill as a hex value, for the named styles and palette colours.
     private var fillHex: String? {
         switch item.color {
         case "dark": "#1C1C1E"
         case "light": "#F2F2F7"
-        case let name?: Palette.hex(name, dark: colorScheme == .dark) ?? name
+        case let name?: Palette.resolvedHex(name, dark: colorScheme == .dark, increasedContrast: contrast == .increased) ?? name
         case nil: nil
         }
     }
@@ -79,6 +109,7 @@ struct ItemIcon: View {
     private var background: Color {
         if item.kind != .app || item.isSystem { return Color(.systemGray) }
         if item.color == "clear" { return Color(.systemGray).opacity(0.36) }
+        if let name = item.color, let system = Palette.systemColor(name) { return Color(uiColor: system) }
         return fillHex.flatMap { Color(hex: $0) } ?? Color(.systemGray5)
     }
 
@@ -148,4 +179,9 @@ extension Color {
         func byte(_ channel: CGFloat) -> Int { Int((min(max(channel, 0), 1) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", byte(red), byte(green), byte(blue))
     }
+}
+
+extension EnvironmentValues {
+    /// True inside the Dock, a folder icon and an open folder, which are glass already.
+    @Entry var iconOnGlass = false
 }

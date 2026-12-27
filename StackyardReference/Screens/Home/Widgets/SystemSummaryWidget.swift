@@ -4,11 +4,14 @@ struct SystemSummaryWidget: View {
     let item: Item
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
+    @Environment(\.serverClient) private var client
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var start = Date.now
     @State private var live: SystemLive?
-    @Environment(\.serverClient) private var client
+    @State private var failure: WidgetFailure?
+    @State private var link: String?
 
     private static let columnCount = 24
     private static let tickSeconds = 10.0
@@ -16,6 +19,14 @@ struct SystemSummaryWidget: View {
     private static let slotDefaults = ["#FF375F", "#30D158", "#00D2E0"]
 
     private var light: Bool { colorScheme == .light }
+    private var small: Bool { item.widgetSize == .small }
+    private var demo: Bool { live == nil && (client == nil || demoWidgetData) }
+    private var loading: Bool { live == nil && !demo && failure == nil }
+    private var shownFailure: WidgetFailure? { demo ? nil : failure }
+    private var target: String {
+        if let link, !link.isEmpty { return link }
+        return config["href"]?.stringValue ?? ""
+    }
     private var config: [String: JSONValue] { item.raw["widgetConfig"]?.objectValue ?? [:] }
 
     private var slots: [SummarySlot] {
@@ -45,6 +56,7 @@ struct SystemSummaryWidget: View {
     }
 
     private var showsNetwork: Bool {
+        guard !small else { return false }
         let net = config["network"]?.objectValue
         return net?["enabled"]?.boolValue == true && (net?["mode"]?.stringValue ?? "speed") == "speed"
     }
@@ -54,23 +66,108 @@ struct SystemSummaryWidget: View {
             let tick = context.date.timeIntervalSince1970
             let elapsed = max(0, context.date.timeIntervalSince(start))
             let speedAt = start.timeIntervalSince1970 + (elapsed / Self.speedSeconds).rounded(.down) * Self.speedSeconds
-            let speed = live.map { SummaryDemo.Speed(download: $0.download, upload: $0.upload, failed: $0.speedFailed) } ?? SummaryDemo.speed(at: speedAt)
-            let readings = slots.enumerated().map { index, slot in
-                live.map { liveReading(for: slot, index: index, from: $0) } ?? reading(for: slot, at: tick)
+            let speed = live.map { SummaryDemo.Speed(download: $0.download, upload: $0.upload, failed: $0.speedFailed) }
+                ?? (demo ? SummaryDemo.speed(at: speedAt) : SummaryDemo.Speed(download: nil, upload: nil))
+            let readings = slots.enumerated().map { (index, slot) -> SlotReading in
+                if let live { return liveReading(for: slot, index: index, from: live) }
+                return demo ? reading(for: slot, at: tick) : placeholderReading(for: slot)
             }
-            content(readings: readings, speed: speed)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(item.label.isEmpty ? WidgetText.t("system-summary", "widget.label") : item.label)
-                .accessibilityValue(spoken(readings: readings, speed: speed))
+            card(readings: readings, speed: speed)
         }
         .task(id: client?.baseURL) { await poll() }
+    }
+
+    private func card(readings: [SlotReading], speed: SummaryDemo.Speed) -> some View {
+        let stale = shownFailure != nil && live != nil
+        let design = HomeLayout.design(of: item.widgetSize)
+        return ZStack(alignment: .bottom) {
+            Group {
+                if small {
+                    smallContent(readings: readings)
+                } else {
+                    content(readings: readings, speed: speed)
+                }
+            }
+            .redacted(reason: loading ? .placeholder : [])
+            .opacity(stale ? 0.5 : 1)
+            .saturation(stale ? 0.1 : 1)
+            .opacity(shownFailure != nil && live == nil ? 0 : 1)
+            if let shownFailure {
+                WidgetFailureCaption(failure: shownFailure)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 12)
+            }
+        }
+        .frame(width: design.width, height: design.height)
+        .contentShape(.rect)
+        .onTapGesture { open() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(item.label.isEmpty ? WidgetText.t("system-summary", "widget.label") : item.label)
+        .accessibilityValue(spokenValue(readings: readings, speed: speed))
+        .accessibilityAddTraits(target.isEmpty ? [] : .isLink)
+        .accessibilityAction { open() }
+    }
+
+    private func open() {
+        if !target.isEmpty, let url = URL(string: target) { openURL(url) }
+    }
+
+    private func spokenValue(readings: [SlotReading], speed: SummaryDemo.Speed) -> String {
+        if loading { return String(localized: "Loading") }
+        guard let shownFailure else { return spoken(readings: readings, speed: speed) }
+        if live == nil { return shownFailure.line }
+        return "\(spoken(readings: readings, speed: speed)) \(shownFailure.line)"
+    }
+
+    /// Leaves room for the failure line under the rows.
+    private var captionRoom: CGFloat { shownFailure != nil && live != nil ? 18 : 0 }
+
+    /// The web's size-small: one row per slot, the label and the figure, spaced evenly.
+    private func smallContent(readings: [SlotReading]) -> some View {
+        let side = CGFloat(HomeLayout.design(of: .small).height)
+        let rowH: CGFloat = 28
+        let avail = side - 32 - captionRoom
+        let gap = max(0, (avail - CGFloat(readings.count) * rowH) / CGFloat(readings.count + 1))
+        return VStack(spacing: gap) {
+            ForEach(Array(readings.enumerated()), id: \.offset) { _, reading in
+                HStack(spacing: 8) {
+                    Text(Self.isolated(reading.label))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(secondaryInk)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(reading.text)
+                        .font(.system(size: Self.long(reading) ? 18 : 22, weight: .bold))
+                        .tracking(-0.26)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .foregroundStyle(SummaryColor.ink(reading.rgb, light: light))
+                        .contentTransition(.numericText(value: reading.value ?? 0))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.4), value: reading.text)
+                }
+                .frame(height: rowH)
+            }
+        }
+        .padding(.vertical, gap)
+        .monospacedDigit()
+        .environment(\.layoutDirection, .leftToRight)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 16 + captionRoom)
+        .frame(width: side, height: side, alignment: .topLeading)
+    }
+
+    private static func long(_ reading: SlotReading) -> Bool {
+        reading.type == "procs" && (reading.value.map { $0.rounded() >= 10_000 } ?? false)
     }
 
     private func content(readings: [SlotReading], speed: SummaryDemo.Speed) -> some View {
         let rows = CGFloat(readings.count)
         let used = rows * 36.4 + (showsNetwork ? 13.13 : 0)
         let gaps = max(1, rows + (showsNetwork ? 1 : 0) - 1)
-        let spacing = max(0, (134 - used) / gaps)
+        let spacing = max(0, (134 - captionRoom - used) / gaps)
         return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: spacing) {
             ForEach(Array(readings.enumerated()), id: \.offset) { index, reading in
                 GridRow(alignment: .center) {
@@ -88,8 +185,8 @@ struct SystemSummaryWidget: View {
         .monospacedDigit()
         .environment(\.layoutDirection, .leftToRight)
         .padding(16)
-        .padding(.bottom, 4)
-        .frame(width: 360, height: 170, alignment: .topLeading)
+        .padding(.bottom, 4 + captionRoom)
+        .frame(width: HomeLayout.design(of: .medium).width, height: HomeLayout.design(of: .medium).height, alignment: .topLeading)
     }
 
     private func head(_ reading: SlotReading, sizer: Bool) -> some View {
@@ -169,12 +266,7 @@ struct SystemSummaryWidget: View {
         .frame(height: 13.13)
     }
 
-    private var secondaryInk: Color {
-        if contrast == .increased {
-            return light ? SummaryColor.color(0x3C, 0x3C, 0x43) : SummaryColor.color(0xEB, 0xEB, 0xF5)
-        }
-        return light ? SummaryColor.color(0x6C, 0x6C, 0x70) : SummaryColor.color(0x8E, 0x8E, 0x93)
-    }
+    private var secondaryInk: Color { .secondary }
 
     private var trackColor: Color {
         light ? Color.black.opacity(0.07) : Color.white.opacity(0.12)
@@ -219,12 +311,26 @@ struct SystemSummaryWidget: View {
         guard let client else { return }
         var state = SystemLive(columns: Self.columnCount)
         var seed = true
+        var everOk = false
+        var fails = 0
         var lastSpeed = Date.distantPast
         while !Task.isCancelled {
-            if let data = try? await client.widgetData(id: item.id, endpoint: "system", query: seed ? ["seed": "1"] : [:]),
-               let stats = try? JSONDecoder().decode(SystemStats.self, from: data) {
-                state.apply(stats, slots: slots, seed: seed)
-                seed = false
+            do throws(ServerError) {
+                let data = try await client.widgetData(id: item.id, endpoint: "system", query: seed ? ["seed": "1"] : [:])
+                if let stats = try? JSONDecoder().decode(SystemStats.self, from: data) {
+                    state.apply(stats, slots: slots, seed: seed)
+                    link = stats.link
+                    seed = false
+                    everOk = true
+                    fails = 0
+                    failure = nil
+                } else {
+                    fails += 1
+                    if !everOk || fails >= 2 { failure = WidgetFailure(kind: "upstream") }
+                }
+            } catch {
+                fails += 1
+                if !Task.isCancelled && (!everOk || fails >= 2) { failure = WidgetFailure(error) }
             }
             if showsNetwork, Date().timeIntervalSince(lastSpeed) >= 60,
                let data = try? await client.widgetData(id: item.id, endpoint: "speed"),
@@ -234,7 +340,7 @@ struct SystemSummaryWidget: View {
                 state.speedFailed = speed.failed == true
                 lastSpeed = Date()
             }
-            live = state
+            if everOk { live = state }
             try? await Task.sleep(for: refresh)
         }
     }
@@ -255,6 +361,12 @@ struct SystemSummaryWidget: View {
         return SlotReading(type: slot.type, label: label, rgb: slot.rgb, value: latest,
                            text: Self.valueText(slot.type, latest), secondValue: nil,
                            history: history, scale: SummaryScale.for(slot.type, history))
+    }
+
+    private func placeholderReading(for slot: SummarySlot) -> SlotReading {
+        SlotReading(type: slot.type, label: SummaryDemo.label(slot.type), rgb: slot.rgb, value: nil,
+                    text: Self.valueText("cpu", 50), secondValue: nil,
+                    history: Array(repeating: nil, count: Self.columnCount), scale: .percent)
     }
 
     private func reading(for slot: SummarySlot, at tick: TimeInterval) -> SlotReading {
@@ -309,7 +421,11 @@ struct SystemSummaryWidget: View {
     private static func valueText(_ type: String, _ value: Double?) -> String {
         guard let value else { return "\u{2014}" }
         switch type {
-        case "temp": return WidgetText.number(Int(value.rounded(.toNearestOrAwayFromZero))) + "\u{00B0}"
+        case "temp":
+            let style = Measurement<UnitTemperature>.FormatStyle(
+                width: .abbreviated, locale: AppLanguage.numberLocale, usage: .asProvided, hidesScaleName: false,
+                numberFormatStyle: FloatingPointFormatStyle<Double>(locale: AppLanguage.numberLocale).precision(.fractionLength(0)))
+            return Measurement(value: value.rounded(.toNearestOrAwayFromZero), unit: UnitTemperature.celsius).formatted(style)
         case "procs": return WidgetText.number(Int(value.rounded(.toNearestOrAwayFromZero)))
         default:
             return (min(value, 100) / 100).formatted(
@@ -622,6 +738,7 @@ nonisolated private struct SystemStats: Decodable, Sendable {
     let temps: [String: Double]?
     let disks: [Disk]?
     let history: Past?
+    let link: String?
 }
 
 nonisolated private struct SpeedStats: Decodable, Sendable {

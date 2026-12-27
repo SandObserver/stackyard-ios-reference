@@ -7,6 +7,7 @@ struct GitHubWidget: View {
     let item: Item
 
     @Environment(\.serverClient) private var client
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var data: GitData?
     @State private var failure: WidgetFailure?
 
@@ -18,35 +19,48 @@ struct GitHubWidget: View {
         let design = HomeLayout.design(of: size)
         Group {
             if contributions {
-                ContributionsView(size: size, data: data, failure: failure)
+                ContributionsView(size: size, data: data, failure: failure, loading: loading)
             } else {
                 PullRequestsView(
                     size: size,
-                    data: data,
+                    data: data ?? (loading ? GitData.placeholder : nil),
                     failure: failure,
+                    loading: loading,
                     user: config["githubUser"]?.stringValue ?? "",
                     gitlab: config["githubService"]?.stringValue == "gitlab"
                 )
             }
         }
         .frame(width: design.width, height: design.height)
-        .task(id: client?.baseURL) { await poll() }
+        .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
     }
+
+    private var loading: Bool { data == nil && failure == nil }
 
     private func poll() async {
         guard let client else {
             data = GitData.demo()
             return
         }
+        var everOk = false
+        var fails = 0
         while !Task.isCancelled {
             do throws(ServerError) {
                 let raw = try await client.widgetData(id: item.id, endpoint: "data")
                 if let value = try? JSONDecoder().decode(JSONValue.self, from: raw) {
                     data = GitData(value)
                     failure = nil
+                    everOk = true
+                    fails = 0
                 }
             } catch {
-                if data == nil { failure = WidgetFailure(error) }
+                fails += 1
+                if demoWidgetData {
+                    data = GitData.demo()
+                    failure = nil
+                } else if !everOk || fails >= (contributions ? 1 : 2) {
+                    failure = WidgetFailure(error)
+                }
             }
             try? await Task.sleep(for: .seconds(contributions ? 300 : 60))
         }
@@ -101,6 +115,14 @@ nonisolated struct GitData: Sendable {
 
     private init() {}
 
+    /// Stands in for the list while the first reply loads. Shown only redacted.
+    static let placeholder: GitData = {
+        var g = GitData()
+        g.total = 12
+        g.items = (1...4).map { PullRequest(number: $0, title: String(repeating: "x", count: 22 + $0 * 3), repo: "xxxxxxxx/xxxxxxxx", url: nil) }
+        return g
+    }()
+
     /// The web's demo: a seeded calendar that ends today.
     static func demo() -> GitData {
         var g = GitData()
@@ -154,14 +176,10 @@ nonisolated struct GitData: Sendable {
 /// Shared colours and type for both views.
 private struct GitInk {
     let dark: Bool
-    let more: Bool
 
-    var background: Color { dark ? hex(0x1C1C1E) : .white }
-    var primary: Color { dark ? .white : .black }
-    var secondary: Color {
-        if more { return dark ? hex(0xEBEBF5) : hex(0x3C3C43) }
-        return dark ? hex(0x8E8E93) : hex(0x6C6C70)
-    }
+    var background: Color { Color(.secondarySystemGroupedBackground) }
+    var primary: Color { .primary }
+    var secondary: Color { .secondary }
 }
 
 /// The head: a 14 pt label, then the figure and its 14 pt line.
@@ -255,21 +273,21 @@ private struct PullRequestsView: View {
     let size: WidgetSize
     let data: GitData?
     let failure: WidgetFailure?
+    let loading: Bool
     let user: String
     let gitlab: Bool
 
     @Environment(\.layoutDirection) private var direction
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
 
     private var rows: Int { size == .small ? 0 : size == .medium ? 3 : 4 }
     private var noun: String { gitlab ? WidgetText.t("github", "ui.mergeRequests") : WidgetText.t("github", "ui.pullRequests") }
     private var numberSize: CGFloat { size == .small ? 44 : size == .medium ? 40 : 50 }
 
     var body: some View {
-        let ink = GitInk(dark: colorScheme == .dark, more: contrast == .increased)
+        let ink = GitInk(dark: colorScheme == .dark)
         let design = HomeLayout.design(of: size)
-        let inner = design.width - 40
+        let inner = design.width - 32
         VStack(spacing: 4) {
             Group {
                 if size == .medium {
@@ -287,12 +305,13 @@ private struct PullRequestsView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .opacity(failure == nil ? 1 : 0.5)
+            .redacted(reason: loading ? .placeholder : [])
+            .allowsHitTesting(!loading)
+            .opacity(failure == nil ? 1 : data == nil ? 0 : 0.5)
             .saturation(failure == nil ? 1 : 0.1)
             if let failure { WidgetFailureCaption(failure: failure) }
         }
-        .padding(.vertical, 18)
-        .padding(.horizontal, 20)
+        .padding(16)
         .background(ink.background)
     }
 
@@ -304,7 +323,8 @@ private struct PullRequestsView: View {
 
     private func head(_ ink: GitInk, width: CGFloat, spread: Bool) -> some View {
         let total = data.map { WidgetText.number($0.total) } ?? "\u{2014}"
-        return GitLink(url: data?.allURL, spoken: "\(noun), \(total) \(filterLine), \(WidgetText.t("github", "ui.viewAll"))", dark: ink.dark) {
+        let spoken = loading ? String(localized: "Loading") : "\(noun), \(total) \(filterLine), \(WidgetText.t("github", "ui.viewAll"))"
+        return GitLink(url: data?.allURL, spoken: spoken, dark: ink.dark) {
             GitHead(label: noun, figure: total, sub: data == nil ? "" : filterLine, numberSize: numberSize,
                     spread: spread, subLines: 2, width: width, ink: ink)
                 .frame(maxHeight: spread ? .infinity : nil, alignment: .topLeading)
@@ -350,6 +370,7 @@ private struct PullRequestsView: View {
             }
             .frame(width: width, alignment: .leading)
             .frame(maxHeight: size == .medium ? .infinity : nil, alignment: size == .medium ? .center : .top)
+            .accessibilityHidden(loading)
         }
     }
 }
@@ -358,9 +379,10 @@ private struct ContributionsView: View {
     let size: WidgetSize
     let data: GitData?
     let failure: WidgetFailure?
+    let loading: Bool
 
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.layoutDirection) private var direction
     @State private var marked: GitData.Day?
     @State private var markedAt: CGRect = .zero
     @State private var settle: Task<Void, Never>?
@@ -371,11 +393,12 @@ private struct ContributionsView: View {
     private var gap: CGFloat { size == .medium ? 3 : 2 }
 
     var body: some View {
-        let ink = GitInk(dark: colorScheme == .dark, more: contrast == .increased)
+        let ink = GitInk(dark: colorScheme == .dark)
         let design = HomeLayout.design(of: size)
-        let inner = design.width - 40
-        let total = data.map { WidgetText.number($0.total) } ?? "\u{2014}"
-        let spoken = data == nil ? WidgetText.t("github", "view.contributions.label")
+        let inner = design.width - 32
+        let total = data.map { WidgetText.number($0.total) } ?? (loading ? WidgetText.number(1234) : "\u{2014}")
+        let spoken = loading ? String(localized: "Loading")
+            : data == nil ? failure?.line ?? WidgetText.t("github", "view.contributions.label")
             : failure?.line ?? WidgetText.t("github", "ui.contributionsAria", ["total": total])
         VStack(spacing: 4) {
             GitLink(url: data?.profileURL, spoken: spoken, dark: ink.dark) {
@@ -396,15 +419,20 @@ private struct ContributionsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .opacity(failure == nil ? 1 : 0.5)
+            .redacted(reason: loading ? .placeholder : [])
+            .allowsHitTesting(!loading)
+            .opacity(failure == nil ? 1 : data == nil ? 0 : 0.5)
             .saturation(failure == nil ? 1 : 0.1)
             if let failure { WidgetFailureCaption(failure: failure) }
         }
-        .padding(.vertical, 18)
-        .padding(.horizontal, 20)
+        .padding(16)
         .background(ink.background)
         .coordinateSpace(.named("widget"))
-        .overlay(alignment: .topLeading) { tip(ink, in: design) }
+        .overlay(alignment: .topLeading) {
+            tip(ink, in: design)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.layoutDirection, .leftToRight)
+        }
     }
 
     private func head(_ ink: GitInk, _ total: String, width: CGFloat, spread: Bool) -> some View {
@@ -526,12 +554,13 @@ private struct ContributionsView: View {
         let step = cell + gap
         let bandH = 7 * cell + 6 * gap + 14
         let b = Int(p.y / bandH)
-        let c = Int(p.x / step)
+        let shownCol = Int(p.x / step)
+        let c = direction == .rightToLeft ? grid.cols - 1 - shownCol : shownCol
         let r = Int((p.y - CGFloat(b) * bandH) / step)
-        guard b >= 0, b < grid.bands, c >= 0, c < grid.cols, r >= 0, r < 7 else { marked = nil; return }
+        guard b >= 0, b < grid.bands, shownCol >= 0, shownCol < grid.cols, r >= 0, r < 7 else { marked = nil; return }
         if case .day(let d, _) = cols[b * grid.cols + c][r] {
             marked = d
-            markedAt = CGRect(x: plotFrame.minX + CGFloat(c) * step, y: plotFrame.minY + CGFloat(b) * bandH + CGFloat(r) * step,
+            markedAt = CGRect(x: plotFrame.minX + CGFloat(shownCol) * step, y: plotFrame.minY + CGFloat(b) * bandH + CGFloat(r) * step,
                               width: cell, height: cell)
         } else {
             marked = nil
@@ -549,7 +578,8 @@ private struct ContributionsView: View {
             Text(text)
                 .font(.system(size: 12, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(ink.dark ? Color.white : .black)
+                .foregroundStyle(.primary)
+                .environment(\.layoutDirection, direction)
                 .padding(.horizontal, 8)
                 .frame(height: h)
                 .background(ink.dark ? hex(0x3A3A3C) : .white, in: .rect(cornerRadius: 8))

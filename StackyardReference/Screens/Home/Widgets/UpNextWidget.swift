@@ -10,6 +10,7 @@ struct UpNextWidget: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.openURL) private var openURL
+    @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var data: UpNextData?
     @State private var failure: WidgetFailure?
 
@@ -32,7 +33,11 @@ struct UpNextWidget: View {
     }
 
     @ViewBuilder private func content(now: Date, design: (width: Double, height: Double)) -> some View {
-        let list = Array((data?.visible(now) ?? []).prefix(count))
+        let demo = self.data == nil && (client == nil || demoWidgetData)
+        let data: UpNextData? = demo ? UpNextData.demo() : self.data
+        let failure: WidgetFailure? = demo ? nil : self.failure
+        let pending = data == nil
+        let list = Array((data ?? UpNextData.demo()).visible(now).prefix(count))
         let missing = data?.missing ?? []
         let capped = (!missing.isEmpty && !list.isEmpty) || failure != nil
         let rowH = (design.height - 32) / Double(count)
@@ -53,15 +58,18 @@ struct UpNextWidget: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
-                        rowView(row, gutter: gutter)
+                        rowView(row, gutter: gutter, placeholder: pending)
                             .frame(height: rowH)
                             .opacity(capped && i == rows.count - 1 && rows.count == count ? 0 : 1)
                     }
                     Spacer(minLength: 0)
                 }
                 .padding(16)
-                .opacity(failure != nil && data != nil ? 0.5 : 1)
-                .saturation(failure != nil && data != nil ? 0.1 : 1)
+                .redacted(reason: pending ? .placeholder : [])
+                .disabled(pending)
+                .accessibilityHidden(pending)
+                .opacity(failure != nil && !pending ? 0.5 : 1)
+                .saturation(failure != nil && !pending ? 0.1 : 1)
             }
             if let failure {
                 WidgetFailureCaption(failure: failure)
@@ -82,12 +90,12 @@ struct UpNextWidget: View {
         .accessibilityLabel(WidgetText.t("upnext", "widget.label"))
     }
 
-    private func rowView(_ row: UpNextRow, gutter: CGFloat) -> some View {
+    private func rowView(_ row: UpNextRow, gutter: CGFloat, placeholder: Bool) -> some View {
         let label = HStack(spacing: 9) {
             VStack(alignment: .trailing, spacing: 0) {
                 Text(row.top)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(row.today ? (dark ? hex(0xFF4245) : hex(0xD70015)) : (dark ? Color.white : .black))
+                    .foregroundStyle(row.today ? (dark ? hex(0xFF4245) : hex(0xD70015)) : Color(.label))
                     .frame(height: 13 * 1.2)
                 Text(row.bottom)
                     .font(.system(size: 11, weight: .medium))
@@ -98,13 +106,13 @@ struct UpNextWidget: View {
             .lineLimit(1)
             .frame(width: gutter, alignment: .trailing)
             RoundedRectangle(cornerRadius: 2)
-                .fill(barColour(row.kind))
+                .fill(placeholder ? Color(.quaternaryLabel) : barColour(row.kind))
                 .frame(width: 3)
                 .padding(.vertical, 7)
             VStack(alignment: .leading, spacing: 0) {
                 Text(row.title)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(dark ? Color.white : .black)
+                    .foregroundStyle(Color(.label))
                     .autoDirection(row.title)
                     .frame(height: 18)
                 detailLine(row)
@@ -120,7 +128,7 @@ struct UpNextWidget: View {
         return Button {
             if let s = row.link, let url = URL(string: s) { openURL(url) }
         } label: { label }
-            .buttonStyle(RowPress(dark: dark))
+            .buttonStyle(RowPress())
             .disabled(row.link == nil)
             .padding(.horizontal, -8)
             .accessibilityLabel(WidgetText.t("upnext", "ui.sayItem", ["title": row.title, "detail": row.detail, "when": "\(row.top) \(row.bottom)"]))
@@ -144,13 +152,14 @@ struct UpNextWidget: View {
         switch kind {
         case "film": dark ? hex(0xFFD600) : hex(0xB25000)
         case "album": dark ? hex(0x30D158) : hex(0x248A3D)
-        default: dark ? hex(0x0091FF) : hex(0x0088FF)
+        default: Color(.systemBlue)
         }
     }
 
     private func poll() async {
         guard let client else {
-            data = .demo()
+            data = nil
+            failure = nil
             return
         }
         while !Task.isCancelled {
@@ -169,13 +178,12 @@ struct UpNextWidget: View {
 }
 
 private struct RowPress: ButtonStyle {
-    let dark: Bool
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(.rect)
             .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(dark ? Color.white.opacity(0.08) : hex(0x3C3C43).opacity(0.08))
+                ContainerRelativeShape()
+                    .fill(Color(.label).opacity(0.08))
                     .opacity(configuration.isPressed ? 1 : 0)
                     .animation(.linear(duration: 0.12), value: configuration.isPressed)
             )

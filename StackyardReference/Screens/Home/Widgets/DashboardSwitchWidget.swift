@@ -7,17 +7,20 @@ struct DashboardSwitchWidget: View {
     @Environment(\.openURL) private var openURL
 
     fileprivate static let side: CGFloat = 170
-    private static let padX: CGFloat = 16
     private static let railTop: CGFloat = 50
     private static let railBottom: CGFloat = 79
-    private static let capacity = 2
+
+    private var small: Bool { item.widgetSize == .small }
+    private var width: CGFloat { small ? Self.side : 360 }
+    private var padX: CGFloat { small ? 16 : 18 }
+    private var capacity: Int { small ? 2 : 5 }
 
     private var slots: [KeychainSlot] {
         let rows = item.raw[path: ["widgetConfig", "keychains"]]?.arrayValue ?? []
         var seen: Set<String> = []
         var out: [KeychainSlot] = []
         for row in rows {
-            if out.count >= Self.capacity { break }
+            if out.count >= capacity { break }
             guard let fields = row.objectValue,
                   let href = KeychainModel.normalizeURL(fields["url"]?.stringValue ?? ""),
                   !seen.contains(href)
@@ -42,7 +45,8 @@ struct DashboardSwitchWidget: View {
 
     var body: some View {
         let slots = slots
-        let innerW = Self.side - 2 * Self.padX
+        let width = width
+        let innerW = width - 2 * padX
         let cellW = slots.isEmpty ? innerW : innerW / CGFloat(slots.count)
         ZStack(alignment: .topLeading) {
             rail
@@ -51,7 +55,8 @@ struct DashboardSwitchWidget: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(dark ? Color.white.opacity(0.6) : Color.black.opacity(0.62))
                     .multilineTextAlignment(.center)
-                    .frame(width: Self.side, height: Self.side)
+                    .padding(.horizontal, 14)
+                    .frame(width: width, height: Self.side)
             }
             ForEach(slots) { slot in
                 Button {
@@ -63,10 +68,10 @@ struct DashboardSwitchWidget: View {
                 }
                 .buttonStyle(KeychainButtonStyle(slot: slot, cellW: cellW, dark: dark))
                 .accessibilityLabel(WidgetText.t("dashboard-switch", "ui.switchTo", ["name": slot.name]))
-                .offset(x: Self.padX + cellW * CGFloat(slot.index))
+                .offset(x: padX + cellW * CGFloat(slot.index))
             }
         }
-        .frame(width: Self.side, height: Self.side, alignment: .topLeading)
+        .frame(width: width, height: Self.side, alignment: .topLeading)
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WidgetText.t("dashboard-switch", "ui.switcher"))
@@ -78,7 +83,7 @@ struct DashboardSwitchWidget: View {
         return shape
             .fill(dark ? Color.white.opacity(0.07) : Color.black.opacity(0.07))
             .overlay(shape.strokeBorder(dark ? Color.white.opacity(0.10) : Color.black.opacity(0.14), lineWidth: 1).padding(-0.5))
-            .frame(width: Self.side - 16, height: height)
+            .frame(width: width - 16, height: height)
             .offset(x: 8, y: Self.railTop)
             .accessibilityHidden(true)
     }

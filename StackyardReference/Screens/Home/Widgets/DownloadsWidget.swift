@@ -10,7 +10,6 @@ struct DownloadsWidget: View {
 
     @Environment(\.serverClient) private var client
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.layoutDirection) private var direction
@@ -32,7 +31,7 @@ struct DownloadsWidget: View {
     private var leftMode: Bool { item.raw["widgetConfig"]?.objectValue?["headerShows"]?.stringValue == "left" }
     private var rtl: Bool { direction == .rightToLeft }
     private var geom: Geom { Geom(medium: medium, width: HomeLayout.design(of: item.widgetSize).width, rtl: rtl) }
-    private var ink: Ink { Ink(light: light, more: contrast == .increased) }
+    private var ink: Ink { Ink(light: light) }
 
     var body: some View {
         let design = HomeLayout.design(of: item.widgetSize)
@@ -54,9 +53,8 @@ struct DownloadsWidget: View {
             }
             .environment(\.layoutDirection, .leftToRight)
             header(head)
-                .padding(.leading, 18)
-                .padding(.trailing, 14)
-                .padding(.top, 15)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
             if items.count > geom.per { pager(items) }
         }
         .frame(width: design.width, height: design.height, alignment: .topLeading)
@@ -184,7 +182,7 @@ struct DownloadsWidget: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(failure?.line ?? h.map { Fmt.plain($0.spoken) } ?? "")
+        .accessibilityLabel(failure?.line ?? h.map { Fmt.plain($0.spoken) } ?? String(localized: "Loading"))
         .accessibilityAddTraits(.isHeader)
     }
 
@@ -301,6 +299,7 @@ struct DownloadsWidget: View {
         if preset != nil { return }
         guard let client else { show(DownloadData.demo(now: Date())); return }
         var everOk = false
+        var fails = 0
         while !Task.isCancelled {
             do throws(ServerError) {
                 let raw = try await client.widgetData(id: item.id, endpoint: nil)
@@ -308,12 +307,14 @@ struct DownloadsWidget: View {
                     show(DownloadData(o))
                     failure = nil
                     everOk = true
+                    fails = 0
                 }
             } catch {
+                fails += 1
                 if demoWidgetData {
                     show(DownloadData.demo(now: Date()))
                     failure = nil
-                } else if !everOk {
+                } else if !everOk || fails >= 2 {
                     if data == nil { leftover = Leftover.roll(seed: Int(Date().timeIntervalSince1970)) }
                     failure = WidgetFailure(error)
                 }
@@ -372,11 +373,10 @@ private struct Geom {
 
 private struct Ink {
     let light: Bool
-    let more: Bool
-    var text: Color { light ? .black : .white }
-    var sub: Color { more ? (light ? hex(0x3C3C43) : hex(0xEBEBF5)) : (light ? hex(0x6C6C70) : hex(0xEBEBF5, 0.7)) }
-    var plate: Color { light ? .white : hex(0x1C1C1E) }
-    var run: Color { light ? hex(0x0088FF) : hex(0x0091FF) }
+    var text: Color { .primary }
+    var sub: Color { .secondary }
+    var plate: Color { Color(.secondarySystemGroupedBackground) }
+    var run: Color { Color(.systemBlue) }
     var stall: Color { light ? hex(0xB25000) : hex(0xFFD600) }
     var error: Color { light ? hex(0xD70015) : hex(0xFF4245) }
     var done: Color { light ? hex(0x248A3D) : hex(0x30D158) }

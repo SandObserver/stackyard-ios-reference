@@ -7,7 +7,6 @@ struct DiskHealthWidget: View {
     var preset: [String: JSONValue]? = nil
 
     @Environment(\.serverClient) private var client
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.layoutDirection) private var direction
@@ -26,7 +25,7 @@ struct DiskHealthWidget: View {
 
     private var medium: Bool { item.widgetSize != .small }
     private var bayCount: Int { medium ? 10 : 4 }
-    private var more: Bool { contrast == .increased }
+    private var stale: Bool { failure != nil && data != nil }
 
     var body: some View {
         let design = HomeLayout.design(of: item.widgetSize)
@@ -34,8 +33,16 @@ struct DiskHealthWidget: View {
         let failed = bays.enumerated().compactMap { i, d in d.map { $0.failed ? i + 1 : nil } ?? nil }
         ZStack(alignment: .topLeading) {
             panel(bays, failed: failed, width: design.width)
-                .opacity(failure != nil && data == nil ? 0.5 : 1)
-            if let failure, data == nil {
+                .opacity(failure != nil ? 0.5 : 1)
+                .saturation(stale ? 0.1 : 1)
+            if let failure, data != nil {
+                WidgetFailureCaption(failure: failure)
+                    .lineLimit(1)
+                    .padding(.leading, 18)
+                    .padding(.trailing, 58)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            } else if let failure, data == nil {
                 WidgetFailureCaption(failure: failure)
                     .padding(.horizontal, 14)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -64,12 +71,14 @@ struct DiskHealthWidget: View {
         HStack(alignment: .top, spacing: 8) {
             VStack(spacing: 0) {
                 enclosure(bays)
-                if failed.isEmpty {
+                if stale {
+                    Color.clear.frame(height: 16)
+                } else if failed.isEmpty {
                     HStack(spacing: 0) {
                         ForEach(0..<bayCount, id: \.self) { i in
                             Text(WidgetText.number(i + 1))
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(more ? hex(0xEBEBF5) : .white.opacity(0.5))
+                                .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity)
                         }
                     }
@@ -107,8 +116,8 @@ struct DiskHealthWidget: View {
             ForEach(0..<bayCount, id: \.self) { i in bay(bays[i], index: i) }
         }
         .padding(medium ? 2 : 1.5)
-        .background(hex(0x1C1C1E), in: .rect(cornerRadius: 10))
-        .background(hex(0x1C1C1E), in: .rect(cornerRadius: 12).inset(by: -2))
+        .background(hex(0x1C1C1E), in: ContainerRelativeShape())
+        .background(hex(0x1C1C1E), in: ContainerRelativeShape().inset(by: -2))
         .frame(maxHeight: .infinity)
     }
 
@@ -134,7 +143,8 @@ struct DiskHealthWidget: View {
                 Text(d.shortName)
                     .font(.system(size: 11, weight: .medium))
                     .kerning(0.88)
-                    .foregroundStyle(more ? hex(0xEBEBF5) : .white.opacity(d.unread ? 0.5 : 0.62))
+                    .foregroundStyle(.secondary)
+                    .opacity(d.unread ? 0.8 : 1)
                     .lineLimit(1)
                     .fixedSize()
                     .rotationEffect(.degrees(90))
@@ -239,7 +249,7 @@ struct DiskHealthWidget: View {
             ForEach(d.unread ? [WidgetText.t("disk-health", "ui.notReporting")] : d.metaLines, id: \.self) { line in
                 Text(line)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(more ? hex(0xEBEBF5) : .white.opacity(0.62))
+                    .foregroundStyle(.secondary)
                     .padding(.leading, 13)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -306,6 +316,7 @@ struct DiskHealthWidget: View {
         if preset != nil { return }
         guard let client else { data = DiskData.demo; return }
         var everOk = false
+        var fails = 0
         while !Task.isCancelled {
             do throws(ServerError) {
                 let raw = try await client.widgetData(id: item.id, endpoint: "disk-health")
@@ -313,12 +324,14 @@ struct DiskHealthWidget: View {
                     data = DiskData(o)
                     failure = nil
                     everOk = true
+                    fails = 0
                 }
             } catch {
+                fails += 1
                 if demoWidgetData {
                     data = DiskData.demo
                     failure = nil
-                } else if !everOk {
+                } else if !everOk || fails >= 2 {
                     failure = WidgetFailure(error)
                 }
             }
@@ -360,7 +373,7 @@ nonisolated private struct DiskData: Sendable {
             var parts: [String] = []
             if free == nil, let cap = capacityText { parts.append(cap) }
             parts.append(statusText)
-            if let temp { parts.append(WidgetText.number(temp) + "°C") }
+            if let temp { parts.append(DiskData.temperature(temp)) }
             let meta = parts.reduce("") { text, part in
                 text.isEmpty ? part : WidgetText.t("disk-health", "ui.joined", ["text": text, "part": part])
             }
@@ -399,6 +412,13 @@ nonisolated private struct DiskData: Sendable {
             width: .abbreviated, locale: AppLanguage.numberLocale, usage: .asProvided,
             numberFormatStyle: FloatingPointFormatStyle<Double>(locale: AppLanguage.numberLocale).precision(.fractionLength(0...digits)))
         return Measurement(value: value, unit: tb ? UnitInformationStorage.terabytes : .gigabytes).formatted(style)
+    }
+
+    static func temperature(_ celsius: Double) -> String {
+        let style = Measurement<UnitTemperature>.FormatStyle(
+            width: .abbreviated, locale: AppLanguage.numberLocale, usage: .asProvided, hidesScaleName: false,
+            numberFormatStyle: FloatingPointFormatStyle<Double>(locale: AppLanguage.numberLocale).precision(.fractionLength(0...1)))
+        return Measurement(value: celsius, unit: UnitTemperature.celsius).formatted(style)
     }
 
     static let demo = DiskData([
