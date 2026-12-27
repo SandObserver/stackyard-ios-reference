@@ -6,6 +6,7 @@ struct ItemIcon: View {
     let item: Item
     var fixedSide: CGFloat?
     var cornerRatio: CGFloat = 0.225
+    var finished = false
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
     @Environment(\.iconLoader) private var loader
     @Environment(\.colorScheme) private var colorScheme
@@ -53,7 +54,12 @@ struct ItemIcon: View {
     @ViewBuilder private var plate: some View {
         let shape = RoundedRectangle(cornerRadius: side * cornerRatio, style: .continuous)
         if !clear {
-            shape.fill(background)
+            if finished && item.color != "clear" {
+                PlateFinish(fill: background, corner: side * cornerRatio,
+                            hairline: colorScheme == .light && item.color == nil && !item.isSystem)
+            } else {
+                shape.fill(background)
+            }
         } else if onGlass {
             shape.fill(.regularMaterial.opacity(glass))
                 .overlay { shape.fill(colorScheme == .dark

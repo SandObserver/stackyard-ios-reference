@@ -152,7 +152,7 @@ struct AppTile: View {
             }
         } label: {
             VStack(spacing: 4) {
-                ItemIcon(item: item, fixedSide: iconSide, cornerRatio: homeIconCorner)
+                ItemIcon(item: item, fixedSide: iconSide, cornerRatio: homeIconCorner, finished: true)
                     .overlay(alignment: .topTrailing) {
                         if let badge = store.badge(for: item) { TileBadge(visual: badge) }
                     }
