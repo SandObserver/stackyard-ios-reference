@@ -99,7 +99,7 @@ struct TileBadge: View {
             .font(.system(size: 16 * sc, weight: .medium))
             .monospacedDigit()
             .lineLimit(1)
-            .foregroundStyle(BadgePalette.needsDarkInk(hex) ? Color(hex: "#1C1C1E")! : .white)
+            .foregroundStyle(BadgePalette.ink(on: hex))
             .padding(.horizontal, visual.text.isEmpty ? 0 : 7 * sc)
             .frame(minWidth: 24 * sc, minHeight: 24 * sc, maxHeight: 24 * sc)
             .background(Color(hex: hex) ?? .blue, in: Capsule())
@@ -130,15 +130,26 @@ nonisolated enum BadgePalette {
         }
     }
 
-    /// White unless white fails 4.5:1 on the fill, as the web decides.
-    static func needsDarkInk(_ hex: String) -> Bool {
+    /// White if it reaches 4.5:1 on the fill, as the web decides. Otherwise
+    /// #1C1C1E, or black where #1C1C1E falls short.
+    static func ink(on hex: String) -> Color {
+        guard let fill = luminance(hex) else { return .white }
+        if ratio(1, fill) >= 4.5 { return .white }
+        let graphite = luminance("#1C1C1E") ?? 0
+        return ratio(graphite, fill) >= 4.5 ? Color(red: 0x1C / 255, green: 0x1C / 255, blue: 0x1E / 255) : .black
+    }
+
+    private static func ratio(_ a: Double, _ b: Double) -> Double {
+        (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    private static func luminance(_ hex: String) -> Double? {
         let digits = String(hex.dropFirst())
-        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return false }
+        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return nil }
         func linear(_ shift: UInt32) -> Double {
             let channel = Double((value >> shift) & 0xFF) / 255
             return channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
         }
-        let luminance = 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
-        return 1.05 / (luminance + 0.05) < 4.5
+        return 0.2126 * linear(16) + 0.7152 * linear(8) + 0.0722 * linear(0)
     }
 }

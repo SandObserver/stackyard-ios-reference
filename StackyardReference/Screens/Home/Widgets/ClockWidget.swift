@@ -53,7 +53,7 @@ struct ClockWidget: View {
                 ? DateLabel(full: text.shortFullNoYear(minute.date), weekday: text.shortWeekday(minute.date), day: text.shortDateNoYear(minute.date))
                 : nil
             Group {
-                if onScreen {
+                if onScreen && !reduceMotion {
                     TimelineView(schedule) { timeline in
                         face(at: timeline.date, zone: zone, label: label)
                     }
@@ -68,14 +68,14 @@ struct ClockWidget: View {
     }
 
     private var unknown: some View {
-                Text(WidgetText.t("clock", "ui.unknownZone"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+        Text(WidgetText.t("clock", "ui.unknownZone"))
+            .font(.footnote)
+            .foregroundStyle(Color.accessibleSecondary)
     }
 
     private var schedule: PeriodicTimelineSchedule {
         let start = Date(timeIntervalSinceReferenceDate: Date.now.timeIntervalSinceReferenceDate.rounded(.down))
-        return .periodic(from: start, by: reduceMotion ? 1 : 0.066)
+        return .periodic(from: start, by: 0.066)
     }
 
     private func face(at date: Date, zone: TimeZone, label: DateLabel?) -> some View {
@@ -93,8 +93,9 @@ struct ClockWidget: View {
         )
         let dark = colorScheme == .dark
         let ink = contrast == .increased ? Color.black : Color.black.opacity(0.6)
+        let seconds = !reduceMotion
         return Canvas { context, _ in
-            Self.draw(in: &context, hands: hands, label: label, dark: dark, ink: ink)
+            Self.draw(in: &context, hands: hands, label: label, dark: dark, ink: ink, seconds: seconds)
         }
         .frame(width: 170, height: 170)
     }
@@ -141,7 +142,7 @@ extension ClockWidget {
         )
     }
 
-    nonisolated private static func draw(in context: inout GraphicsContext, hands: Hands, label: DateLabel?, dark: Bool, ink: Color) {
+    nonisolated private static func draw(in context: inout GraphicsContext, hands: Hands, label: DateLabel?, dark: Bool, ink: Color, seconds: Bool) {
         let v = viewBox
         let c = v / 2
         let dist = v * 0.085
@@ -177,13 +178,15 @@ extension ClockWidget {
             )
         }
 
-        let dateLines = label.map { layout($0, ink: ink, in: context) } ?? []
+        let plainLines = label.map { layout($0, ink: ink, in: context) } ?? []
+        let blackLines = label.map { layout($0, ink: .black, in: context) } ?? []
+        let whiteLines = label.map { layout($0, ink: .white, in: context) } ?? []
 
-        func date(clippedTo clip: Path?) {
-            guard !dateLines.isEmpty else { return }
+        func date(_ lines: [DateLine], clips: [Path] = []) {
+            guard !lines.isEmpty else { return }
             var layer = context
-            if let clip { layer.clip(to: clip) }
-            for line in dateLines {
+            for clip in clips { layer.clip(to: clip) }
+            for line in lines {
                 layer.draw(line.text, in: line.rect)
             }
         }
@@ -201,23 +204,27 @@ extension ClockWidget {
         let hour = disc(hands.hour, hourRadius)
         let second = disc(hands.second, secondRadius)
 
-        date(clippedTo: nil)
+        date(plainLines)
 
         fill(minute, minuteColor)
-        date(clippedTo: minute)
+        date(blackLines, clips: [minute])
         tick(hands.minute, minuteRadius)
 
         fill(hour, hourColor)
         fill(hour, minuteHourColor, clips: [minute])
-        date(clippedTo: hour)
+        date(blackLines, clips: [hour])
+        date(whiteLines, clips: [hour, minute])
         tick(hands.hour, hourRadius)
 
-        fill(second, secondColor)
-        fill(second, minuteSecondColor, clips: [minute])
-        fill(second, hourSecondColor, clips: [hour])
-        fill(second, allThreeColor, clips: [minute, hour])
-        date(clippedTo: second)
-        tick(hands.second, secondRadius)
+        if seconds {
+            fill(second, secondColor)
+            fill(second, minuteSecondColor, clips: [minute])
+            fill(second, hourSecondColor, clips: [hour])
+            fill(second, allThreeColor, clips: [minute, hour])
+            date(blackLines, clips: [second])
+            date(whiteLines, clips: [second, hour])
+            tick(hands.second, secondRadius)
+        }
 
         let dot = v * 0.022
         context.fill(Path(ellipseIn: CGRect(x: c - dot, y: c - dot, width: dot * 2, height: dot * 2)), with: .color(dotColor))

@@ -24,12 +24,13 @@ struct UpNextWidget: View {
         }
         .frame(width: design.width, height: design.height)
         .task(id: client?.baseURL) { await poll() }
+        .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("upnext", "widget.label") : item.label)
     }
 
     private var dark: Bool { colorScheme == .dark }
     private var secondary: Color {
         if contrast == .increased { return dark ? hex(0xEBEBF5) : hex(0x3C3C43) }
-        return dark ? hex(0x8E8E93) : hex(0x6C6C70)
+        return .accessibleSecondary
     }
 
     @ViewBuilder private func content(now: Date, design: (width: Double, height: Double)) -> some View {
@@ -45,16 +46,7 @@ struct UpNextWidget: View {
         let gutter = min(max(44, rows.map(\.gutterWidth).max() ?? 44), small ? 56 : 76)
         ZStack(alignment: .topLeading) {
             if data != nil && list.isEmpty && failure == nil {
-                Button {
-                    if let s = data?.calendar, let url = URL(string: s) { openURL(url) }
-                } label: {
-                    WidgetFailureCaption(glyph: nil, line: WidgetText.t("upnext", "ui.nothing", ["days": localiseDigits(String(data?.days ?? 90))]), center: true)
-                        .padding(.horizontal, 14)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .disabled(data?.calendar == nil)
+                nothing(data)
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
@@ -68,8 +60,7 @@ struct UpNextWidget: View {
                 .redacted(reason: pending ? .placeholder : [])
                 .disabled(pending)
                 .accessibilityHidden(pending)
-                .opacity(failure != nil && !pending ? 0.5 : 1)
-                .saturation(failure != nil && !pending ? 0.1 : 1)
+                .staleData(failure != nil && !pending)
             }
             if let failure {
                 WidgetFailureCaption(failure: failure)
@@ -90,7 +81,19 @@ struct UpNextWidget: View {
         .accessibilityLabel(WidgetText.t("upnext", "widget.label"))
     }
 
-    private func rowView(_ row: UpNextRow, gutter: CGFloat, placeholder: Bool) -> some View {
+    @ViewBuilder private func nothing(_ data: UpNextData?) -> some View {
+        let caption = WidgetFailureCaption(glyph: nil, line: WidgetText.t("upnext", "ui.nothing", ["days": localiseDigits(String(data?.days ?? 90))]), center: true)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if let s = data?.calendar, let url = URL(string: s) {
+            Button { openURL(url) } label: { caption.contentShape(.rect) }
+                .buttonStyle(.plain)
+        } else {
+            caption
+        }
+    }
+
+    @ViewBuilder private func rowView(_ row: UpNextRow, gutter: CGFloat, placeholder: Bool) -> some View {
         let label = HStack(spacing: 9) {
             VStack(alignment: .trailing, spacing: 0) {
                 Text(row.top)
@@ -125,14 +128,19 @@ struct UpNextWidget: View {
         }
         .padding(.horizontal, 8)
         .frame(maxHeight: .infinity)
-        return Button {
-            if let s = row.link, let url = URL(string: s) { openURL(url) }
-        } label: { label }
-            .buttonStyle(RowPress())
-            .disabled(row.link == nil)
-            .padding(.horizontal, -8)
-            .accessibilityLabel(WidgetText.t("upnext", "ui.sayItem", ["title": row.title, "detail": row.detail, "when": "\(row.top) \(row.bottom)"]))
-            .accessibilityAddTraits(row.link == nil ? [] : .isLink)
+        let spoken = WidgetText.t("upnext", "ui.sayItem", ["title": row.title, "detail": row.detail, "when": "\(row.top) \(row.bottom)"])
+        if let s = row.link, let url = URL(string: s) {
+            Button { openURL(url) } label: { label }
+                .buttonStyle(RowPress())
+                .padding(.horizontal, -8)
+                .accessibilityLabel(spoken)
+                .accessibilityAddTraits(.isLink)
+        } else {
+            label
+                .padding(.horizontal, -8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken)
+        }
     }
 
     /// The name keeps the lead text whole and is cut first, as the web's split line.

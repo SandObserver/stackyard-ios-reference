@@ -46,7 +46,7 @@ struct DashboardScreen: View {
                                 ItemRow(item: item, editing: $editing, actions: actions)
                             }
                         } footer: {
-                            Text("\(results.count) matches")
+                            Text("\(results.count) matches").foregroundStyle(Color.accessibleSecondary)
                         }
                     }
                 } else {
@@ -96,15 +96,7 @@ struct DashboardScreen: View {
     private func reorderableSection(_ title: String, items: [Item], footer: String?) -> some View {
         Section {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                ItemRow(item: item, editing: $editing, actions: actions)
-                    .accessibilityAction(named: "Move \(item.label) up") {
-                        guard index > 0 else { return }
-                        store.config.reorder(items, from: [index], to: index - 1)
-                    }
-                    .accessibilityAction(named: "Move \(item.label) down") {
-                        guard index < items.count - 1 else { return }
-                        store.config.reorder(items, from: [index], to: index + 2)
-                    }
+                ItemRow(item: item, editing: $editing, actions: actions, move: move(in: items, at: index))
             }
             .onMove { source, destination in
                 store.config.reorder(items, from: source, to: destination)
@@ -116,9 +108,20 @@ struct DashboardScreen: View {
             Text(title)
         } footer: {
             if let footer {
-                Text(footer)
+                Text(footer).foregroundStyle(Color.accessibleSecondary)
             }
         }
+    }
+
+    private func move(in items: [Item], at index: Int) -> RowMove {
+        var move = RowMove()
+        if index > 0 {
+            move.up = { store.config.reorder(items, from: [index], to: index - 1) }
+        }
+        if index < items.count - 1 {
+            move.down = { store.config.reorder(items, from: [index], to: index + 2) }
+        }
+        return move
     }
 }
 
@@ -151,8 +154,11 @@ struct ItemRow: View {
     let item: Item
     @Binding var editing: EditorTarget?
     let actions: RowActions
+    var move: RowMove?
     @Environment(ConfigStore.self) private var store
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var name: String { item.label.isEmpty ? String(localized: "Untitled") : item.label }
 
     var body: some View {
         Group {
@@ -184,6 +190,28 @@ struct ItemRow: View {
                 .tint(Color.swipeOrange)
             }
         }
+        .contextMenu { menu }
+        .accessibilityActions {
+            if let up = move?.up { Button("Move \(item.label) up", action: up) }
+            if let down = move?.down { Button("Move \(item.label) down", action: down) }
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        if let move {
+            RowMoveButtons(move: move)
+        }
+        if item.kind == .app, !item.isSystem {
+            Button { toggleDock() } label: {
+                Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), systemImage: item.isDocked ? "pin.slash" : "pin")
+            }
+        }
+        if item.kind == .app {
+            Button { actions.moving = item } label: { Label("Move to Folder", systemImage: "folder") }
+        }
+        if !item.isSystem {
+            Button(role: .destructive) { actions.deleting = item } label: { Label("Delete", systemImage: "trash") }
+        }
     }
 
     /// Puts the tile above the text at accessibility sizes, so long names and
@@ -195,11 +223,11 @@ struct ItemRow: View {
         return layout {
             ItemIcon(item: item)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.label.isEmpty ? String(localized: "Untitled") : item.label)
+                Text(name)
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.accessibleSecondary)
                 }
             }
         }
@@ -221,8 +249,10 @@ struct ItemRow: View {
     }
 
     private func toggleDock() {
+        let docking = !item.isDocked
         do {
-            try store.config.setDocked(item.id, !item.isDocked)
+            try store.config.setDocked(item.id, docking)
+            announce(docking ? String(localized: "Added \(name) to the Dock") : String(localized: "Removed \(name) from the Dock"))
         } catch {
             actions.dockFull = true
         }
@@ -252,7 +282,9 @@ private struct RowActionPresenters: ViewModifier {
                 presenting: actions.deleting
             ) { item in
                 Button("Delete", role: .destructive) {
+                    let name = item.label.isEmpty ? String(localized: "Untitled") : item.label
                     withAnimation { store.config.delete(item.id) }
+                    announce(String(localized: "Deleted \(name)"))
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { item in

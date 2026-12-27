@@ -31,7 +31,7 @@ struct BooksWidget: View {
 
     private var grey: Color {
         if contrast == .increased { return light ? hex(0x3C3C43) : hex(0xEBEBF5) }
-        return light ? hex(0x6C6C70) : hex(0x8E8E93)
+        return .accessibleSecondary
     }
 
     var body: some View {
@@ -40,6 +40,7 @@ struct BooksWidget: View {
         card(data ?? (demo ? BooksData.demo : nil), failure: demo ? nil : failure, width: design.width, height: design.height)
             .frame(width: design.width, height: design.height)
             .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+            .announcesFailure(demo ? nil : failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("books", "widget.label") : item.label)
     }
 
     // MARK: Layout
@@ -71,6 +72,8 @@ struct BooksWidget: View {
                     .frame(maxWidth: .infinity, minHeight: 16, maxHeight: 16, alignment: .leading)
                     .autoDirection(headText)
                     .redacted(reason: pending ? .placeholder : [])
+                    .accessibilityAddTraits(shelfLink.isEmpty ? [] : .isLink)
+                    .accessibilityAction { open(shelfLink) }
                 if empty {
                     WidgetFailureCaption(glyph: nil, line: WidgetText.t("books", "ui.noBooks"), center: true)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -80,8 +83,7 @@ struct BooksWidget: View {
                         .padding(.top, shelfCount > 1 ? 10 : 6)
                 }
             }
-            .opacity(stale ? 0.5 : 1)
-            .saturation(stale ? 0.1 : 1)
+            .staleData(stale)
             .accessibilityHidden(pending)
             if let failure {
                 WidgetFailureCaption(failure: failure)
@@ -92,6 +94,8 @@ struct BooksWidget: View {
                     .padding(.top, 8)
             } else if !empty {
                 foot(footBook)
+                    .contentShape(Rectangle().inset(by: -5))
+                    .onTapGesture { cycle(all, from: footBook) }
                     .padding(.top, 8)
             }
         }
@@ -225,7 +229,18 @@ struct BooksWidget: View {
             open(link)
             return
         }
-        pointed = b.id
+        point(b.id)
+    }
+
+    private func cycle(_ books: [Book], from shown: Book?) {
+        guard !books.isEmpty else { return }
+        let at = shown.flatMap { b in books.firstIndex { $0.id == b.id } }
+        let next = pointed == nil ? (at ?? 0) : ((at ?? -1) + 1) % books.count
+        point(books[next].id)
+    }
+
+    private func point(_ id: Book.ID) {
+        pointed = id
         settle?.cancel()
         settle = Task {
             try? await Task.sleep(for: .seconds(3))
@@ -284,7 +299,8 @@ struct BooksWidget: View {
         .animation(reduceMotion ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2), value: up)
         .rotationEffect(.degrees(lean ? (rtl ? 8 : -8) : 0), anchor: UnitPoint(x: rtl ? 1 : 0, y: 1))
         .padding(.leading, lean ? 10 : 0)
-        .contentShape(.rect)
+        .contentShape(Rectangle().inset(by: up ? -max(0, (24 - b.width) / 2) : 0))
+        .zIndex(up ? 1 : 0)
         .onTapGesture { pick(b, link: link) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(describe(b))
@@ -323,7 +339,7 @@ struct BooksWidget: View {
             Text(progress?.text ?? "")
                 .font(.system(size: 12, weight: .medium))
                 .monospacedDigit()
-                .foregroundStyle(progress?.done == true ? Color(.systemGreen) : grey)
+                .foregroundStyle(progress?.done == true ? Color.success : grey)
                 .lineLimit(1)
                 .fixedSize()
         }

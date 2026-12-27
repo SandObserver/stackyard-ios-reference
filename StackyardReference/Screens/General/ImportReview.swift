@@ -19,7 +19,7 @@ struct ImportReview: View {
             Form {
                 Section {
                 } footer: {
-                    Text(apps.isEmpty ? nothingText : String(localized: "Nothing already on your dashboard changes."))
+                    Text(apps.isEmpty ? nothingText : String(localized: "Nothing already on your dashboard changes.")).foregroundStyle(Color.accessibleSecondary)
                 }
                 if !apps.isEmpty {
                     Section("Apps to Add (\(apps.count))") {
@@ -62,7 +62,7 @@ struct ImportReview: View {
                     } header: {
                         Text("Self-Signed Certificates (\(insecure.count))")
                     } footer: {
-                        Text("Turn on only for a service on your own network that uses its own certificate.")
+                        Text("Turn on only for a service on your own network that uses its own certificate.").foregroundStyle(Color.accessibleSecondary)
                     }
                 }
                 if let problem {
@@ -97,7 +97,7 @@ struct ImportReview: View {
             if !detail.isEmpty {
                 Text(verbatim: detail)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.accessibleSecondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -112,7 +112,9 @@ struct ImportReview: View {
             guard let raw = value.objectValue else { continue }
             let item = Item(raw: raw)
             if taken.contains(item.id) {
-                problem = String(localized: "\(item.label) is already on the dashboard. Import again.")
+                let text = String(localized: "\(item.label) is already on the dashboard. Import again.")
+                problem = text
+                announce(text)
                 return
             }
             items.append(item)

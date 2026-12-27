@@ -103,11 +103,13 @@ struct ConfigTests {
     @Test func `changing the health check type clears the old target`() {
         var item = Item.new(.app)
         item.healthCheckEnabled = true
-        item.healthCheckKind = .ping
-        item.healthCheckTarget = "http://10.0.0.5:80"
-        item.healthCheckKind = .container
-        #expect(item.healthCheckTarget.isEmpty)
-        #expect(item.raw[path: ["monitoring", "healthcheck", "pingUrl"]] == nil)
+        item.writeHealthCheck(kind: .ping, container: "", ping: "http://10.0.0.5:80", guest: 0)
+        #expect(item.healthCheckKind == .ping)
+        item.writeHealthCheck(kind: .container, container: "sonarr", ping: "http://10.0.0.5:80", guest: 7)
+        #expect(item.healthCheckKind == .container)
+        #expect(item.healthCheckPing.isEmpty)
+        #expect(item.healthCheckContainer == "sonarr")
+        #expect(item.proxmoxGuest == 0)
     }
 
     @Test func `search matches labels across folders`() {

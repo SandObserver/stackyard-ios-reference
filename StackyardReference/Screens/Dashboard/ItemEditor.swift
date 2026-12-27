@@ -142,7 +142,7 @@ struct ItemEditor: View {
                     if !shown { draft.isDocked = false }
                 })
             } footer: {
-                Text("When hidden, open Settings from search or by its address.")
+                Text("When hidden, open Settings from search or by its address.").foregroundStyle(Color.accessibleSecondary)
             }
         } else {
             Section {
@@ -172,9 +172,7 @@ struct ItemEditor: View {
                 title: "URL",
                 text: optional($draft.href),
                 prompt: "https://app.example.com",
-                footer: (draft.href?.count ?? 0) > Item.urlMax
-                    ? "The URL can be at most \(Item.urlMax) characters."
-                    : hrefHasLogin ? "Anyone who can open the dashboard can read a username and password in this link. Remove them and sign in on the service's own page." : nil
+                footer: urlFooter
             )
 
             Section {
@@ -186,30 +184,32 @@ struct ItemEditor: View {
             } header: {
                 Text("Tile Color")
             } footer: {
-                Text("Auto follows Light and Dark mode.")
+                Text("Auto follows Light and Dark mode.").foregroundStyle(Color.accessibleSecondary)
             }
 
             Section {
                 Toggle("Health Check", isOn: $draft.healthCheckEnabled.animation())
                 if draft.healthCheckEnabled {
-                    Picker("Type", selection: $health.kind) {
-                        Text("Container").tag(HealthCheckKind.container)
-                        Text("Ping").tag(HealthCheckKind.ping)
-                        Text("Proxmox").tag(HealthCheckKind.proxmox)
+                    StackedRow(title: Text("Type")) {
+                        Picker("Type", selection: $health.kind) {
+                            Text("Container").tag(HealthCheckKind.container)
+                            Text("Ping").tag(HealthCheckKind.ping)
+                            Text("Proxmox").tag(HealthCheckKind.proxmox)
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                     healthCheckTargetField
                 }
             } footer: {
                 if !store.config.settings.healthChecks {
-                    Text("Health checks are off in General.")
+                    Text("Health checks are off in General.").foregroundStyle(Color.accessibleSecondary)
                 } else if draft.healthCheckEnabled, health.kind == .proxmox, let guestProblem {
-                    Text(guestProblem)
+                    Text(guestProblem).foregroundStyle(Color.accessibleSecondary)
                 } else if draft.healthCheckEnabled, health.kind == .proxmox, health.guest == 0 {
-                    Text("Choose a guest to save, or turn off Health Check.")
+                    Text("Choose a guest to save, or turn off Health Check.").foregroundStyle(Color.accessibleSecondary)
                 } else if draft.healthCheckEnabled, health.kind != .proxmox,
                           health.target.trimmingCharacters(in: .whitespaces).isEmpty {
-                    Text("Fill in the target to save, or turn off Health Check.")
+                    Text("Fill in the target to save, or turn off Health Check.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .task(id: draft.healthCheckEnabled && health.kind == .proxmox) { await loadGuests() }
@@ -221,7 +221,7 @@ struct ItemEditor: View {
             Section {
                 Toggle("Allow Self-Signed Certificate", isOn: $draft.skipTlsVerify)
             } footer: {
-                Text("Turn on only for a service on your own network that uses its own certificate. Applies to Ping and Live Activity.")
+                Text("Turn on only for a service on your own network that uses its own certificate. Applies to Ping and Live Activity.").foregroundStyle(Color.accessibleSecondary)
             }
 
             Section {
@@ -238,7 +238,11 @@ struct ItemEditor: View {
             } header: {
                 Text("Badge")
             } footer: {
-                Text("A badge on the tile shows a short label of your own, or a live number from the app's API.")
+                if let activityProblem {
+                    Text(activityProblem).foregroundStyle(Color.accessibleSecondary)
+                } else {
+                    Text("A badge on the tile shows a short label of your own, or a live number from the app's API.").foregroundStyle(Color.accessibleSecondary)
+                }
             }
         }
 
@@ -247,7 +251,7 @@ struct ItemEditor: View {
                 .disabled(dockIsFull || draft.hidden)
         } footer: {
             if dockIsFull {
-                Text("Dock full (\(StackyardConfig.dockMax)/\(StackyardConfig.dockMax)). Remove an app first.")
+                Text("Dock full (\(StackyardConfig.dockMax)/\(StackyardConfig.dockMax)). Remove an app first.").foregroundStyle(Color.accessibleSecondary)
             }
         }
     }
@@ -285,6 +289,21 @@ struct ItemEditor: View {
 
     private var dockIsFull: Bool {
         !original.isDocked && !draft.isDocked && store.config.dockItems.count >= StackyardConfig.dockMax
+    }
+
+    private var urlFooter: LocalizedStringKey? {
+        let href = draft.href?.trimmingCharacters(in: .whitespaces) ?? ""
+        if href.isEmpty { return "Enter the app's URL." }
+        if href.count > Item.urlMax { return "The URL can be at most \(Item.urlMax) characters." }
+        if hrefHasLogin {
+            return "Anyone who can open the dashboard can read a username and password in this link. Remove them and sign in on the service's own page."
+        }
+        return nil
+    }
+
+    private var activityProblem: String? {
+        guard activity.enabled, activity.pollSeconds == nil else { return nil }
+        return String(localized: "Live Activity polls every \(LiveActivity.pollMin) to \(LiveActivity.pollMax) seconds.")
     }
 
     private var hrefHasLogin: Bool {
@@ -371,9 +390,9 @@ struct ItemEditor: View {
         } footer: {
             if isNew {
                 if isCustomWidget {
-                    Text("Show any web page you choose.")
+                    Text("Show any web page you choose.").foregroundStyle(Color.accessibleSecondary)
                 } else if let description = manifest?.description {
-                    Text(description)
+                    Text(description).foregroundStyle(Color.accessibleSecondary)
                 }
             }
         }
@@ -420,20 +439,20 @@ struct ItemEditor: View {
                     fallback: 60
                 )
             } footer: {
-                Text("Reloads the page on a timer. Never keeps it loaded as is.")
+                Text("Reloads the page on a timer. Never keeps it loaded as is.").foregroundStyle(Color.accessibleSecondary)
             }
         } else if let manifest {
             WidgetFormSections(manifest: manifest, values: $widgetValues, size: draft.widgetSize.rawValue, itemId: isNew ? nil : draft.id)
             if let missing = validationProblem(draft) {
                 Section {
                 } footer: {
-                    Text(missing)
+                    Text(missing).foregroundStyle(Color.accessibleSecondary)
                 }
             }
         } else if !store.isServer {
             Section {
             } footer: {
-                Text("Connect to Stackyard to change this widget's settings.")
+                Text("Connect to Stackyard to change this widget's settings.").foregroundStyle(Color.accessibleSecondary)
             }
         }
     }
@@ -491,7 +510,7 @@ struct ItemEditor: View {
                 ValueRow(String(localized: "Apps"), value: String(localized: "\(count) Apps"))
             }
         } footer: {
-            Text("Choose apps to add or remove from this folder.")
+            Text("Choose apps to add or remove from this folder.").foregroundStyle(Color.accessibleSecondary)
         }
     }
 
@@ -511,9 +530,7 @@ struct ItemEditor: View {
         let href = item.href?.trimmingCharacters(in: .whitespaces) ?? ""
         if href.isEmpty { return String(localized: "Enter the app's URL.") }
         if href.count > Item.urlMax { return String(localized: "The URL can be at most \(Item.urlMax) characters.") }
-        if activity.enabled, activity.pollSeconds == nil {
-            return String(localized: "Live Activity polls every \(LiveActivity.pollMin) to \(LiveActivity.pollMax) seconds.")
-        }
+        if let activityProblem { return activityProblem }
         if item.healthCheckEnabled {
             switch health.kind {
             case .proxmox where health.guest == 0: return String(localized: "Choose a guest, or turn off Health Check.")

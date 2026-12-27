@@ -18,6 +18,8 @@ struct HomeScreen: View {
     @State private var folderTitleShown = false
     @State private var hiddenFolder: String?
     @State private var searching = false
+    @State private var refocusFolder: String?
+    @State private var pillFocusRequest = 0
     @Environment(\.openStackyardSettings) private var openSettings
     @Environment(\.openStackyardSettingsAt) private var openSettingsAt
     @Environment(\.openURL) private var openURL
@@ -25,6 +27,9 @@ struct HomeScreen: View {
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
 
     var body: some View {
         ZStack {
@@ -54,11 +59,12 @@ struct HomeScreen: View {
                     }
                     .accessibilityHidden(covered)
                     FolderBackdrop(
-                        blurred: folderBlurred || searching,
+                        blurred: (folderBlurred || searching) && !solidBackdrop,
                         duration: reduceMotion ? 0.2 : (searching ? Self.searchSeconds : folderBlurred ? 0.05 : 0.1),
                         delay: reduceMotion || folderBlurred || searching ? 0 : 0.03
                     )
-                    .overlay(Color.black.opacity(searching ? 0.24 : folderBlurred ? 0.16 : 0))
+                    .overlay(Color.black.opacity(dimOpacity))
+                    .overlay(Color(.systemBackground).opacity(solidBackdrop && searching ? 1 : 0))
                     .frame(width: size.width, height: size.height)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -81,13 +87,24 @@ struct HomeScreen: View {
         .environment(\.openFolder, { setFolder($0) })
         .environment(\.folderFrames, folderFrames)
         .environment(\.hiddenFolderID, hiddenFolder)
+        .environment(\.refocusFolderID, refocusFolder)
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
+        .modifier(HomeActionAnnouncements(actions: actions))
     }
 
     private static let searchSeconds = 0.3
 
     private var covered: Bool { openFolder != nil || searching }
+
+    private var solidBackdrop: Bool { reduceTransparency || systemReduceTransparency }
+
+    private var dimOpacity: Double {
+        if searching { return solidBackdrop ? 0 : 0.24 }
+        guard folderBlurred else { return 0 }
+        if solidBackdrop { return 0.6 }
+        return contrast == .increased ? 0.55 : 0.16
+    }
 
     private func openSearch() {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: Self.searchSeconds)) { searching = true }
@@ -100,6 +117,7 @@ struct HomeScreen: View {
             searching = false
         } completion: {
             if let item { run(item) }
+            if item?.kind != .folder { pillFocusRequest += 1 }
         }
     }
 
@@ -121,6 +139,7 @@ struct HomeScreen: View {
             let fade = Animation.easeInOut(duration: 0.2)
             if let folder {
                 guard openFolder == nil else { return }
+                refocusFolder = nil
                 hiddenFolder = folder.id
                 openFolder = folder
                 Task { @MainActor in
@@ -128,8 +147,9 @@ struct HomeScreen: View {
                 }
             } else {
                 guard folderShown else { return }
+                let closing = openFolder?.id
                 withAnimation(fade) { folderShown = false; folderTitleShown = false; folderBlurred = false } completion: {
-                    if !folderShown { openFolder = nil; hiddenFolder = nil }
+                    if !folderShown { openFolder = nil; hiddenFolder = nil; refocusFolder = closing }
                 }
             }
             return
@@ -137,6 +157,7 @@ struct HomeScreen: View {
         // Open on the next frame. Opening in the same frame skips the zoom.
         if let folder {
             guard openFolder == nil else { return }
+            refocusFolder = nil
             hiddenFolder = folder.id
             openFolder = folder
             Task { @MainActor in
@@ -146,10 +167,11 @@ struct HomeScreen: View {
             }
         } else {
             guard folderShown else { return }
+            let closing = openFolder?.id
             withAnimation(.easeOut(duration: 0.05).delay(0.02)) { folderTitleShown = false }
             withAnimation(.easeInOut(duration: 0.1).delay(0.03)) { folderBlurred = false }
             withAnimation(.easeInOut(duration: 0.14)) { folderShown = false } completion: {
-                if !folderShown { openFolder = nil; hiddenFolder = nil }
+                if !folderShown { openFolder = nil; hiddenFolder = nil; refocusFolder = closing }
             }
         }
     }
@@ -171,7 +193,7 @@ struct HomeScreen: View {
                 .frame(height: grid.height)
                 .padding(.top, insets.top)
             VStack(spacing: metrics.pillGap) {
-                SearchPill(count: grid.pages.count, page: $page, swiping: swiping, height: metrics.pillHeight, openSearch: openSearch)
+                SearchPill(count: grid.pages.count, page: $page, swiping: swiping, height: metrics.pillHeight, focusRequest: pillFocusRequest, openSearch: openSearch)
                     .frame(height: metrics.pillHeight)
                     .opacity(searching ? 0 : 1)
                 if !config.dockItems.isEmpty {
@@ -290,13 +312,15 @@ extension LabelsMode {
     var showsOnPhones: Bool { self == .always || self == .phone }
 }
 
-/// The pill above the Dock. It reads Search and opens search. For a few
-/// seconds after a page turn it shows the system page control instead.
+/// The pill above the Dock. It reads Search and opens search; a tap on its
+/// leading or trailing end turns the page. For a few seconds after a page
+/// turn it shows the system page control instead.
 private struct SearchPill: View {
     let count: Int
     @Binding var page: Int?
     let swiping: Bool
     let height: Double
+    let focusRequest: Int
     let openSearch: () -> Void
     @State private var paging = false
     @State private var bump = 0
@@ -325,10 +349,34 @@ private struct SearchPill: View {
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .overlay { if count > 1 { pageZones } }
                 .transition(.opacity)
             }
         }
         .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var pageZones: some View {
+        GeometryReader { proxy in
+            let side = max(24, proxy.size.width * 0.3)
+            HStack(spacing: 0) {
+                zone { turn(-1) }.frame(width: side)
+                Spacer(minLength: 0)
+                zone { turn(1) }.frame(width: side)
+            }
+        }
+    }
+
+    private func zone(_ action: @escaping () -> Void) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture(perform: action)
+    }
+
+    private func turn(_ step: Int) {
+        let target = (page ?? 0) + step
+        guard target >= 0, target < count else { return openSearch() }
+        withAnimation(reduceMotion ? nil : .smooth) { page = target }
     }
 
     var body: some View {
@@ -344,12 +392,33 @@ private struct SearchPill: View {
             try? await Task.sleep(for: .seconds(Self.dotsSeconds))
             if !Task.isCancelled { paging = false }
         }
+        .modifier(SearchPillAccessibility(count: count, current: current, page: $page, focusRequest: focusRequest, openSearch: openSearch))
+    }
+}
+
+private struct SearchPillAccessibility: ViewModifier {
+    let count: Int
+    let current: Int
+    @Binding var page: Int?
+    let focusRequest: Int
+    let openSearch: () -> Void
+    @AccessibilityFocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Search")
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(count > 1 ? String(localized: "Page \(current + 1) of \(count)") : "")
         .accessibilityHint(count > 1 ? String(localized: "Swipe up or down to change page.") : "")
         .accessibilityAction { openSearch() }
+        .accessibilityFocused($focused)
+        .onChange(of: focusRequest) {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(100))
+                focused = true
+            }
+        }
         .accessibilityAdjustableAction { direction in
             switch direction {
             case .increment: withAnimation { page = min(count - 1, current + 1) }

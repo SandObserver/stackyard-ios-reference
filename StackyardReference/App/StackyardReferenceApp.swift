@@ -34,6 +34,7 @@ struct AppShell: View {
         AppLanguage.apply(language)
         UIView.appearance().semanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .unspecified
         applyDirection(direction)
+        applySpeechLanguage(language)
         return "\(language)-\(direction)"
     }
 
@@ -43,6 +44,7 @@ struct AppShell: View {
         Group {
             if store.source == nil {
                 ConnectScreen()
+                    .tint(Color.accessibleBlue)
             } else {
                 HomeScreen()
                     .overlay { ServerProblem() }
@@ -99,6 +101,22 @@ private func applyDirection(_ direction: LayoutDirection) {
     }
 }
 
+/// VoiceOver speaks in the iPhone's language unless told otherwise.
+private func applySpeechLanguage(_ code: String) {
+    func base(_ identifier: String) -> String {
+        let full = Locale.Language(identifier: Locale.Language(identifier: identifier).maximalIdentifier)
+        return [full.languageCode?.identifier, full.script?.identifier].compactMap { $0 }.joined(separator: "-")
+    }
+    let system = Locale.preferredLanguages.first ?? "en"
+    let speech: String? = base(system) == base(code) ? nil : code
+    UIApplication.shared.accessibilityLanguage = speech
+    for scene in UIApplication.shared.connectedScenes {
+        for window in (scene as? UIWindowScene)?.windows ?? [] {
+            window.accessibilityLanguage = speech
+        }
+    }
+}
+
 /// Sets every window's style, so open sheets and covers change at once.
 private func applyAppearance(_ mode: DisplayMode) {
     let style: UIUserInterfaceStyle = switch mode.colorScheme {
@@ -143,6 +161,7 @@ struct RootView: View {
             }
         }
         .sidebarOnWideScreens()
+        .tint(Color.accessibleBlue)
         .saveNoticeAlert()
         .accessibilityAction(.escape) { close() }
     }

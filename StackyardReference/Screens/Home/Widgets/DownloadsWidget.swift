@@ -49,7 +49,7 @@ struct DownloadsWidget: View {
                         belt(items)
                     }
                 }
-                .opacity(failure != nil && data != nil ? 0.5 : 1)
+                .staleData(failure != nil && data != nil)
             }
             .environment(\.layoutDirection, .leftToRight)
             header(head)
@@ -64,6 +64,7 @@ struct DownloadsWidget: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Fmt.t("widget.label"))
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+        .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? Fmt.t("widget.label") : item.label)
     }
 
     // MARK: Header
@@ -282,8 +283,7 @@ struct DownloadsWidget: View {
                 .frame(width: 10, height: 10)
                 .scaleEffect(x: next != rtl ? -1 : 1)
                 .frame(width: 18, height: 15)
-                .background(alignment: .bottom) { Color.clear.frame(width: 28, height: 44).contentShape(.rect) }
-                .contentShape(.rect)
+                .contentShape(PagerHitArea())
         }
         .buttonStyle(PagerPress())
         .accessibilityLabel(Fmt.t(next ? "ui.next" : "ui.previous"))
@@ -371,10 +371,16 @@ private struct Geom {
     func slotX(_ i: Int) -> CGFloat { rtl ? width - x0 - depth - CGFloat(i + 1) * box : x0 + CGFloat(i) * box }
 }
 
+private struct PagerHitArea: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.midX - 14, y: rect.maxY - 44, width: 28, height: 44))
+    }
+}
+
 private struct Ink {
     let light: Bool
     var text: Color { .primary }
-    var sub: Color { .secondary }
+    var sub: Color { .accessibleSecondary }
     var plate: Color { Color(.secondarySystemGroupedBackground) }
     var run: Color { Color(.systemBlue) }
     var stall: Color { light ? hex(0xB25000) : hex(0xFFD600) }

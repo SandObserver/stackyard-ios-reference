@@ -34,10 +34,9 @@ struct DisplayScreen: View {
                     Picker("Icons & Widgets", selection: $iconStyle) {
                         ForEach(IconStyle.allCases) { Text($0.title).tag($0) }
                     }
-                    LabeledContent("Glass") {
+                    StackedRow(title: Text("Glass")) {
                         TickSlider(value: snappedGlass, ticks: [0, 0.5, 1], minimumImage: "circle.dotted", maximumImage: "circle.fill")
                     }
-                    .labelsHidden()
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Glass")
                     .accessibilityAdjustableAction { direction in
@@ -53,7 +52,7 @@ struct DisplayScreen: View {
                 } footer: {
                     Text(reduceTransparency || systemReduceTransparency
                          ? String(localized: "Saved on this device only. Glass is off while Reduce Transparency is on.")
-                         : String(localized: "Saved on this device only."))
+                         : String(localized: "Saved on this device only.")).foregroundStyle(Color.accessibleSecondary)
                 }
 
                 Section {
@@ -65,7 +64,7 @@ struct DisplayScreen: View {
                 } header: {
                     Text("Home Screen")
                 } footer: {
-                    Text("Applies to every device. Keep Screen Awake needs HTTPS in a browser.")
+                    Text("Applies to every device. Keep Screen Awake needs HTTPS in a browser.").foregroundStyle(Color.accessibleSecondary)
                 }
 
                 Section {
@@ -128,21 +127,14 @@ struct DisplayScreen: View {
                         ColorSwatches(selection: $store.config.settings.wallpaperColor, swatches: ColorSwatches.wallpaper)
                     }
                     if showsBrightness {
-                    Slider(value: $store.config.settings.wallpaperBrightness, in: 0.1...1) {
-                        Text("Brightness")
-                    } minimumValueLabel: {
-                        Image(systemName: "sun.min").accessibilityHidden(true)
-                    } maximumValueLabel: {
-                        Image(systemName: "sun.max").accessibilityHidden(true)
-                    }
-                    .accessibilityValue(Text(settings.wallpaperBrightness, format: .percent.precision(.fractionLength(0))))
+                        BrightnessRow(value: $store.config.settings.wallpaperBrightness)
                     }
                 } header: {
                     Text("Wallpaper")
                 } footer: {
                     switch settings.wallpaperSource {
-                    case .unsplash: Text("Leave Collection ID blank for random. Shuffle picks a new photo on every screen.")
-                    case .url: Text("A pasted link is copied to the server.")
+                    case .unsplash: Text("Leave Collection ID blank for random. Shuffle picks a new photo on every screen.").foregroundStyle(Color.accessibleSecondary)
+                    case .url: Text("A pasted link is copied to the server.").foregroundStyle(Color.accessibleSecondary)
                     case .color: EmptyView()
                     }
                 }
@@ -153,7 +145,7 @@ struct DisplayScreen: View {
                 } header: {
                     Text("Accessibility")
                 } footer: {
-                    Text(systemReduceTransparency ? String(localized: "On in iOS Settings.") : String(localized: "Saved on this device only."))
+                    Text(systemReduceTransparency ? String(localized: "On in iOS Settings.") : String(localized: "Saved on this device only.")).foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationTitle("Display")
@@ -339,5 +331,22 @@ nonisolated struct WallpaperFile: Sendable {
         data = jpeg
         filename = "wallpaper.jpg"
         mimeType = "image/jpeg"
+    }
+}
+
+private struct BrightnessRow: View {
+    @Binding var value: Double
+
+    var body: some View {
+        StackedRow(title: Text("Brightness")) {
+            Slider(value: $value, in: 0.1...1) {
+                Text("Brightness")
+            } minimumValueLabel: {
+                Image(systemName: "sun.min").accessibilityHidden(true)
+            } maximumValueLabel: {
+                Image(systemName: "sun.max").accessibilityHidden(true)
+            }
+            .accessibilityValue(Text(value, format: .percent.precision(.fractionLength(0))))
+        }
     }
 }

@@ -115,10 +115,16 @@ struct ItemIcon: View {
 
     private var foreground: Color {
         guard item.kind == .app, !item.isSystem else { return .white }
-        if item.color == nil { return .accentColor }
+        if item.color == nil { return Self.letterBlue }
         if item.color == "clear" { return .primary }
         return fillHex.flatMap { Color(hex: $0) != nil ? Color.inkWithMostContrast(onHex: $0) : nil } ?? .white
     }
+
+    private static let letterBlue = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0x5A / 255, green: 0xB0 / 255, blue: 1, alpha: 1)
+            : UIColor(red: 0, green: 0x56 / 255, blue: 0xB3 / 255, alpha: 1)
+    })
 
     static func widgetSymbol(_ type: String?) -> String {
         switch type {
@@ -133,9 +139,9 @@ struct ItemIcon: View {
 
     static func widgetTitle(_ type: String?) -> String {
         switch type {
-        case "clock": "Clock"
-        case "weather": "Weather"
-        case "nowplaying": "Now Playing"
+        case "clock": String(localized: "Clock")
+        case "weather": String(localized: "Weather")
+        case "nowplaying": String(localized: "Now Playing")
         case "system-summary": String(localized: "System Summary")
         case "dns": "DNS"
         case "dashboard-switch": String(localized: "Dashboard Switch")

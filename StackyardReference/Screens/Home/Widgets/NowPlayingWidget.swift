@@ -54,7 +54,12 @@ struct NowPlayingWidget: View {
         if pending { return shownFailure?.line ?? WidgetText.t("nowplaying", "widget.label") }
         let all = sessions
         guard all.count > 1 else { return session.spoken }
-        return WidgetText.t("nowplaying", "ui.describeSessions", ["text": session.spoken, "count": all.count])
+        let text = WidgetText.t("nowplaying", "ui.describeSessions", ["text": session.spoken, "count": all.count])
+        return "\(text), \(position)"
+    }
+
+    private var position: String {
+        String(localized: "\(WidgetText.number(index + 1)) of \(WidgetText.number(sessions.count))")
     }
 
     private func session(at i: Int) -> NowPlayingSession {
@@ -77,6 +82,7 @@ struct NowPlayingWidget: View {
         .frame(width: 170, height: 170)
         .environment(\.colorScheme, .dark)
         .widgetPoll(item, endpoint: nil, every: .seconds(10), into: $live, failure: $failure)
+        .announcesFailure(shownFailure, loaded: live != nil, name: item.label.isEmpty ? WidgetText.t("nowplaying", "widget.label") : item.label)
         .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
         .onAppear {
             packRadius = targetRadius
@@ -237,29 +243,34 @@ struct NowPlayingWidget: View {
             .accessibilityHidden(true)
             .allowsHitTesting(false)
 
-            HStack(spacing: 0) {
-                Button { go(-1) } label: {
-                    NowPlayingChevron(next: false).frame(width: 10, height: 10)
-                }
-                .buttonStyle(NowPlayingNavStyle(next: false))
-                .accessibilityLabel(WidgetText.t("nowplaying", "ui.previous"))
-                Text(localiseDigits("\(index + 1)/\(sessions.count)"))
-                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                    .opacity(0.8)
-                    .frame(minWidth: 14)
-                    .accessibilityHidden(true)
-                Button { go(1) } label: {
-                    NowPlayingChevron(next: true).frame(width: 10, height: 10)
-                }
-                .buttonStyle(NowPlayingNavStyle(next: true))
-                .accessibilityLabel(WidgetText.t("nowplaying", "ui.next"))
+            if sessions.count > 1 {
+                pager
             }
-            .fixedSize()
         }
         .foregroundStyle(.white)
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .nowPlayingPlace(x: G.margin, y: 73, width: G.inner, height: 19)
+    }
+
+    private var pager: some View {
+        HStack(spacing: 0) {
+            Button { go(-1) } label: {
+                NowPlayingChevron(next: false).frame(width: 10, height: 10)
+            }
+            .buttonStyle(NowPlayingNavStyle(next: false))
+            .accessibilityLabel(WidgetText.t("nowplaying", "ui.previous"))
+            Text(localiseDigits("\(index + 1)/\(sessions.count)"))
+                .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                .frame(minWidth: 14)
+                .accessibilityHidden(true)
+            Button { go(1) } label: {
+                NowPlayingChevron(next: true).frame(width: 10, height: 10)
+            }
+            .buttonStyle(NowPlayingNavStyle(next: true))
+            .accessibilityLabel(WidgetText.t("nowplaying", "ui.next"))
+        }
+        .fixedSize()
     }
 
     private func swappingLabel<Content: View>(@ViewBuilder _ content: @escaping (NowPlayingSession) -> Content) -> some View {
@@ -303,6 +314,8 @@ struct NowPlayingWidget: View {
         index = (index + step + sessions.count) % sessions.count
         labelDirection = Double(step)
         swapCount += 1
+        let said: String = "\(session.title), \(position)"
+        AccessibilityNotification.Announcement(said).post()
     }
 
     private func movePack(to radius: CGFloat) {

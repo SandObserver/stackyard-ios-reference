@@ -5,6 +5,25 @@ extension EnvironmentValues {
     @Entry var settingsZoom: Namespace.ID?
     @Entry var folderFrames: FolderFrames?
     @Entry var hiddenFolderID: String?
+    @Entry var refocusFolderID: String?
+}
+
+extension Item {
+    var spokenName: String {
+        if !label.isEmpty { return label }
+        switch kind {
+        case .widget: return ItemIcon.widgetTitle(widgetType)
+        case .app: return href.flatMap { URL(string: $0)?.host() } ?? String(localized: "Untitled")
+        case .folder: return String(localized: "Untitled")
+        }
+    }
+}
+
+func announceHomeChange(_ text: String) {
+    Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(500))
+        AccessibilityNotification.Announcement(text).post()
+    }
 }
 
 /// Where each folder icon sits on screen. Written while the grid scrolls, so
@@ -149,7 +168,7 @@ struct AppTile: View {
         }
         .buttonStyle(.plain)
         .contentShape(.contextMenuPreview, TilePreview(icon: iconFrame, corner: iconSide * homeIconCorner))
-        .accessibilityLabel(item.label)
+        .accessibilityLabel(item.spokenName)
         .accessibilityValue(store.badge(for: item)?.spoken ?? "")
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
     }
@@ -167,10 +186,13 @@ struct FolderTile: View {
     @Environment(\.openFolder) private var openFolder
     @Environment(\.folderFrames) private var folderFrames
     @Environment(\.hiddenFolderID) private var hiddenFolderID
+    @Environment(\.refocusFolderID) private var refocusFolderID
+    @AccessibilityFocusState private var focused: Bool
     @State private var iconFrame: CGRect = .zero
 
     var body: some View {
-        let children = Array(store.config.children(of: item.id).prefix(9))
+        let all = store.config.children(of: item.id)
+        let children = Array(all.prefix(9))
         let padding = (iconSide * 0.1).rounded()
         let gap = (iconSide * 0.04).rounded()
         let cell = (iconSide - padding * 2 - gap * 2) / 3
@@ -212,10 +234,16 @@ struct FolderTile: View {
         }
         .buttonStyle(.plain)
         .contentShape(.contextMenuPreview, TilePreview(icon: iconFrame, corner: (iconSide * homeIconCorner).rounded()))
-        .accessibilityLabel(item.label)
-        .accessibilityValue(String(localized: "\(children.count) apps"))
+        .accessibilityLabel(item.spokenName)
+        .accessibilityValue(String(localized: "\(all.count) apps"))
         .accessibilityHint("Opens the folder.")
+        .accessibilityFocused($focused)
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
+        .task(id: refocusFolderID) {
+            guard refocusFolderID == item.id else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            focused = true
+        }
     }
 }
 
@@ -341,17 +369,20 @@ struct WidgetCard: View {
     }
 }
 
-/// An app or folder name: white with a shadow on the wallpaper, the primary
-/// text colour on glass.
+/// An app or folder name: white with a shadow, or the primary text colour on
+/// the solid panel of an open folder under Reduce Transparency.
 private struct TileLabel: View {
     let text: String
     var onGlass = false
+    @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
 
     var body: some View {
+        let solid = onGlass && (reduceTransparency || systemReduceTransparency)
         Text(text)
             .font(.caption)
-            .foregroundStyle(onGlass ? Color.primary : Color.white)
-            .shadow(color: .black.opacity(onGlass ? 0 : 0.7), radius: onGlass ? 0 : 2, y: onGlass ? 0 : 1)
+            .foregroundStyle(solid ? Color.primary : Color.white)
+            .shadow(color: .black.opacity(solid ? 0 : 0.7), radius: solid ? 0 : 2, y: solid ? 0 : 1)
             .lineLimit(1)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityHidden(true)
@@ -373,6 +404,7 @@ struct TileMenu: View {
             Button {
                 do {
                     try store.config.setDocked(item.id, !item.isDocked)
+                    announceHomeChange(item.isDocked ? String(localized: "Removed from Dock") : String(localized: "Added to Dock"))
                 } catch {
                     actions.dockFull = true
                 }
@@ -418,6 +450,7 @@ struct FolderOverlay: View {
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @State private var page: Int? = 0
+    @AccessibilityFocusState private var titleFocused: Bool
     @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
@@ -434,17 +467,7 @@ struct FolderOverlay: View {
                 .contentShape(Rectangle())
                 .onTapGesture { close() }
                 .accessibilityHidden(true)
-            Text(folder?.label ?? "")
-                .font(.system(size: f.titleSize, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-                .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
-                .padding(.leading, f.titleInset)
-                .environment(\.layoutDirection, layoutDirection)
-                .padding(.leading, f.boxLeft)
-                .padding(.top, f.titleTop)
-                .opacity(titleShown ? 1 : 0)
-                .accessibilityAddTraits(.isHeader)
+            title(folder, f: f)
             let target = CGRect(x: f.boxLeft, y: f.boxTop, width: f.boxWidth, height: f.boxHeight)
             let start = source.flatMap { $0.width > 0 ? $0 : nil } ?? target
             Group {
@@ -470,8 +493,30 @@ struct FolderOverlay: View {
         .onChange(of: folder == nil) { _, gone in
             if gone { close() }
         }
+        .task(id: titleShown) {
+            guard titleShown else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            titleFocused = true
+        }
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
+        .modifier(HomeActionAnnouncements(actions: actions))
+    }
+
+    private func title(_ folder: Item?, f: FolderGeometry) -> some View {
+        Text(folder?.label ?? "")
+            .font(.system(size: f.titleSize, weight: .bold))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .frame(width: f.boxWidth - f.titleInset, alignment: .leading)
+            .padding(.leading, f.titleInset)
+            .environment(\.layoutDirection, layoutDirection)
+            .padding(.leading, f.boxLeft)
+            .padding(.top, f.titleTop)
+            .opacity(titleShown ? 1 : 0)
+            .accessibilityLabel(folder?.spokenName ?? "")
+            .accessibilityAddTraits(.isHeader)
+            .accessibilityFocused($titleFocused)
     }
 
     private func panel(_ pages: [[Item]], f: FolderGeometry, labels: Bool) -> some View {
@@ -512,6 +557,37 @@ struct FolderOverlay: View {
                     .frame(height: f.boxHeight - f.topPadding - f.iconSide * 3 - f.gap * 2)
             }
         }
+    }
+}
+
+struct HomeActionAnnouncements: ViewModifier {
+    let actions: RowActions
+    @Environment(ConfigStore.self) private var store
+    @State private var movingFrom: String?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: actions.deleting?.id) { old, new in
+                guard let old, new == nil else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(300))
+                    if store.config.item(old) == nil { announceHomeChange(String(localized: "Deleted")) }
+                }
+            }
+            .onChange(of: actions.moving?.id) { old, new in
+                if let new {
+                    movingFrom = store.config.folder(containing: new)?.id
+                } else if let old {
+                    moved(old)
+                }
+            }
+    }
+
+    private func moved(_ id: String) {
+        guard store.config.item(id) != nil else { return }
+        let folder = store.config.folder(containing: id)
+        guard folder?.id != movingFrom else { return }
+        announceHomeChange(folder.map { String(localized: "Moved to \($0.spokenName)") } ?? String(localized: "Moved to Dashboard"))
     }
 }
 

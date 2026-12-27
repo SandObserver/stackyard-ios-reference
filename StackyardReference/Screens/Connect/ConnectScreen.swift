@@ -17,24 +17,7 @@ struct ConnectScreen: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(spacing: 12) {
-                        Image(systemName: "square.grid.2x2")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 56, height: 56)
-                            .foregroundStyle(.tint)
-                            .accessibilityHidden(true)
-                        Text("Connect to Stackyard")
-                            .font(.title2.bold())
-                            .multilineTextAlignment(.center)
-                        Text("Enter the address you open your dashboard at.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .listRowBackground(Color.clear)
+                    ConnectHeader()
                 }
 
                 Section {
@@ -55,6 +38,8 @@ struct ConnectScreen: View {
                             .focused($focus, equals: .password)
                             .onSubmit { Task { await submit() } }
                     }
+                } header: {
+                    Text("Server Address")
                 } footer: {
                     if let error {
                         Text(error.message)
@@ -81,7 +66,7 @@ struct ConnectScreen: View {
                     Button("Try the Demo") { store.useDemo() }
                         .disabled(working)
                 } footer: {
-                    Text("Shows a sample dashboard. Nothing is sent anywhere.")
+                    Text("Shows a sample dashboard. Nothing is sent anywhere.").foregroundStyle(Color.accessibleSecondary)
                 }
 
                 Section {
@@ -89,10 +74,13 @@ struct ConnectScreen: View {
                         Label("What Is Stackyard?", systemImage: "questionmark.circle")
                     }
                 } footer: {
-                    Text("Stackyard is a dashboard you run on your own server. The docs show how to install it.")
+                    Text("Stackyard is a dashboard you run on your own server. The docs show how to install it.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: error) { _, error in
+                if let error { announce(error.message) }
+            }
         }
     }
 
@@ -120,5 +108,29 @@ struct ConnectScreen: View {
             self.error = error
             if error == .incorrectPassword { password = "" }
         }
+    }
+}
+
+private struct ConnectHeader: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "square.grid.2x2")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 56, height: 56)
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            Text("Connect to Stackyard")
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text("Enter the address you open your dashboard at.")
+                .font(.subheadline)
+                .foregroundStyle(Color.accessibleSecondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .listRowBackground(Color.clear)
     }
 }

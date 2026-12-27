@@ -17,6 +17,14 @@ extension View {
     ) -> some View {
         modifier(WidgetPoll(itemID: item.id, endpoint: endpoint, query: query, interval: interval, value: value, failure: failure))
     }
+
+    func announcesFailure(_ failure: WidgetFailure?, loaded: Bool, name: String) -> some View {
+        onChange(of: failure) { old, new in
+            guard old == nil, let new, loaded else { return }
+            let text = name.isEmpty ? new.line : String(localized: "\(name): \(new.line)")
+            AccessibilityNotification.Announcement(text).post()
+        }
+    }
 }
 
 private struct WidgetPoll<T: Decodable & Sendable>: ViewModifier {

@@ -128,7 +128,7 @@ private struct TipFooter: View {
         if !tips.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(tips.enumerated()), id: \.offset) { _, tip in
-                    Text(tip)
+                    Text(tip).foregroundStyle(Color.accessibleSecondary)
                 }
             }
         }
@@ -265,7 +265,7 @@ private struct PickListSection: View {
         } header: {
             Text(field.title)
         } footer: {
-            if let problem { Text(problem) } else if let hint = field.hint { Text(hint) }
+            if let problem { Text(problem).foregroundStyle(Color.accessibleSecondary) } else if let hint = field.hint { Text(hint).foregroundStyle(Color.accessibleSecondary) }
         }
         .task { await load() }
     }
@@ -364,7 +364,9 @@ private struct FieldControl: View {
             }
         case "select":
             if segmented {
-                picker.pickerStyle(.segmented)
+                StackedRow(title: Text(field.title)) {
+                    picker.pickerStyle(.segmented)
+                }
             } else {
                 picker.pickerStyle(.menu)
             }
@@ -495,7 +497,7 @@ private struct OptionsScreen: View {
             HStack {
                 VStack(alignment: .leading) {
                     Text(title).foregroundStyle(.primary)
-                    if let hint { Text(hint).font(.subheadline).foregroundStyle(.secondary) }
+                    if let hint { Text(hint).font(.subheadline).foregroundStyle(Color.accessibleSecondary) }
                 }
                 Spacer()
                 if key == current {

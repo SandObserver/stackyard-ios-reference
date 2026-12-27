@@ -75,6 +75,7 @@ struct SystemSummaryWidget: View {
             card(readings: readings, speed: speed)
         }
         .task(id: client?.baseURL) { await poll() }
+        .announcesFailure(shownFailure, loaded: live != nil, name: item.label.isEmpty ? WidgetText.t("system-summary", "widget.label") : item.label)
     }
 
     private func card(readings: [SlotReading], speed: SummaryDemo.Speed) -> some View {
@@ -89,8 +90,7 @@ struct SystemSummaryWidget: View {
                 }
             }
             .redacted(reason: loading ? .placeholder : [])
-            .opacity(stale ? 0.5 : 1)
-            .saturation(stale ? 0.1 : 1)
+            .staleData(stale)
             .opacity(shownFailure != nil && live == nil ? 0 : 1)
             if let shownFailure {
                 WidgetFailureCaption(failure: shownFailure)
@@ -266,7 +266,7 @@ struct SystemSummaryWidget: View {
         .frame(height: 13.13)
     }
 
-    private var secondaryInk: Color { .secondary }
+    private var secondaryInk: Color { .accessibleSecondary }
 
     private var trackColor: Color {
         light ? Color.black.opacity(0.07) : Color.white.opacity(0.12)

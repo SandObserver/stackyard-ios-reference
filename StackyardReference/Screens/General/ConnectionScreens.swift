@@ -72,7 +72,7 @@ struct ProxmoxScreen: View {
                 .onDisappear { saveSecret() }
                 Toggle("Allow Self-Signed Certificate", isOn: $store.config.settings.proxmoxSelfSigned)
             } footer: {
-                Text("For Proxmox checks. Use an API token with the PVEAuditor role. If Privilege Separation is on, give the role to the token itself. Leave Secret blank to keep the stored one.")
+                Text("For Proxmox checks. Use an API token with the PVEAuditor role. If Privilege Separation is on, give the role to the token itself. Leave Secret blank to keep the stored one.").foregroundStyle(Color.accessibleSecondary)
             }
             ConnectionTest {
                 let s = store.config.settings
@@ -139,9 +139,9 @@ struct AllowedAddressesScreen: View {
                 .disabled(hosts.count >= HostNames.max)
             } footer: {
                 if offerCurrent {
-                    Text("This app reaches Stackyard on an address that isn't listed. Add it to protect your sign-in attempts.")
+                    Text("This app reaches Stackyard on an address that isn't listed. Add it to protect your sign-in attempts.").foregroundStyle(Color.accessibleSecondary)
                 } else {
-                    Text("With no password, Stackyard opens only on local addresses and the ones listed here. Up to \(HostNames.max) addresses.")
+                    Text("With no password, Stackyard opens only on local addresses and the ones listed here. Up to \(HostNames.max) addresses.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
         }
@@ -152,6 +152,7 @@ struct AllowedAddressesScreen: View {
         }
         .alert("Add Address", isPresented: $adding) {
             TextField("nas.local", text: $newAddress)
+                .accessibilityLabel("Address")
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .keyboardType(.URL)
@@ -237,7 +238,7 @@ struct PasswordSheet: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                     } footer: {
-                        Text("Enter the setup code from the container log. Stackyard makes a new one at each restart.")
+                        Text("Enter the setup code from the container log. Stackyard makes a new one at each restart.").foregroundStyle(Color.accessibleSecondary)
                     }
                 }
                 Section {
@@ -253,7 +254,7 @@ struct PasswordSheet: View {
                         Label(error, systemImage: "exclamationmark.triangle")
                             .foregroundStyle(Color.accessibleRed)
                     } else {
-                        Text("Use at least \(Self.minimum) characters.")
+                        Text("Use at least \(Self.minimum) characters.").foregroundStyle(Color.accessibleSecondary)
                     }
                 }
             }
@@ -272,6 +273,7 @@ struct PasswordSheet: View {
                             Task {
                                 error = await onSave(password, asksCurrent ? current : nil, asksCode ? code.trimmingCharacters(in: .whitespaces) : nil)
                                 saving = false
+                                if let error { announce(error) }
                                 if error == nil { dismiss() }
                             }
                         }
@@ -281,5 +283,8 @@ struct PasswordSheet: View {
             }
         }
         .interactiveDismissDisabled(!password.isEmpty)
+        .onChange(of: mismatch) { _, now in
+            if now { announce(String(localized: "The passwords do not match.")) }
+        }
     }
 }

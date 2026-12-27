@@ -16,15 +16,29 @@ struct ValueRow: View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(value).foregroundStyle(.secondary)
+                Text(value).foregroundStyle(Color.accessibleSecondary)
             }
             .accessibilityElement(children: .combine)
         } else {
             LabeledContent {
-                Text(value).foregroundStyle(.secondary)
+                Text(value).foregroundStyle(Color.accessibleSecondary)
             } label: {
                 Text(title)
             }
+        }
+    }
+}
+
+/// A control under its visible name, for sliders that leave no room beside them.
+struct StackedRow<Content: View>: View {
+    let title: Text
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            title
+                .accessibilityHidden(true)
+            content
         }
     }
 }
@@ -93,7 +107,7 @@ struct URLFieldSection: View {
         } header: {
             Text(title)
         } footer: {
-            if let footer { Text(footer) }
+            if let footer { Text(footer).foregroundStyle(Color.accessibleSecondary) }
         }
     }
 }
@@ -112,9 +126,11 @@ struct ConnectionTest: View {
                 testing = true
                 result = nil
                 Task {
-                    result = await run()
+                    let outcome = await run()
+                    result = outcome
                     testing = false
                     feedback += 1
+                    announce(outcome.message)
                 }
             } label: {
                 LabeledContent("Test Connection") {

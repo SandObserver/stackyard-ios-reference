@@ -16,7 +16,7 @@ struct LiveActivityScreen: View {
             Section {
                 Toggle("Live Activity", isOn: $activity.enabled.animation())
             } footer: {
-                Text("Shows a number from the app's own API as a badge on its tile.")
+                Text("Shows a number from the app's own API as a badge on its tile.").foregroundStyle(Color.accessibleSecondary)
             }
 
             if activity.enabled {
@@ -30,7 +30,7 @@ struct LiveActivityScreen: View {
                     Text("API URL")
                 } footer: {
                     if activity.urlHasLogin {
-                        Label("Enter the username and password under Authentication. A login in the URL is not sent.", systemImage: "exclamationmark.triangle")
+                        Label("Enter the username and password under Authentication. A login in the URL is not sent.", systemImage: "exclamationmark.triangle").foregroundStyle(Color.accessibleSecondary)
                     }
                 }
 
@@ -52,43 +52,13 @@ struct LiveActivityScreen: View {
 
                 authentication
 
-                Section {
-                    ForEach($activity.labels) { $label in
-                        NavigationLink {
-                            ActivityLabelScreen(label: $label, choices: choices(for: label))
-                        } label: {
-                            LabeledContent(label.name.isEmpty ? title(of: label.path) : label.name) {
-                                if let value = found.first(where: { $0.path == label.path })?.value {
-                                    Text(value, format: .number)
-                                }
-                            }
-                        }
-                    }
-                    .onDelete { activity.labels.remove(atOffsets: $0) }
-                    .onMove { activity.labels.move(fromOffsets: $0, toOffset: $1) }
-                    Button {
-                        addLabel()
-                    } label: {
-                        Label("Add Label", systemImage: "plus")
-                    }
-                    .disabled(nextPath == nil || activity.labels.count >= LiveActivity.maxLabels)
-                } header: {
-                    Text("Labels")
-                } footer: {
-                    if activity.labels.count >= LiveActivity.maxLabels {
-                        Text("A badge shows at most \(LiveActivity.maxLabels) labels.")
-                    } else if found.isEmpty, activity.labels.isEmpty {
-                        Text("Fetch values first, then add a label for each number to show.")
-                    } else {
-                        Text("The badge shows the first label in this list that reaches its threshold.")
-                    }
-                }
+                labelsSection
 
                 if activity.labels.count >= 2 {
                     Section {
                         Toggle("Show as a Single Badge", isOn: $activity.combine)
                     } footer: {
-                        Text("Every label's value is added together and shown as one number. Turn this off to show one label at a time, starting with the highest in the list that has something to report.")
+                        Text("Every label's value is added together and shown as one number. Turn this off to show one label at a time, starting with the highest in the list that has something to report.").foregroundStyle(Color.accessibleSecondary)
                     }
                 }
 
@@ -101,14 +71,67 @@ struct LiveActivityScreen: View {
                         fallback: 30
                     )
                 } footer: {
-                    Text("How often Stackyard asks the app's API for a new number.")
+                    Text("How often Stackyard asks the app's API for a new number.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
         }
         .navigationTitle("Live Activity")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if activity.enabled, activity.labels.count >= 2 { EditButton() }
+            if activity.enabled, hasDeletableRows { EditButton() }
+        }
+        .onChange(of: status?.text) { _, text in
+            if let text { announce(text) }
+        }
+    }
+
+    private var hasDeletableRows: Bool {
+        !activity.labels.isEmpty || (activity.authOn && !(activity.params.isEmpty && activity.headers.isEmpty))
+    }
+
+    private func labelMove(_ id: LiveActivity.Label.ID) -> RowMove {
+        guard let index = activity.labels.firstIndex(where: { $0.id == id }) else { return RowMove() }
+        var move = RowMove()
+        if index > 0 {
+            move.up = { activity.labels.move(fromOffsets: [index], toOffset: index - 1) }
+        }
+        if index < activity.labels.count - 1 {
+            move.down = { activity.labels.move(fromOffsets: [index], toOffset: index + 2) }
+        }
+        return move
+    }
+
+    private var labelsSection: some View {
+        Section {
+            ForEach($activity.labels) { $label in
+                NavigationLink {
+                    ActivityLabelScreen(label: $label, choices: choices(for: label))
+                } label: {
+                    ActivityLabelRow(
+                        title: label.name.isEmpty ? title(of: label.path) : label.name,
+                        value: found.first(where: { $0.path == label.path })?.value
+                    )
+                }
+                .rowEditing(move: labelMove(label.id)) { activity.labels.removeAll { $0.id == label.id } }
+            }
+            .onDelete { activity.labels.remove(atOffsets: $0) }
+            .onMove { activity.labels.move(fromOffsets: $0, toOffset: $1) }
+            Button {
+                addLabel()
+            } label: {
+                Label("Add Label", systemImage: "plus")
+            }
+            .disabled(nextPath == nil || activity.labels.count >= LiveActivity.maxLabels)
+        } header: {
+            Text("Labels")
+        } footer: {
+            if activity.labels.count >= LiveActivity.maxLabels {
+                Text("A badge shows at most \(LiveActivity.maxLabels) labels.").foregroundStyle(Color.accessibleSecondary)
+            } else if found.isEmpty, activity.labels.isEmpty {
+                Text("Fetch values first, then add a label for each number to show.").foregroundStyle(Color.accessibleSecondary)
+            } else {
+                Text("The badge shows the first label in this list that reaches its threshold.").foregroundStyle(Color.accessibleSecondary)
+            }
         }
     }
 
@@ -129,7 +152,7 @@ struct LiveActivityScreen: View {
             }
         } footer: {
             if activity.authOn {
-                Text("Leave Password blank to keep the stored one.")
+                Text("Leave Password blank to keep the stored one.").foregroundStyle(Color.accessibleSecondary)
             }
         }
         if activity.authOn {
@@ -195,6 +218,20 @@ struct LiveActivityScreen: View {
     }
 }
 
+private struct ActivityLabelRow: View {
+    let title: String
+    let value: Double?
+
+    var body: some View {
+        LabeledContent(title) {
+            if let value {
+                Text(value, format: .number)
+                    .foregroundStyle(Color.accessibleSecondary)
+            }
+        }
+    }
+}
+
 /// Query parameters or headers: key, value and whether the value is a stored secret.
 private struct KeyValueSection: View {
     let title: LocalizedStringKey
@@ -209,8 +246,10 @@ private struct KeyValueSection: View {
                 } label: {
                     LabeledContent(row.key.isEmpty ? String(localized: "New") : row.key) {
                         Text(row.secret ? (row.value.isEmpty && row.valueSet ? String(localized: "Configured") : "••••") : row.value)
+                            .foregroundStyle(Color.accessibleSecondary)
                     }
                 }
+                .rowEditing(move: nil) { rows.removeAll { $0.id == row.id } }
             }
             .onDelete { rows.remove(atOffsets: $0) }
             Button {
@@ -244,7 +283,7 @@ private struct KeyValueScreen: View {
                 Toggle("Secret", isOn: $row.secret)
                     .onChange(of: row.secret) { _, on in if !on { row.valueSet = false } }
             } footer: {
-                Text("Store this value as a credential: hidden after saving and never exported. Turning Secret off clears the stored value.")
+                Text("Store this value as a credential: hidden after saving and never exported. Turning Secret off clears the stored value.").foregroundStyle(Color.accessibleSecondary)
             }
         }
         .navigationTitle(row.key.isEmpty ? String(localized: "New") : row.key)
@@ -280,7 +319,7 @@ struct ActivityLabelScreen: View {
                 FieldRow(title: String(localized: "Unit"), text: $label.unit, prompt: String(localized: "e.g. GB"))
                 LabeledContent("Show From") {
                     HStack(spacing: 12) {
-                        TextField("e.g. 5", text: $label.min)
+                        TextField("Show From", text: $label.min, prompt: Text("e.g. 5"))
                             .keyboardType(.numberPad)
                             .multilineTextAlignment(.trailing)
                         Stepper("Show From", value: Binding {
@@ -290,7 +329,7 @@ struct ActivityLabelScreen: View {
                     }
                 }
             } footer: {
-                Text("Show From hides the badge until the value reaches this number.")
+                Text("Show From hides the badge until the value reaches this number.").foregroundStyle(Color.accessibleSecondary)
             }
             Section("Color") {
                 ColorSwatches(selection: $label.color, swatches: ColorSwatches.badges)
@@ -310,13 +349,13 @@ struct FixedLabelScreen: View {
             Section {
                 Toggle("Fixed Label", isOn: $item.fixedLabelOn.animation())
             } footer: {
-                Text("Shows a short label on the tile, such as Backup or Beta.")
+                Text("Shows a short label on the tile, such as Backup or Beta.").foregroundStyle(Color.accessibleSecondary)
             }
             if item.fixedLabelOn {
                 Section {
                     FieldRow(title: String(localized: "Label Text"), text: $item.fixedLabelText, prompt: String(localized: "e.g. Backup"))
                 } footer: {
-                    Text("Up to \(Item.fixedLabelMax) characters.")
+                    Text("Up to \(Item.fixedLabelMax) characters.").foregroundStyle(Color.accessibleSecondary)
                 }
                 Section("Color") {
                     ColorSwatches(selection: $item.fixedLabelColor, swatches: ColorSwatches.badges)

@@ -63,7 +63,7 @@ struct DNSWidget: View {
         return WidgetText.t("dns", hasCached ? "ui.summary" : "ui.summaryUncached", counts)
     }
 
-    private var inkSecondary: Color { .secondary }
+    private var inkSecondary: Color { .accessibleSecondary }
 
     private var sourceColor: Color { Color(.label) }
 
@@ -86,8 +86,7 @@ struct DNSWidget: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             content
-                .opacity(shownFailure != nil && live != nil ? 0.5 : 1)
-                .saturation(shownFailure != nil && live != nil ? 0.1 : 1)
+                .staleData(shownFailure != nil && live != nil)
                 .opacity(shownFailure != nil && live == nil ? 0 : 1)
             if let shownFailure {
                 WidgetFailureCaption(failure: shownFailure)
@@ -107,6 +106,7 @@ struct DNSWidget: View {
         .accessibilityAddTraits(link.isEmpty ? [] : .isLink)
         .accessibilityAction { open() }
         .widgetPoll(item, endpoint: "stats", every: .seconds(30), into: $live, failure: $failure)
+        .announcesFailure(shownFailure, loaded: live != nil, name: item.label.isEmpty ? WidgetText.t("dns", "widget.label") : item.label)
     }
 
     private var spokenValue: String {

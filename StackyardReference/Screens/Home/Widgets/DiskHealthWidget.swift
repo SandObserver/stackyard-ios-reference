@@ -33,8 +33,7 @@ struct DiskHealthWidget: View {
         let failed = bays.enumerated().compactMap { i, d in d.map { $0.failed ? i + 1 : nil } ?? nil }
         ZStack(alignment: .topLeading) {
             panel(bays, failed: failed, width: design.width)
-                .opacity(failure != nil ? 0.5 : 1)
-                .saturation(stale ? 0.1 : 1)
+                .staleData(failure != nil)
             if let failure, data != nil {
                 WidgetFailureCaption(failure: failure)
                     .lineLimit(1)
@@ -56,6 +55,7 @@ struct DiskHealthWidget: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WidgetText.t("disk-health", "ui.diskHealth"))
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+        .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("disk-health", "widget.label") : item.label)
     }
 
     private func slots() -> [DiskData.Bay?] {
@@ -78,7 +78,7 @@ struct DiskHealthWidget: View {
                         ForEach(0..<bayCount, id: \.self) { i in
                             Text(WidgetText.number(i + 1))
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.accessibleSecondary)
                                 .frame(maxWidth: .infinity)
                         }
                     }
@@ -143,8 +143,7 @@ struct DiskHealthWidget: View {
                 Text(d.shortName)
                     .font(.system(size: 11, weight: .medium))
                     .kerning(0.88)
-                    .foregroundStyle(.secondary)
-                    .opacity(d.unread ? 0.8 : 1)
+                    .foregroundStyle(hex(0xC7C7CC))
                     .lineLimit(1)
                     .fixedSize()
                     .rotationEffect(.degrees(90))
@@ -163,7 +162,7 @@ struct DiskHealthWidget: View {
         .onTapGesture { tap(i) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken(d, index: i))
-        .accessibilityAddTraits(d.map { !$0.unread } == true && !loading ? .isButton : .isImage)
+        .accessibilityAddTraits(canOpen(d) ? .isButton : .isImage)
         .accessibilityAction { open(i) }
     }
 
@@ -249,7 +248,7 @@ struct DiskHealthWidget: View {
             ForEach(d.unread ? [WidgetText.t("disk-health", "ui.notReporting")] : d.metaLines, id: \.self) { line in
                 Text(line)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.accessibleSecondary)
                     .padding(.leading, 13)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -301,6 +300,11 @@ struct DiskHealthWidget: View {
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { withAnimation(.easeOut(duration: 0.13)) { active = nil } }
         }
+    }
+
+    private func canOpen(_ d: DiskData.Bay?) -> Bool {
+        guard let data, let d else { return false }
+        return !d.unread && !data.href.isEmpty
     }
 
     private func open(_ i: Int) {

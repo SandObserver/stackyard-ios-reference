@@ -50,8 +50,7 @@ struct BackupWidget: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .redacted(reason: loading ? .placeholder : [])
-            .opacity(stale ? 0.5 : 1)
-            .saturation(stale ? 0.1 : 1)
+            .staleData(stale)
             if let failure {
                 WidgetFailureCaption(failure: failure)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -63,6 +62,7 @@ struct BackupWidget: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WidgetText.t("backup", "ui.backupStatus"))
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+        .announcesFailure(failure, loaded: jobs != nil, name: item.label.isEmpty ? WidgetText.t("backup", "widget.label") : item.label)
         .onAppear { if haikus.count != count { haikus = assignHaikus() } }
         .task(id: revealed) {
             guard revealed != nil else { return }
@@ -395,7 +395,7 @@ struct BackupCard: View {
     }
 
     private var backInk: Color {
-        if state.color != nil { return Self.ink }
+        if state.color != nil { return .black }
         return dark ? .white : Self.ink
     }
 
@@ -435,7 +435,6 @@ struct BackupCard: View {
             }
         }
         .font(.system(size: 11, weight: .medium))
-        .opacity(0.85)
         .lineLimit(1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .environment(\.layoutDirection, direction)
@@ -452,7 +451,7 @@ struct BackupCard: View {
                 .frame(height: size.height - 48)
                 .frame(maxHeight: .infinity, alignment: .top)
             BackupName(text: state.name, width: size.width - 14)
-                .foregroundStyle(state.kind == .inactive ? (dark ? hex(0xD1D1D6) : hex(0x8E8E93)) : Self.ink)
+                .foregroundStyle(state.kind == .inactive ? (dark ? hex(0xF2F2F7) : hex(0x636366)) : Self.ink)
                 .padding(EdgeInsets(top: 4, leading: 7, bottom: 8, trailing: 7))
                 .frame(width: size.width, alignment: .leading)
                 .background(frontFill)

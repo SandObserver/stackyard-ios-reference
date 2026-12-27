@@ -135,6 +135,7 @@ private struct VPNView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var data: VPNData?
+    @State private var hadData = false
 
     private var small: Bool { item.widgetSize == .small }
     private var light: Bool { colorScheme == .light }
@@ -151,10 +152,11 @@ private struct VPNView: View {
         }
         .frame(width: design.width, height: design.height)
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+        .announcesFailure(data?.failure, loaded: hadData, name: item.label.isEmpty ? WidgetText.t("connections", "widget.label") : item.label)
     }
 
     private var fg: Color { .primary }
-    private var fg2: Color { .secondary }
+    private var fg2: Color { .accessibleSecondary }
     private var fg3: Color { Color(.tertiaryLabel) }
     private var red: Color { light ? hex(0xD70015) : hex(0xFF4245) }
 
@@ -193,7 +195,7 @@ private struct VPNView: View {
         let cells = WorldMap.shared.cells(of: d.countryCode)
         let city: (Double, Double)? = on ? d.lat.flatMap { lat in d.lng.map { (lat, $0) } } : nil
         var said = [name, stateText]
-        if on && !place.isEmpty && place != "\u{2014}" { said.append(place) }
+        if isErr || (on && !place.isEmpty && place != "\u{2014}") { said.append(place) }
         if !d.ip.isEmpty { said.append("\(ct("ui.ipLabel")) \(d.ip)") }
         let spoken = placeholder ? String(localized: "Loading") : joinedList(said, plain: true)
 
@@ -284,6 +286,7 @@ private struct VPNView: View {
                 let raw = try await client.widgetData(id: item.id, endpoint: "vpn")
                 if let o = try? JSONDecoder().decode(JSONValue.self, from: raw).objectValue {
                     data = VPNData(o)
+                    hadData = true
                     everOk = true
                     fails = 0
                 }
@@ -495,8 +498,7 @@ private struct ConnectionsMapView: View {
     var body: some View {
         ZStack(alignment: .bottomLeading) {
             map
-                .opacity(failure != nil && layers != nil ? 0.5 : 1)
-                .saturation(failure != nil && layers != nil ? 0.1 : 1)
+                .staleData(failure != nil && layers != nil)
             if let layers, layers.showLegend, !layers.legend.isEmpty, failure == nil {
                 legend(layers)
                     .padding(.leading, 13.4)
@@ -517,6 +519,7 @@ private struct ConnectionsMapView: View {
         .frame(width: 360, height: 170)
         .environment(\.layoutDirection, .leftToRight)
         .task(id: client?.baseURL) { await poll() }
+        .announcesFailure(failure, loaded: layers != nil, name: item.label.isEmpty ? WidgetText.t("connections", "widget.label") : item.label)
     }
 
     /// A tap on a legend item picks out its service on the map for 3 seconds; a second tap ends it.
@@ -577,7 +580,7 @@ private struct ConnectionsMapView: View {
 
     private func hit(_ at: CGPoint) -> TipInfo? {
         guard let layers else { return nil }
-        let thr = Self.pt * 1.7
+        let thr = 12.0
         var best: TipInfo?
         var bd = thr * thr
         func test(_ col: Int, _ row: Int, _ info: TipInfo) {
@@ -618,7 +621,7 @@ private struct ConnectionsMapView: View {
                 }
                 .padding(.bottom, 4)
                 HStack(spacing: 16) {
-                    Text(ct("ui.users")).foregroundStyle(.secondary)
+                    Text(ct("ui.users")).foregroundStyle(Color.accessibleSecondary)
                     Spacer(minLength: 0)
                     Text(WidgetText.number(info.users)).fontWeight(.semibold).monospacedDigit().foregroundStyle(.white)
                 }
@@ -738,7 +741,7 @@ private struct ConnectionsMapView: View {
     }
 
     private func popRows(_ rows: [MapService]) -> some View {
-        let sub = Color.secondary
+        let sub = Color.accessibleSecondary
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { i, l in

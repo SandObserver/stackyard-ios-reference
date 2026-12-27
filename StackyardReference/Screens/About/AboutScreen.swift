@@ -51,7 +51,7 @@ struct AboutScreen: View {
                     }
                 } footer: {
                     if store.isServer {
-                        Text(store.saving ? String(localized: "Saving…") : String(localized: "Changes save to this server."))
+                        Text(store.saving ? String(localized: "Saving…") : String(localized: "Changes save to this server.")).foregroundStyle(Color.accessibleSecondary)
                     }
                 }
                 .confirmationDialog("Sign out of this server?", isPresented: $confirmSignOut, titleVisibility: .visible) {
@@ -80,7 +80,7 @@ struct AboutScreen: View {
                 } header: {
                     Text("Reference")
                 } footer: {
-                    Text("Right to Left mirrors the app for checking layout. Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.")
+                    Text("Right to Left mirrors the app for checking layout. Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationTitle("About")

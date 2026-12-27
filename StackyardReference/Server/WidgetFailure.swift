@@ -92,3 +92,9 @@ struct WidgetFailureCaption: View {
         return dark ? .white.opacity(0.62) : Color(red: 0x63 / 255, green: 0x63 / 255, blue: 0x66 / 255)
     }
 }
+
+extension View {
+    func staleData(_ stale: Bool) -> some View {
+        saturation(stale ? 0 : 1)
+    }
+}

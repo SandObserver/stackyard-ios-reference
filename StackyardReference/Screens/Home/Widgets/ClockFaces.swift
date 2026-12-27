@@ -151,7 +151,7 @@ struct DigitalClockFace: View {
                 context.fill(hours, with: .color(dark ? hex(0x3FBCF2) : hex(0x0A84C8)))
                 var overlap = context
                 overlap.clip(to: minutes)
-                overlap.fill(hours, with: .color(dark ? hex(0x633680) : hex(0x4A2470)))
+                overlap.fill(hours, with: .color(dark ? hex(0x8A5AAE) : hex(0x4A2470)))
             }
             .environment(\.layoutDirection, .leftToRight)
             if showDate {

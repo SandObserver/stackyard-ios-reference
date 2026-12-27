@@ -41,6 +41,7 @@ struct WeatherWidget: View {
             get: { live },
             set: { live = $0; fetchedAt = .now }
         ), failure: $failure)
+        .announcesFailure(shownFailure, loaded: live != nil, name: item.label.isEmpty ? WidgetText.t("weather", "widget.label") : item.label)
     }
 
     @ViewBuilder private func linked(_ content: some View) -> some View {
@@ -59,8 +60,7 @@ struct WeatherWidget: View {
             Group {
                 if pending { placeholderArt } else { art }
             }
-            .opacity(stale ? 0.5 : 1)
-            .saturation(stale ? 0.1 : 1)
+            .staleData(stale)
 
             VStack(alignment: .leading, spacing: 2) {
                 Group {
@@ -78,8 +78,7 @@ struct WeatherWidget: View {
                         .frame(height: 42)
                 }
                 .redacted(reason: pending ? .placeholder : [])
-                .opacity(stale ? 0.5 : 1)
-                .saturation(stale ? 0.1 : 1)
+                .staleData(stale)
                 if let shownFailure {
                     WidgetFailureCaption(failure: shownFailure)
                         .padding(.top, 3)

@@ -49,18 +49,33 @@ struct Language: Identifiable {
         return locale.localizedString(forIdentifier: code)?.capitalized(with: locale) ?? code
     }
 
+    /// The name tagged with its own language, so VoiceOver reads it in that language.
+    var spokenName: AttributedString {
+        var text = AttributedString(name)
+        text.languageIdentifier = code
+        text[SpeechLanguageAttribute.self] = code
+        return text
+    }
+
     static let all = ["en", "de", "es", "fr", "fa", "zh-Hans"].map(Language.init)
 }
 
+/// UIKit's speech language key, which VoiceOver reads from attributed text.
+nonisolated enum SpeechLanguageAttribute: AttributedStringKey {
+    typealias Value = String
+    static let name = NSAttributedString.Key.accessibilitySpeechLanguage.rawValue
+}
+
 /// Text and control colours that reach WCAG 4.5:1 on every row and grouped
-/// background, in Light and Dark. Accent, strong accent and success are the
-/// web's --accent, --accent-strong and success green.
+/// background, in Light and Dark. Accent and strong accent are the web's
+/// --accent and --accent-strong.
 extension Color {
     static let accent = dynamic(light: 0x0071A4, dark: 0x00D2E0)
     static let accentStrong = dynamic(light: 0x00587E, dark: 0x3BDDEC)
-    static let success = dynamic(light: 0x238539, dark: 0x30D158)
+    static let success = dynamic(light: 0x227F37, dark: 0x30D158)
     static let accessibleRed = dynamic(light: 0xD70015, dark: 0xFF6165)
     static let accessibleSecondary = dynamic(light: 0x6C6C70, dark: 0xA3A3A8)
+    static let accessibleBlue = dynamic(light: 0x0062CC, dark: 0x409CFF)
 
     /// Swipe action fills. White ink reaches 4.5:1 on each in both modes.
     static let swipeRed = Color(rgb: 0xD70015)

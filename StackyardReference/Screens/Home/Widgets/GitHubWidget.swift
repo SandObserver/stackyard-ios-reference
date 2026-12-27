@@ -33,6 +33,7 @@ struct GitHubWidget: View {
         }
         .frame(width: design.width, height: design.height)
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
+        .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("github", "widget.label") : item.label)
     }
 
     private var loading: Bool { data == nil && failure == nil }
@@ -179,7 +180,7 @@ private struct GitInk {
 
     var background: Color { Color(.secondarySystemGroupedBackground) }
     var primary: Color { .primary }
-    var secondary: Color { .secondary }
+    var secondary: Color { .accessibleSecondary }
 }
 
 /// The head: a 14 pt label, then the figure and its 14 pt line.
@@ -307,8 +308,8 @@ private struct PullRequestsView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .redacted(reason: loading ? .placeholder : [])
             .allowsHitTesting(!loading)
-            .opacity(failure == nil ? 1 : data == nil ? 0 : 0.5)
-            .saturation(failure == nil ? 1 : 0.1)
+            .opacity(failure != nil && data == nil ? 0 : 1)
+            .staleData(failure != nil)
             if let failure { WidgetFailureCaption(failure: failure) }
         }
         .padding(16)
@@ -421,8 +422,8 @@ private struct ContributionsView: View {
             }
             .redacted(reason: loading ? .placeholder : [])
             .allowsHitTesting(!loading)
-            .opacity(failure == nil ? 1 : data == nil ? 0 : 0.5)
-            .saturation(failure == nil ? 1 : 0.1)
+            .opacity(failure != nil && data == nil ? 0 : 1)
+            .staleData(failure != nil)
             if let failure { WidgetFailureCaption(failure: failure) }
         }
         .padding(16)
@@ -534,37 +535,60 @@ private struct ContributionsView: View {
 
     @State private var plotFrame: CGRect = .zero
 
-    /// The first tap on a day shows its count for 3 seconds; a second tap, or a tap off the days, opens the profile.
+    private struct Spot {
+        let day: GitData.Day
+        let band: Int
+        let shownCol: Int
+        let row: Int
+    }
+
     private func pick(_ p: CGPoint, cols: [[Cell]], cell: CGFloat) {
-        let before = marked?.date
-        hit(p, cols: cols, cell: cell)
         settle?.cancel()
-        guard let now = marked, now.date != before else {
+        guard let found = hit(p, cols: cols, cell: cell), !found.block.isEmpty else {
             marked = nil
             if let s = data?.profileURL, let url = URL(string: s) { openURL(url) }
             return
         }
+        let block = found.block
+        let fresh = found.exact.flatMap { $0.day.date == marked?.date ? nil : $0 }
+        let current = block.firstIndex { $0.day.date == marked?.date }
+        let spot = fresh ?? current.map { block[($0 + 1) % block.count] } ?? block[block.count - 1]
+        let step = cell + gap
+        let bandH = 7 * cell + 6 * gap + 14
+        marked = spot.day
+        markedAt = CGRect(x: plotFrame.minX + CGFloat(spot.shownCol) * step,
+                          y: plotFrame.minY + CGFloat(spot.band) * bandH + CGFloat(spot.row) * step,
+                          width: cell, height: cell)
         settle = Task {
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { marked = nil }
         }
     }
 
-    private func hit(_ p: CGPoint, cols: [[Cell]], cell: CGFloat) {
+    private func hit(_ p: CGPoint, cols: [[Cell]], cell: CGFloat) -> (exact: Spot?, block: [Spot])? {
         let step = cell + gap
         let bandH = 7 * cell + 6 * gap + 14
         let b = Int(p.y / bandH)
         let shownCol = Int(p.x / step)
-        let c = direction == .rightToLeft ? grid.cols - 1 - shownCol : shownCol
-        let r = Int((p.y - CGFloat(b) * bandH) / step)
-        guard b >= 0, b < grid.bands, shownCol >= 0, shownCol < grid.cols, r >= 0, r < 7 else { marked = nil; return }
-        if case .day(let d, _) = cols[b * grid.cols + c][r] {
-            marked = d
-            markedAt = CGRect(x: plotFrame.minX + CGFloat(shownCol) * step, y: plotFrame.minY + CGFloat(b) * bandH + CGFloat(r) * step,
-                              width: cell, height: cell)
-        } else {
-            marked = nil
+        let r = min(6, Int((p.y - CGFloat(b) * bandH) / step))
+        guard p.x >= 0, p.y >= 0, b < grid.bands, shownCol < grid.cols else { return nil }
+        let span = max(1, Int(ceil((24 + gap) / step)))
+        let colBlock = min(shownCol / span, max(0, grid.cols / span - 1))
+        let rowBlock = min(r / span, max(0, 7 / span - 1))
+        let colEnd = colBlock == grid.cols / span - 1 ? grid.cols : (colBlock + 1) * span
+        let rowEnd = rowBlock == 7 / span - 1 ? 7 : (rowBlock + 1) * span
+        var block: [Spot] = []
+        for sc in colBlock * span..<colEnd {
+            let c = direction == .rightToLeft ? grid.cols - 1 - sc : sc
+            for row in rowBlock * span..<rowEnd {
+                if case .day(let d, _) = cols[b * grid.cols + c][row] {
+                    block.append(Spot(day: d, band: b, shownCol: sc, row: row))
+                }
+            }
         }
+        block.sort { $0.day.date < $1.day.date }
+        let exact = block.first { $0.shownCol == shownCol && $0.row == r }
+        return (exact, block)
     }
 
     @ViewBuilder private func tip(_ ink: GitInk, in design: (width: Double, height: Double)) -> some View {

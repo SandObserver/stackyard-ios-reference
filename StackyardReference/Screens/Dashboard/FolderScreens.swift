@@ -14,14 +14,14 @@ struct FolderScreen: View {
 
         List {
             Section {
-                ForEach(children) { item in
-                    ItemRow(item: item, editing: $editing, actions: actions)
+                ForEach(Array(children.enumerated()), id: \.element.id) { index, item in
+                    ItemRow(item: item, editing: $editing, actions: actions, move: move(at: index, of: children.count))
                 }
                 .onMove { source, destination in
                     store.config.reorderChildren(of: folderID, from: source, to: destination)
                 }
             } footer: {
-                Text("\(children.count) apps")
+                Text("\(children.count) apps").foregroundStyle(Color.accessibleSecondary)
             }
             Section {
                 Button { addingApps = true } label: { Label("Add Apps", systemImage: "plus") }
@@ -48,6 +48,17 @@ struct FolderScreen: View {
         .onChange(of: folder == nil) { _, deleted in
             if deleted { dismiss() }
         }
+    }
+
+    private func move(at index: Int, of count: Int) -> RowMove {
+        var move = RowMove()
+        if index > 0 {
+            move.up = { store.config.reorderChildren(of: folderID, from: [index], to: index - 1) }
+        }
+        if index < count - 1 {
+            move.down = { store.config.reorderChildren(of: folderID, from: [index], to: index + 2) }
+        }
+        return move
     }
 }
 

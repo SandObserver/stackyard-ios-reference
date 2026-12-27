@@ -25,7 +25,7 @@ struct GeneralScreen: View {
                 Section {
                     Picker("Language", selection: $store.config.settings.language) {
                         ForEach(Language.all) { language in
-                            Text(language.name).tag(language.code)
+                            Text(language.spokenName).tag(language.code)
                         }
                     }
                 }
@@ -38,7 +38,7 @@ struct GeneralScreen: View {
                 } header: {
                     Text("Monitoring")
                 } footer: {
-                    Text("Shows a badge on apps whose container, address or Proxmox guest is down.")
+                    Text("Shows a badge on apps whose container, address or Proxmox guest is down.").foregroundStyle(Color.accessibleSecondary)
                 }
 
                 Section {
@@ -59,7 +59,7 @@ struct GeneralScreen: View {
                 } header: {
                     Text("Connections")
                 } footer: {
-                    Text("Host IP is needed for badges that use this server's own address.")
+                    Text("Host IP is needed for badges that use this server's own address.").foregroundStyle(Color.accessibleSecondary)
                 }
 
                 Section {
@@ -91,9 +91,9 @@ struct GeneralScreen: View {
                     Text("Security")
                 } footer: {
                     if canUseSessions {
-                        Text("Login Service adds a button to sign in with your login service. Your password keeps working. Sign Out All Devices signs out every browser and this app.")
+                        Text("Login Service adds a button to sign in with your login service. Your password keeps working. Sign Out All Devices signs out every browser and this app.").foregroundStyle(Color.accessibleSecondary)
                     } else {
-                        Text("With no password, Stackyard opens only on local addresses and the ones in Allowed Addresses.")
+                        Text("With no password, Stackyard opens only on local addresses and the ones in Allowed Addresses.").foregroundStyle(Color.accessibleSecondary)
                     }
                 }
 
@@ -119,7 +119,7 @@ struct GeneralScreen: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text("Import from Another Dashboard reads Homepage and Dashy files, and Homepage labels on your containers. Widgets become plain links.")
+                    Text("Import from Another Dashboard reads Homepage and Dashy files, and Homepage labels on your containers. Widgets become plain links.").foregroundStyle(Color.accessibleSecondary)
                 }
 
                 Section {
@@ -133,7 +133,7 @@ struct GeneralScreen: View {
                 } footer: {
                     Text(logLevelFromEnv
                          ? String(localized: "The container sets the logging level, so this setting has no effect.")
-                         : String(localized: "Security events are always logged."))
+                         : String(localized: "Security events are always logged.")).foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .task(id: store.client.map(ObjectIdentifier.init)) {

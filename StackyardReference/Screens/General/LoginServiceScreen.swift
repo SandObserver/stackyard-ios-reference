@@ -46,6 +46,9 @@ struct LoginServiceScreen: View {
             }
         }
         .task { await load() }
+        .onChange(of: problem) { _, problem in
+            if let problem { announce(problem) }
+        }
         .connectAccount(isPresented: $connecting) { saved = $0 }
         .sheet(item: $setup) { mode in
             if let saved {
@@ -87,9 +90,9 @@ struct LoginServiceScreen: View {
                 .disabled(!secureCallback)
         } footer: {
             if secureCallback {
-                Text("Add a sign-in button for a service such as Authentik, Authelia, Keycloak or Pocket ID. Your password keeps working.")
+                Text("Add a sign-in button for a service such as Authentik, Authelia, Keycloak or Pocket ID. Your password keeps working.").foregroundStyle(Color.accessibleSecondary)
             } else {
-                Label("The callback address must use HTTPS. Open Stackyard on its HTTPS address to set up a login service.", systemImage: "exclamationmark.triangle")
+                Label("The callback address must use HTTPS. Open Stackyard on its HTTPS address to set up a login service.", systemImage: "exclamationmark.triangle").foregroundStyle(Color.accessibleSecondary)
             }
         }
     }
@@ -116,6 +119,9 @@ struct LoginServiceScreen: View {
                         Button { removingAccount = account } label: { Label("Remove", systemImage: "trash") }
                             .tint(Color.swipeRed)
                     }
+                    .contextMenu {
+                        Button(role: .destructive) { removingAccount = account } label: { Label("Remove", systemImage: "trash") }
+                    }
             }
             Button(saved.accounts.isEmpty ? String(localized: "Connect an Account…") : String(localized: "Connect Another Account…")) {
                 connecting = true
@@ -123,7 +129,7 @@ struct LoginServiceScreen: View {
         } header: {
             Text("Accounts That Can Sign In")
         } footer: {
-            Text("Sign in to your login service to add an account. Anyone with a connected account can sign in to Stackyard.")
+            Text("Sign in to your login service to add an account. Anyone with a connected account can sign in to Stackyard.").foregroundStyle(Color.accessibleSecondary)
         }
 
         Section {
@@ -180,7 +186,7 @@ private struct CallbackRow: View {
                 Text("Callback URL")
                 Text(verbatim: callback)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.accessibleSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -254,6 +260,9 @@ private struct LoginServiceSetup: View {
             }
         }
         .interactiveDismissDisabled(working)
+        .onChange(of: problem) { _, problem in
+            if let problem { announce(problem) }
+        }
     }
 
     private var addStackyard: some View {
@@ -261,7 +270,7 @@ private struct LoginServiceSetup: View {
             Section {
                 CallbackRow(callback: callback)
             } footer: {
-                Text("In your login service, create a client for Stackyard. When it asks for a redirect or callback URL, paste this one.")
+                Text("In your login service, create a client for Stackyard. When it asks for a redirect or callback URL, paste this one.").foregroundStyle(Color.accessibleSecondary)
             }
         }
         .navigationTitle("Add Stackyard")
@@ -278,7 +287,12 @@ private struct LoginServiceSetup: View {
 
     private var details: some View {
         Form {
-            URLFieldSection(title: "Issuer URL", text: $issuer, prompt: "https://auth.example.com")
+            URLFieldSection(
+                title: "Issuer URL",
+                text: $issuer,
+                prompt: "https://auth.example.com",
+                footer: issuerFooter
+            )
             Section {
                 FieldRow(title: String(localized: "Client ID"), text: $clientID)
                     .textInputAutocapitalization(.never)
@@ -291,9 +305,9 @@ private struct LoginServiceSetup: View {
                 )
             } footer: {
                 if saved.configured {
-                    Text("Leave Client Secret blank to keep the stored one. A different service or client removes the connected accounts.")
+                    Text("Leave Client Secret blank to keep the stored one. A different service or client removes the connected accounts.").foregroundStyle(Color.accessibleSecondary)
                 } else {
-                    Text("Copy these from the client you created in your login service.")
+                    Text("Copy these from the client you created in your login service.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
             if needsPassword {
@@ -301,7 +315,7 @@ private struct LoginServiceSetup: View {
                     SecureField("Current Password", text: $password)
                         .textContentType(.password)
                 } footer: {
-                    Text("Changing the login service needs your current password.")
+                    Text("Changing the login service needs your current password.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
             if let problem {
@@ -336,7 +350,7 @@ private struct LoginServiceSetup: View {
             Section {
                 FieldRow(title: String(localized: "Button Name"), text: $buttonName, prompt: String(localized: "Optional"))
             } footer: {
-                Text("The sign-in page shows this on the button.")
+                Text("The sign-in page shows this on the button.").foregroundStyle(Color.accessibleSecondary)
             }
             Section {
                 ForEach(saved.accounts) { account in
@@ -346,7 +360,7 @@ private struct LoginServiceSetup: View {
                 }
                 Button(saved.accounts.isEmpty ? String(localized: "Connect an Account…") : String(localized: "Connect Another Account…")) { connecting = true }
             } footer: {
-                Text("Sign in to your login service to add an account. You can also do it later.")
+                Text("Sign in to your login service to add an account. You can also do it later.").foregroundStyle(Color.accessibleSecondary)
             }
             if let problem {
                 Section {
@@ -377,8 +391,14 @@ private struct LoginServiceSetup: View {
     private var trimmedIssuer: String { issuer.trimmingCharacters(in: .whitespaces) }
     private var trimmedClient: String { clientID.trimmingCharacters(in: .whitespaces) }
 
+    private var issuerIsSecure: Bool { trimmedIssuer.lowercased().hasPrefix("https://") }
+
+    private var issuerFooter: LocalizedStringKey? {
+        issuerIsSecure ? nil : "The Issuer URL must start with https://."
+    }
+
     private var canSave: Bool {
-        guard trimmedIssuer.lowercased().hasPrefix("https://"), !trimmedClient.isEmpty else { return false }
+        guard issuerIsSecure, !trimmedClient.isEmpty else { return false }
         guard saved.configured || !clientSecret.isEmpty else { return false }
         return !needsPassword || !password.isEmpty
     }
