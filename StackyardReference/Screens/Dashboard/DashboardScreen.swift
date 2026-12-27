@@ -177,7 +177,7 @@ struct ItemRow: View {
             }
             if item.kind == .app {
                 Button { actions.moving = item } label: { Label("Move", image: "sy-folder") }
-                    .tint(Color.swipeIndigo)
+                    .tint(Color.swipeBlue)
             }
         }
         .swipeActions(edge: .leading) {

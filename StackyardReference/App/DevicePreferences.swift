@@ -79,17 +79,14 @@ extension Color {
     static let onAccent = dynamic(light: 0xFFFFFF, dark: 0x000000)
     static let accentStrong = dynamic(light: 0x00587E, dark: 0x3BDDEC)
     static let success = dynamic(light: 0x227F37, dark: 0x30D158)
-    static let accessibleRed = dynamic(light: 0xD70015, dark: 0xFF6165)
+    static let accessibleRed = dynamic(light: 0xD70015, dark: 0xFF4245)
+    static let switchOn = dynamic(light: 0x238539, dark: 0x30D158)
     static let accessibleSecondary = dynamic(light: 0x6C6C70, dark: 0xA3A3A8)
 
-    /// Swipe action fills. White ink reaches 4.5:1 on each in both modes.
-    static let swipeRed = Color(rgb: 0xD70015)
-    static let swipeIndigo = Color(rgb: 0x3634A3)
-    static let swipeOrange = Color(rgb: 0xC93400)
-
-    private init(rgb: UInt32) {
-        self.init(uiColor: UIColor(rgb: rgb))
-    }
+    /// Swipe action fills. A white icon on each reaches 3:1.
+    static let swipeRed = dynamic(light: 0xFF383C, dark: 0xFF4245)
+    static let swipeBlue = dynamic(light: 0x0088FF, dark: 0x0091FF)
+    static let swipeOrange = dynamic(light: 0xE57500, dark: 0xE27700)
 
     private static func dynamic(light: UInt32, dark: UInt32) -> Color {
         Color(UIColor { traits in
