@@ -27,21 +27,11 @@ struct DashboardScreen: View {
 
         NavigationStack {
             List {
-                Section {
-                    Picker("Filter by type", selection: $filter) {
-                        ForEach(ItemFilter.allCases) { Text($0.title).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                }
-
                 if isFiltering {
                     let results = config.matching(query, filter: filter)
                     if results.isEmpty {
                         ContentUnavailableView {
-                            Label("No matches.", image: "sy-search")
+                            Label("No matches.", systemImage: "magnifyingglass")
                         } actions: {
                             Button("Clear Filter") {
                                 query = ""
@@ -54,36 +44,39 @@ struct DashboardScreen: View {
                                 ItemRow(item: item, editing: $editing, actions: actions)
                             }
                         } footer: {
-                            Group {
-                                Text(results.count == 1 ? "1 match" : "\(results.count) matches")
-                            }
-                            .foregroundStyle(Color.accessibleSecondary)
+                            Text(results.count == 1 ? "1 match" : "\(results.count) matches")
                         }
                     }
                 } else if config.items.isEmpty {
                     ContentUnavailableView {
-                        Label("No Items", image: "sy-dashboard")
+                        Label("No Items", systemImage: "square.grid.2x2")
                     } description: {
                         Text("Apps, widgets and folders you add appear here and on your dashboard.")
                     }
                 } else {
-                    reorderableSection("Dock", items: config.dockItems, footer: "Shown at the bottom of every page.")
+                    reorderableSection(
+                        "Dock",
+                        items: config.dockItems,
+                        footer: String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe right on an app to dock or undock it.")
+                    )
                     reorderableSection("Dashboard", items: config.pageItems, footer: nil)
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+            .searchScopes($filter, activation: .onSearchPresentation) {
+                ForEach(ItemFilter.allCases) { Text($0.title).tag($0) }
+            }
             .navigationTitle("Dashboard")
             .settingsCloseButton()
             .navigationDestination(for: String.self) { folderID in
                 FolderScreen(folderID: folderID, actions: actions)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(editMode.isEditing ? "Done" : "Reorder") {
-                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-                    }
-                    .disabled(isFiltering)
+                ToolbarItem(placement: .primaryAction) {
+                    EditButton()
+                        .disabled(isFiltering || config.items.isEmpty)
                 }
+                ToolbarSpacer(.fixed, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
                     AddMenu(editing: $editing, folderID: nil)
                 }
@@ -112,14 +105,14 @@ struct DashboardScreen: View {
             .onMove { source, destination in
                 store.config.reorder(items, from: source, to: destination)
             }
-        } header: {
-            Group {
-                Text(title)
+            .onDelete { offsets in
+                if let index = offsets.first, !items[index].isSystem { actions.deleting = items[index] }
             }
-            .foregroundStyle(Color.accessibleSecondary)
+        } header: {
+            Text(title)
         } footer: {
             if let footer {
-                Text(footer).foregroundStyle(Color.accessibleSecondary)
+                Text(footer)
             }
         }
     }
@@ -131,13 +124,13 @@ struct AddMenu: View {
 
     var body: some View {
         Menu {
-            Button { editing = .new(.app, folderID: folderID) } label: { Label("App", image: "sy-app") }
+            Button { editing = .new(.app, folderID: folderID) } label: { Label("App", systemImage: "app") }
             if folderID == nil {
-                Button { editing = .new(.widget, folderID: nil) } label: { Label("Widget", image: "sy-widget") }
-                Button { editing = .new(.folder, folderID: nil) } label: { Label("Folder", image: "sy-folder") }
+                Button { editing = .new(.widget, folderID: nil) } label: { Label("Widget", systemImage: "widget.small") }
+                Button { editing = .new(.folder, folderID: nil) } label: { Label("Folder", systemImage: "folder") }
             }
         } label: {
-            Label("Add New", image: "sy-plus")
+            Label("Add New", systemImage: "plus")
         }
     }
 }
@@ -166,24 +159,25 @@ struct ItemRow: View {
                     .foregroundStyle(.primary)
             }
         }
+        .deleteDisabled(item.isSystem)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !item.isSystem {
-                Button { actions.deleting = item } label: { Label("Delete", image: "sy-trash") }
-                    .tint(Color.swipeRed)
+                Button { actions.deleting = item } label: { Label("Delete", systemImage: "trash") }
+                    .tint(Color.red)
             }
             if item.kind == .app {
-                Button { actions.moving = item } label: { Label("Move", image: "sy-folder") }
-                    .tint(Color.swipeIndigo)
+                Button { actions.moving = item } label: { Label("Move", systemImage: "folder") }
+                    .tint(Color.indigo)
             }
         }
         .swipeActions(edge: .leading) {
-            if item.kind == .app {
+            if item.kind == .app, !item.isSystem {
                 Button {
                     toggleDock()
                 } label: {
-                    Label(item.isDocked ? "Undock" : "Dock", image: item.isDocked ? "sy-unpin" : "sy-pin")
+                    Label(item.isDocked ? "Undock" : "Dock", systemImage: item.isDocked ? "pin.slash" : "pin")
                 }
-                .tint(Color.swipeOrange)
+                .tint(Color.orange)
             }
         }
     }
@@ -201,24 +195,24 @@ struct ItemRow: View {
                 if let detail {
                     Text(detail)
                         .font(.subheadline)
-                        .foregroundStyle(Color.accessibleSecondary)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
         .accessibilityElement(children: .combine)
     }
 
+    /// Every row has a second line, so all rows in the list are one height.
     private var detail: String? {
         switch item.kind {
         case .folder:
             let count = item.children.count
-            return count == 1 ? "1 app" : "\(count) apps"
+            return count == 1 ? String(localized: "1 app") : String(localized: "\(count) apps")
         case .widget:
-            let type = ItemIcon.widgetTitle(item.widgetType)
-            return type == item.label ? nil : type
+            return "\(ItemIcon.widgetTitle(item.widgetType)), \(item.widgetSize.title)"
         case .app:
-            if item.isSystem { return "Stackyard Settings" }
-            return item.href.flatMap { URL(string: $0)?.host() }
+            if item.isSystem { return item.hidden ? String(localized: "Stackyard Settings, Hidden") : String(localized: "Stackyard Settings") }
+            return item.href.flatMap { URL(string: $0)?.host() } ?? String(localized: "No URL")
         }
     }
 

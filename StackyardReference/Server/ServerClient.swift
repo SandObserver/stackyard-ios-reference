@@ -35,6 +35,7 @@ nonisolated enum ServerError: Error, Equatable, Sendable {
 nonisolated struct AuthStatus: Decodable, Sendable {
     let enabled: Bool
     let authenticated: Bool
+    let passwordSet: Bool?
 }
 
 /// Talks to one Stackyard server. The server keeps the sign-in in a session
@@ -204,6 +205,209 @@ nonisolated final class ServerClient: Sendable {
     }
 
     private struct Empty: Encodable {}
+
+    /// A result of a connection test the server ran. `ok` false keeps the
+    /// server's reason.
+    nonisolated struct Probe: Decodable, Sendable {
+        let ok: Bool
+        let version: String?
+        let guests: Int?
+        let fatal: Bool?
+        let hint: String?
+        let error: String?
+        let kind: String?
+    }
+
+    func testDocker(_ url: String) async throws(ServerError) -> Probe {
+        struct Body: Encodable { let url: String }
+        return try decode(Probe.self, try await post("/api/docker/test", Body(url: url)))
+    }
+
+    /// A blank secret tests with the stored one.
+    func testProxmox(url: String, tokenId: String, secret: String?, skipTlsVerify: Bool) async throws(ServerError) -> Probe {
+        struct Body: Encodable { let url: String; let tokenId: String; let secret: String?; let skipTlsVerify: Bool }
+        return try decode(Probe.self, try await post("/api/proxmox/test", Body(url: url, tokenId: tokenId, secret: secret, skipTlsVerify: skipTlsVerify)))
+    }
+
+    /// Copies a picture from another site to this server and returns its local address.
+    func fetchWallpaper(_ url: String) async throws(ServerError) -> String {
+        struct Body: Encodable { let url: String }
+        struct Reply: Decodable { let url: String }
+        return try decode(Reply.self, try await post("/api/wallpaper/fetch", Body(url: url))).url
+    }
+
+    /// True when the container's environment sets the logging level.
+    func logLevelFromEnvironment() async -> Bool {
+        struct Reply: Decodable { let env: String? }
+        guard let data = try? await json("/api/settings/log-level") else { return false }
+        return ((try? JSONDecoder().decode(Reply.self, from: data))?.env ?? "").isEmpty == false
+    }
+
+    nonisolated struct VersionInfo: Decodable, Sendable {
+        let current: String?
+        let latest: String?
+        let updateAvailable: Bool?
+    }
+
+    func versionInfo() async -> VersionInfo? {
+        guard let data = try? await json("/api/version") else { return nil }
+        return try? JSONDecoder().decode(VersionInfo.self, from: data)
+    }
+
+    /// The backup file as the server writes it.
+    func exportConfig() async throws(ServerError) -> Data {
+        try await json("/api/config/export")
+    }
+
+    nonisolated struct IconHit: Decodable, Sendable, Identifiable {
+        struct Variant: Decodable, Sendable { let key: String; let ref: String }
+        let ref: String
+        let name: String
+        let source: String
+        let variants: [Variant]
+        var id: String { ref }
+    }
+
+    func searchIcons(_ query: String) async throws(ServerError) -> [IconHit] {
+        struct Reply: Decodable { let results: [IconHit] }
+        var parts = URLComponents()
+        parts.path = "/api/icons/search"
+        parts.queryItems = [URLQueryItem(name: "q", value: query)]
+        return try decode(Reply.self, try await json(parts.string ?? "/api/icons/search")).results
+    }
+
+    func iconVariants(_ ref: String) async -> [IconHit.Variant] {
+        struct Reply: Decodable { let variants: [IconHit.Variant] }
+        var parts = URLComponents()
+        parts.path = "/api/icons/variants"
+        parts.queryItems = [URLQueryItem(name: "ref", value: ref)]
+        guard let data = try? await json(parts.string ?? "") else { return [] }
+        return (try? JSONDecoder().decode(Reply.self, from: data))?.variants ?? []
+    }
+
+    /// Stores a PNG, ICO or SVG and returns the file name an item's icon refers to.
+    func uploadIcon(_ file: Data, filename: String, mimeType: String) async throws(ServerError) -> String {
+        let boundary = "StackyardBoundary\(UUID().uuidString)"
+        var body = Data()
+        let safeName = filename.replacingOccurrences(of: "\"", with: "")
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"icon\"; filename=\"\(safeName)\"\r\nContent-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(file)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        let (reply, response) = try await send(
+            "/api/icons/upload", method: "POST", body: body,
+            headers: ["Content-Type": "multipart/form-data; boundary=\(boundary)"]
+        )
+        try check(reply, response)
+        struct Reply: Decodable { let filename: String }
+        return try decode(Reply.self, reply).filename
+    }
+
+    nonisolated struct PingResult: Decodable, Sendable {
+        let ok: Bool
+        let status: Int?
+        let error: String?
+    }
+
+    func ping(_ url: String, skipTls: Bool) async throws(ServerError) -> PingResult {
+        struct Body: Encodable { let url: String; let skipTls: Bool }
+        return try decode(PingResult.self, try await post("/api/ping", Body(url: url, skipTls: skipTls)))
+    }
+
+    nonisolated struct Guest: Decodable, Sendable, Identifiable, Hashable {
+        let vmid: Int
+        let name: String?
+        let type: String?
+        let node: String?
+        var id: Int { vmid }
+    }
+
+    func proxmoxGuests() async throws(ServerError) -> [Guest] {
+        struct Reply: Decodable { let guests: [Guest] }
+        return try decode(Reply.self, try await json("/api/proxmox/guests")).guests
+    }
+
+    nonisolated struct FoundNumber: Decodable, Sendable, Hashable {
+        let path: String
+        let value: Double
+        let label: String?
+        let computed: Bool?
+    }
+
+    /// Calls an app's API through the server and lists the numbers in its answer.
+    func fetchActivity(url: String, params: JSONValue?, headers: JSONValue?, login: JSONValue?, skipTls: Bool, itemId: String?) async throws(ServerError) -> [FoundNumber] {
+        var body: [String: JSONValue] = ["url": .string(url), "skipTls": .bool(skipTls)]
+        body["params"] = params
+        body["headers"] = headers
+        body["login"] = login
+        if let itemId { body["itemId"] = .string(itemId) }
+        struct Reply: Decodable { let numbers: [FoundNumber]? }
+        return try decode(Reply.self, try await post("/api/badge-proxy", body)).numbers ?? []
+    }
+
+    func widgetTypes() async throws(ServerError) -> [WidgetManifest] {
+        struct Reply: Decodable { let widgets: [WidgetManifest] }
+        return try decode(Reply.self, try await json("/api/widgets")).widgets
+    }
+
+    /// Options a widget's server code lists for one field, such as devices or places.
+    func widgetOptions(widgetId: String?, widgetType: String, endpoint: String, config: [String: JSONValue], row: (key: String, index: Int)?) async throws(ServerError) -> [WidgetField.Option] {
+        var body: [String: JSONValue] = [
+            "widgetType": .string(widgetType), "endpoint": .string(endpoint), "widgetConfig": .object(config),
+        ]
+        if let row { body["row"] = .object(["key": .string(row.key), "index": .number(Double(row.index))]) }
+        let id = (widgetId ?? "__preview__").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "__preview__"
+        struct Reply: Decodable { let options: [WidgetField.Option]? }
+        return try decode(Reply.self, try await post("/api/widget-options/\(id)", body)).options ?? []
+    }
+
+    nonisolated struct LoginService: Decodable, Sendable, Equatable {
+        struct Account: Decodable, Sendable, Equatable, Identifiable {
+            let id: String
+            let label: String
+            let connectedAt: Double?
+        }
+
+        let configured: Bool
+        let name: String?
+        let address: String?
+        let clientId: String?
+        let callback: String?
+        let accounts: [Account]
+    }
+
+    func loginService() async throws(ServerError) -> LoginService {
+        try decode(LoginService.self, try await json("/api/auth/oidc"))
+    }
+
+    /// An empty address removes the service. A change to a stored service needs the current password.
+    func saveLoginService(name: String, address: String, clientId: String, clientSecret: String?, callback: String, currentPassword: String?) async throws(ServerError) -> LoginService {
+        var body: [String: JSONValue] = ["address": .string(address)]
+        if !address.isEmpty {
+            body["name"] = .string(name)
+            body["clientId"] = .string(clientId)
+            body["callback"] = .string(callback)
+            if let clientSecret, !clientSecret.isEmpty { body["clientSecret"] = .string(clientSecret) }
+        }
+        if let currentPassword { body["currentPassword"] = .string(currentPassword) }
+        return try decode(LoginService.self, try await post("/api/auth/oidc", body))
+    }
+
+    func removeLoginAccount(_ id: String) async throws(ServerError) -> LoginService {
+        struct Body: Encodable { let id: String }
+        return try decode(LoginService.self, try await post("/api/auth/oidc/remove", Body(id: id)))
+    }
+
+    /// The containers' homepage.* labels, as the server reads them from the socket proxy.
+    func dockerLabels() async throws(ServerError) -> JSONValue {
+        let reply = try decode([String: JSONValue].self, try await json("/api/docker/labels"))
+        return reply["containers"] ?? .array([])
+    }
+
+    private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws(ServerError) -> T {
+        do { return try JSONDecoder().decode(type, from: data) } catch {
+            throw .server(status: 0, message: "The server's answer couldn't be read.")
+        }
+    }
 
     func unsplashKeyConfigured() async throws(ServerError) -> Bool {
         struct Reply: Decodable { let configured: Bool }

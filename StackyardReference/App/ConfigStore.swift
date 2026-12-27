@@ -17,6 +17,9 @@ final class ConfigStore {
     private(set) var lastError: ServerError?
     private(set) var loading = false
     private(set) var serverVersion: String?
+    /// Whether the server stores a password. Sessions, Sign Out All Devices
+    /// and the login service need one.
+    private(set) var passwordSet = false
     private(set) var iconLoader: IconLoader?
     private(set) var badges: [String: BadgeReading] = [:]
     private(set) var unhealthy: Set<String> = []
@@ -104,6 +107,7 @@ final class ConfigStore {
         baseline = loaded.config
         etag = loaded.etag
         serverVersion = loaded.version
+        passwordSet = status.passwordSet == true
         lastError = nil
         source = .server(url)
         await loadIcons(client)
@@ -224,6 +228,12 @@ final class ConfigStore {
         }
     }
 
+    /// Reads the server's password state again.
+    func refreshAuth() async {
+        guard let client, let status = try? await client.authStatus() else { return }
+        passwordSet = status.passwordSet == true
+    }
+
     func unsplashKeyConfigured() async -> Bool {
         (try? await client?.unsplashKeyConfigured()) ?? false
     }
@@ -234,11 +244,13 @@ final class ConfigStore {
             try await client.setProtection(true, current: current)
         }
         if let client { Keychain.setPassword(password, for: client.baseURL.absoluteString) }
+        passwordSet = true
     }
 
     func turnOffProtection(current: String) async throws(ServerError) {
         try await perform { client throws(ServerError) in try await client.setProtection(false, current: current) }
         if let client { Keychain.setPassword(nil, for: client.baseURL.absoluteString) }
+        passwordSet = false
     }
 
     /// Ends every session. This app is signed out too, as the web page is.

@@ -16,12 +16,12 @@ struct ValueRow: View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(value).foregroundStyle(Color.accessibleSecondary)
+                Text(value).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
         } else {
             LabeledContent {
-                Text(value).foregroundStyle(Color.accessibleSecondary)
+                Text(value).foregroundStyle(.secondary)
             } label: {
                 Text(title)
             }
@@ -29,15 +29,13 @@ struct ValueRow: View {
     }
 }
 
-/// A label with an editable value, laid out like a Settings row. Long values
-/// wrap instead of being cut off; Return ends editing.
+/// A label with an editable one-line value, laid out like a Settings row.
 struct FieldRow: View {
     let title: String
     @Binding var text: String
     var prompt = "Not set"
     var secure = false
     @Environment(\.dynamicTypeSize) private var typeSize
-    @FocusState private var focused: Bool
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -47,10 +45,21 @@ struct FieldRow: View {
                 field
             }
         } else {
-            LabeledContent {
-                field.multilineTextAlignment(.trailing)
-            } label: {
-                Text(title).accessibilityHidden(true)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    Text(title)
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                    field
+                        .multilineTextAlignment(.trailing)
+                        .frame(minWidth: 120, idealWidth: 120, maxWidth: .infinity)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true)
+                    field
+                }
             }
         }
     }
@@ -59,93 +68,69 @@ struct FieldRow: View {
         if secure {
             SecureField(title, text: $text, prompt: Text(prompt))
         } else {
-            TextField(title, text: $text, prompt: Text(prompt), axis: .vertical)
-                .focused($focused)
+            TextField(title, text: $text, prompt: Text(prompt))
                 .submitLabel(.done)
-                .onChange(of: text) { _, new in
-                    guard new.contains("\n") else { return }
-                    text = new.replacingOccurrences(of: "\n", with: "")
-                    focused = false
-                }
         }
     }
 }
 
-/// A row button whose label briefly confirms the action, as Stackyard's Copy
-/// and Shuffle buttons do.
-struct ConfirmingButton: View {
-    let title: String
-    let doneTitle: String
-    let action: () -> Void
-    @State private var done = false
+/// A URL field across the whole row, under a section title, for values too
+/// long to share a row with their label.
+struct URLFieldSection: View {
+    let title: LocalizedStringKey
+    @Binding var text: String
+    let prompt: String
+    var footer: LocalizedStringKey?
 
     var body: some View {
-        Button {
-            action()
-            done = true
-        } label: {
-            Text(done ? doneTitle : title)
-                .contentTransition(.opacity)
-        }
-        .sensoryFeedback(.success, trigger: done) { _, new in new }
-        .task(id: done) {
-            guard done else { return }
-            try? await Task.sleep(for: .seconds(1.5))
-            done = false
+        Section {
+            TextField(title, text: $text, prompt: Text(verbatim: prompt))
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+        } header: {
+            Text(title)
+        } footer: {
+            if let footer { Text(footer) }
         }
     }
 }
 
-/// A fake connection check with Stackyard's status wording.
+/// Runs a connection test and shows its result under the button.
 struct ConnectionTest: View {
-    let isConfigured: Bool
-    let missingMessage: String
-    let successMessage: String
-    @State private var status: Status = .untested
-
-    enum Status: Equatable {
-        case untested, testing, connected, missing
-    }
+    /// Returns whether the test passed and the line to show.
+    let run: () async -> (ok: Bool, message: String)
+    @State private var testing = false
+    @State private var result: (ok: Bool, message: String)?
+    @State private var feedback = 0
 
     var body: some View {
-        HStack {
-            ValueRow("Connection", value: statusText)
-            Spacer(minLength: 8)
-            if status == .testing {
-                ProgressView()
-                    .accessibilityLabel("Testing")
-            } else {
-                Button("Test") { run() }
-                    .buttonStyle(.borderless)
+        Section {
+            Button {
+                testing = true
+                result = nil
+                Task {
+                    result = await run()
+                    testing = false
+                    feedback += 1
+                }
+            } label: {
+                LabeledContent("Test Connection") {
+                    if testing { ProgressView() }
+                }
+            }
+            .disabled(testing)
+        } footer: {
+            if let result {
+                Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(result.ok ? Color.green : Color.red)
             }
         }
-        .sensoryFeedback(trigger: status) { _, new in
-            switch new {
-            case .connected: .success
-            case .missing: .error
-            default: nil
-            }
-        }
-    }
-
-    private var statusText: String {
-        switch status {
-        case .untested: "Not tested"
-        case .testing: "Working…"
-        case .connected: successMessage
-        case .missing: missingMessage
-        }
-    }
-
-    private func run() {
-        guard isConfigured else {
-            status = .missing
-            return
-        }
-        status = .testing
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            status = .connected
+        .sensoryFeedback(trigger: feedback) { _, _ in
+            guard let result else { return nil }
+            return result.ok ? .success : .error
         }
     }
 }

@@ -43,7 +43,6 @@ struct AppShell: View {
                     .navigationTransition(.zoom(sourceID: SettingsZoom.id, in: settingsZoom))
             }
             .id(rightToLeft)
-            .tint(Color.accent)
             .preferredColorScheme(displayMode.colorScheme)
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
@@ -76,20 +75,19 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("General", image: "sy-general", value: AppTab.general) {
-                GeneralScreen().tint(Color.accent)
+            Tab("General", systemImage: "gearshape", value: AppTab.general) {
+                GeneralScreen()
             }
-            Tab("Display", image: "sy-appearance", value: AppTab.display) {
-                DisplayScreen().tint(Color.accent)
+            Tab("Display", systemImage: "sun.max", value: AppTab.display) {
+                DisplayScreen()
             }
-            Tab("Dashboard", image: "sy-dashboard", value: AppTab.dashboard) {
-                DashboardScreen().tint(Color.accent)
+            Tab("Dashboard", systemImage: "square.grid.2x2", value: AppTab.dashboard) {
+                DashboardScreen()
             }
-            Tab("About", image: "sy-info", value: AppTab.about) {
-                AboutScreen().tint(Color.accent)
+            Tab("About", systemImage: "info.circle", value: AppTab.about) {
+                AboutScreen()
             }
         }
-        .tint(Color.accentStrong)
         .sidebarOnWideScreens()
         .saveNoticeAlert()
         .accessibilityAction(.escape) { close() }

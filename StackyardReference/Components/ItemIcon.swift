@@ -8,6 +8,7 @@ struct ItemIcon: View {
     var cornerRatio: CGFloat = 0.225
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 30
     @Environment(\.iconLoader) private var loader
+    @Environment(\.colorScheme) private var colorScheme
     @State private var image: UIImage?
 
     private var side: CGFloat { fixedSide ?? min(size, 48) }
@@ -65,23 +66,27 @@ struct ItemIcon: View {
             .frame(width: side * 0.6, height: side * 0.6)
     }
 
-    private var background: Color {
-        if item.kind != .app || item.isSystem { return Color(.systemGray) }
+    /// The tile's fill as a hex value, for the named styles and palette colours.
+    private var fillHex: String? {
         switch item.color {
-        case "dark": return .black
-        case "light": return .white
-        case let hex?: return Color(hex: hex) ?? Color(.systemGray5)
-        case nil: return Color(.systemGray5)
+        case "dark": "#1C1C1E"
+        case "light": "#F2F2F7"
+        case let name?: Palette.hex(name, dark: colorScheme == .dark) ?? name
+        case nil: nil
         }
     }
 
+    private var background: Color {
+        if item.kind != .app || item.isSystem { return Color(.systemGray) }
+        if item.color == "clear" { return Color(.systemGray).opacity(0.36) }
+        return fillHex.flatMap { Color(hex: $0) } ?? Color(.systemGray5)
+    }
+
     private var foreground: Color {
-        switch item.color {
-        case "light": return .black
-        case nil where item.kind == .app && !item.isSystem: return .accentColor
-        case let hex? where item.kind == .app: return Color.inkWithMostContrast(onHex: hex)
-        default: return .white
-        }
+        guard item.kind == .app, !item.isSystem else { return .white }
+        if item.color == nil { return .accentColor }
+        if item.color == "clear" { return .primary }
+        return fillHex.flatMap { Color(hex: $0) != nil ? Color.inkWithMostContrast(onHex: $0) : nil } ?? .white
     }
 
     static func widgetSymbol(_ type: String?) -> String {

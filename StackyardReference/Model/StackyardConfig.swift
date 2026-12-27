@@ -101,15 +101,13 @@ nonisolated struct StackyardConfig: Codable, Hashable, Sendable {
     }
 
     /// Apps that can go into a folder: apps not already inside one.
-    var appsOutsideFolders: [Item] {
-        let nested = idsInFolders
-        return items.filter { $0.kind == .app && !$0.isSystem && !nested.contains($0.id) }
-    }
-
     func matching(_ query: String, filter: ItemFilter) -> [Item] {
         let needle = query.trimmingCharacters(in: .whitespaces)
         return items.filter { item in
-            filter.admits(item) && (needle.isEmpty || item.label.localizedStandardContains(needle))
+            filter.admits(item) && (needle.isEmpty
+                || item.label.localizedStandardContains(needle)
+                || (item.href ?? "").localizedStandardContains(needle)
+                || (item.widgetType ?? "").localizedStandardContains(needle))
         }
     }
 
@@ -143,6 +141,24 @@ nonisolated struct StackyardConfig: Codable, Hashable, Sendable {
     }
 
     /// Moves an item into a folder, or out to the page when `folderID` is nil.
+    /// Apps a folder can hold: every undocked app, plus its current members.
+    func folderCandidates(for folder: Item) -> [Item] {
+        let members = Set(folder.children)
+        return items.filter { $0.kind == .app && (!$0.isDocked || members.contains($0.id)) }
+    }
+
+    /// Takes the folder's children out of every other folder and the Dock.
+    mutating func claimChildren(of folderID: String) {
+        guard let folder = items.first(where: { $0.id == folderID }) else { return }
+        let claimed = Set(folder.children)
+        for index in items.indices {
+            if items[index].kind == .folder, items[index].id != folderID {
+                items[index].children.removeAll { claimed.contains($0) }
+            }
+            if claimed.contains(items[index].id) { items[index].isDocked = false }
+        }
+    }
+
     mutating func move(_ id: String, toFolder folderID: String?) {
         for index in items.indices where items[index].kind == .folder {
             items[index].children.removeAll { $0 == id }

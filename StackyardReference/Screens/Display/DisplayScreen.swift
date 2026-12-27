@@ -6,7 +6,7 @@ struct DisplayScreen: View {
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
     @AppStorage(PrefKey.iconStyle) private var iconStyle = IconStyle.standard
-    @AppStorage(PrefKey.glass) private var glass = 0.5
+    @AppStorage(PrefKey.glass) private var glass = 0.0
     @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
     @State private var unsplashKey = ""
     @State private var photo: PhotosPickerItem?
@@ -16,6 +16,10 @@ struct DisplayScreen: View {
     @State private var keyDraft = ""
     @State private var uploading = false
     @State private var problem: Notice?
+    @State private var urlDraft = ""
+    @State private var shuffling = false
+    @State private var shuffled = 0
+    @State private var fetchingURL = false
 
     var body: some View {
         @Bindable var store = store
@@ -27,42 +31,43 @@ struct DisplayScreen: View {
                     Picker("Display Mode", selection: $displayMode) {
                         ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
                     }
-                    .tint(Color.accessibleSecondary)
                     Picker("Icons & Widgets", selection: $iconStyle) {
                         ForEach(IconStyle.allCases) { Text($0.title).tag($0) }
                     }
-                    .tint(Color.accessibleSecondary)
-                    Slider(value: $glass, in: 0...1) {
+                    Slider(value: steppedGlass, in: 0...1, step: 0.1) {
                         Text("Glass")
                     } minimumValueLabel: {
-                        StackyardIcon("glass-clear").accessibilityHidden(true)
+                        Image(systemName: "circle.dotted").accessibilityHidden(true)
                     } maximumValueLabel: {
-                        StackyardIcon("glass-tinted").accessibilityHidden(true)
+                        Image(systemName: "circle.fill").accessibilityHidden(true)
+                    } tick: { value in
+                        [0.0, 0.5, 1.0].contains { abs($0 - value) < 0.01 } ? SliderTick(value) : nil
                     }
                     .accessibilityValue(glassValue)
+                    .sensoryFeedback(.selection, trigger: glass)
+                    .disabled(reduceTransparency || systemReduceTransparency)
                 } footer: {
-                    Group {
-                        Text("Saved on this device only.")
-                    }
-                    .foregroundStyle(Color.accessibleSecondary)
+                    Text(reduceTransparency || systemReduceTransparency
+                         ? "Saved on this device only. Glass is off while Reduce Transparency is on."
+                         : "Saved on this device only.")
                 }
 
-                Section(titled: "Home Screen") {
+                Section {
                     Picker("Show App Names", selection: $store.config.settings.labelsMode) {
                         ForEach(LabelsMode.allCases) { Text($0.title).tag($0) }
                     }
-                    .tint(Color.accessibleSecondary)
                     Toggle("Type to Search", isOn: $store.config.settings.typeToSearch)
-                    .tint(Color.success)
                     Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
-                    .tint(Color.success)
+                } header: {
+                    Text("Home Screen")
+                } footer: {
+                    Text("Applies to every device. Keep Screen Awake needs HTTPS in a browser.")
                 }
 
-                Section(titled: "Wallpaper") {
+                Section {
                     Picker("Source", selection: $store.config.settings.wallpaperSource) {
                         ForEach(WallpaperSource.allCases) { Text($0.title).tag($0) }
                     }
-                    .tint(Color.accessibleSecondary)
                     switch settings.wallpaperSource {
                     case .unsplash:
                         if store.isServer {
@@ -70,7 +75,7 @@ struct DisplayScreen: View {
                                 keyDraft = ""
                                 editingKey = true
                             } label: {
-                                ValueRow("API Key", value: keyStored == true ? "Set" : "Not set")
+                                ValueRow("API Key", value: keyStored == true ? "Set" : "Not Set")
                             }
                             .foregroundStyle(.primary)
                         } else {
@@ -79,58 +84,72 @@ struct DisplayScreen: View {
                         FieldRow(title: "Collection ID", text: $store.config.settings.wallpaperCollection)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        HStack {
-                            Text("Today's Photo")
-                            Spacer()
-                            ConfirmingButton(title: "Shuffle", doneTitle: "Shuffled") { shuffle() }
-                                .buttonStyle(.borderless)
-                                .disabled(store.isServer && keyStored != true)
-                        }
-                    case .url:
-                        HStack {
-                            ValueRow("Image", value: photoName ?? "No image")
-                            Spacer(minLength: 8)
-                            if uploading {
-                                ProgressView()
-                            } else {
-                                PhotosPicker("Upload", selection: $photo, matching: .images)
-                                    .buttonStyle(.borderless)
+                        Button {
+                            shuffle()
+                        } label: {
+                            LabeledContent("Shuffle Today's Photo") {
+                                if shuffling { ProgressView() }
                             }
                         }
-                        FieldRow(title: "Image URL", text: $store.config.settings.wallpaperUrl)
-                            .keyboardType(.URL)
-                            .textContentType(.URL)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                        .disabled(shuffling)
+                        .sensoryFeedback(.success, trigger: shuffled)
+                            .disabled(store.isServer && keyStored != true)
+                    case .url:
+                        ValueRow("Image", value: photoName ?? String(localized: "None"))
+                        PhotosPicker(selection: $photo, matching: .images) { [uploading] in
+                            LabeledContent("Choose Photo…") {
+                                if uploading { ProgressView() }
+                            }
+                        }
+                        .disabled(uploading)
+                        LabeledContent("Image URL") {
+                            HStack {
+                                TextField("Image URL", text: $urlDraft, prompt: Text(verbatim: "https://"))
+                                    .multilineTextAlignment(.trailing)
+                                    .keyboardType(.URL)
+                                    .textContentType(.URL)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .submitLabel(.done)
+                                    .onSubmit { useLink(urlDraft) }
+                                if fetchingURL { ProgressView() }
+                            }
+                        }
+                        .onAppear { urlDraft = settings.wallpaperUrl }
+                        .onChange(of: settings.wallpaperUrl) { _, new in urlDraft = new }
                         Picker("Fit", selection: $store.config.settings.wallpaperFit) {
                             ForEach(WallpaperFit.allCases) { Text($0.title).tag($0) }
                         }
-                        .tint(Color.accessibleSecondary)
                     case .color:
-                        ColorPicker("Color", selection: wallpaperColor, supportsOpacity: false)
+                        ColorSwatches(selection: $store.config.settings.wallpaperColor, swatches: ColorSwatches.wallpaper)
                     }
-                    Slider(value: $store.config.settings.wallpaperBrightness, in: 0...1) {
+                    if showsBrightness {
+                    Slider(value: $store.config.settings.wallpaperBrightness, in: 0.1...1) {
                         Text("Brightness")
                     } minimumValueLabel: {
-                        StackyardIcon("bright-lo").accessibilityHidden(true)
+                        Image(systemName: "sun.min").accessibilityHidden(true)
                     } maximumValueLabel: {
-                        StackyardIcon("bright-hi").accessibilityHidden(true)
+                        Image(systemName: "sun.max").accessibilityHidden(true)
                     }
                     .accessibilityValue(Text(settings.wallpaperBrightness, format: .percent.precision(.fractionLength(0))))
+                    }
+                } header: {
+                    Text("Wallpaper")
+                } footer: {
+                    switch settings.wallpaperSource {
+                    case .unsplash: Text("Leave Collection ID blank for random. Shuffle picks a new photo on every screen.")
+                    case .url: Text("A pasted link is copied to the server.")
+                    case .color: EmptyView()
+                    }
                 }
 
                 Section {
                     Toggle("Reduce Transparency", isOn: systemReduceTransparency ? .constant(true) : $reduceTransparency)
-                    .tint(Color.success)
                         .disabled(systemReduceTransparency)
                 } header: {
-                    Group {
-                        Text("Accessibility")
-                    }
-                    .foregroundStyle(Color.accessibleSecondary)
+                    Text("Accessibility")
                 } footer: {
                     Text(systemReduceTransparency ? "On in iOS Settings." : "Saved on this device only.")
-                        .foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationTitle("Display")
@@ -182,9 +201,12 @@ struct DisplayScreen: View {
 
     private func shuffle() {
         guard store.isServer else { return }
+        shuffling = true
         Task {
+            defer { shuffling = false }
             do throws(ServerError) {
                 try await store.perform { client throws(ServerError) in try await client.nextWallpaper() }
+                shuffled += 1
             } catch {
                 problem = .failed(title: "No New Photo", message: error.message)
             }
@@ -219,19 +241,50 @@ struct DisplayScreen: View {
         }
     }
 
+    /// Snaps to Clear, the middle and Tinted when the thumb comes close, as the web slider does.
+    private var steppedGlass: Binding<Double> {
+        Binding { glass } set: { glass = ($0 * 10).rounded() / 10 }
+    }
+
     private var glassValue: String {
         switch glass {
-        case ..<0.34: "Clear"
-        case 0.67...: "Tinted"
-        default: "Between Clear and Tinted"
+        case 0: String(localized: "Clear")
+        case 1: String(localized: "Tinted")
+        default: glass.formatted(.percent.precision(.fractionLength(0)))
         }
     }
 
-    private var wallpaperColor: Binding<Color> {
-        Binding {
-            Color(hex: store.config.settings.wallpaperColor) ?? .black
-        } set: {
-            store.config.settings.wallpaperColor = $0.hexString
+    /// Brightness has no effect on a colour or on the default wallpaper.
+    private var showsBrightness: Bool {
+        let s = store.config.settings
+        switch s.wallpaperSource {
+        case .color: return false
+        case .url: return !s.wallpaperUrl.trimmingCharacters(in: .whitespaces).isEmpty
+        case .unsplash: return !store.isServer || keyStored != false
+        }
+    }
+
+    /// A link to another site is downloaded to the server, which then serves
+    /// it. The web page's content policy refuses pictures from elsewhere.
+    private func useLink(_ typed: String) {
+        let link = typed.trimmingCharacters(in: .whitespaces)
+        guard link != store.config.settings.wallpaperUrl else { return }
+        guard store.isServer, link.wholeMatch(of: /[a-zA-Z][a-zA-Z\d+.\-]*:.*/) != nil else {
+            store.config.settings.wallpaperUrl = link
+            return
+        }
+        fetchingURL = true
+        Task {
+            defer { fetchingURL = false }
+            do throws(ServerError) {
+                var address = ""
+                try await store.perform { client throws(ServerError) in address = try await client.fetchWallpaper(link) }
+                store.config.settings.wallpaperUrl = address
+                photoName = nil
+            } catch {
+                urlDraft = store.config.settings.wallpaperUrl
+                problem = .failed(title: "Wallpaper Not Saved", message: error.message)
+            }
         }
     }
 }

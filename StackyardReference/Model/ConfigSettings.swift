@@ -15,7 +15,7 @@ nonisolated enum LabelsMode: String, CaseIterable, Identifiable, Sendable {
 }
 
 nonisolated enum LogLevel: String, CaseIterable, Identifiable, Sendable {
-    case debug, info, warn
+    case debug, info, warn, error
     var id: String { rawValue }
 
     var title: String {
@@ -23,6 +23,7 @@ nonisolated enum LogLevel: String, CaseIterable, Identifiable, Sendable {
         case .debug: "Debug"
         case .info: "Info"
         case .warn: "Warnings"
+        case .error: "Errors"
         }
     }
 }
@@ -104,6 +105,14 @@ nonisolated struct ConfigSettings: Codable, Hashable, Sendable {
         set { raw[path: ["server", "proxmox", "tokenId"]] = newValue.isEmpty ? nil : .string(newValue) }
     }
 
+    /// Written once to store a new secret. The server never sends it back.
+    var proxmoxSecret: String {
+        get { raw[path: ["server", "proxmox", "secret"]]?.stringValue ?? "" }
+        set { raw[path: ["server", "proxmox", "secret"]] = newValue.isEmpty ? nil : .string(newValue) }
+    }
+
+    var proxmoxSecretSet: Bool { raw[path: ["server", "proxmox", "secretSet"]]?.boolValue == true }
+
     var proxmoxSelfSigned: Bool {
         get { raw[path: ["server", "proxmox", "skipTlsVerify"]]?.boolValue == true }
         set { raw[path: ["server", "proxmox", "skipTlsVerify"]] = newValue ? .bool(true) : nil }
@@ -171,7 +180,7 @@ nonisolated struct ConfigSettings: Codable, Hashable, Sendable {
     }
 
     var wallpaperColor: String {
-        get { raw[path: ["background", "color"]]?.stringValue ?? "#1C1C1E" }
+        get { raw[path: ["background", "color"]]?.stringValue ?? "#0d1117" }
         set { raw[path: ["background", "color"]] = .string(newValue) }
     }
 }

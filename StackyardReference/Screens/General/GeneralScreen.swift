@@ -8,9 +8,12 @@ struct GeneralScreen: View {
     @State private var confirmSignOutAll = false
     @State private var importingBackup = false
     @State private var importingForeign = false
+    @State private var review: ReviewedImport?
+    @State private var readingLabels = false
     @State private var notice: Notice?
     @State private var currentPassword = ""
     @State private var restore: ConfigStore.RestorePlan?
+    @State private var logLevelFromEnv = false
 
     var body: some View {
         @Bindable var store = store
@@ -24,18 +27,20 @@ struct GeneralScreen: View {
                             Text(language.name).tag(language.code)
                         }
                     }
-                    .tint(Color.accessibleSecondary)
                 }
 
-                Section(titled: "Monitoring") {
-                    Toggle("Health Checks", isOn: $store.config.settings.healthChecks)
-                    .tint(Color.success)
-                    Toggle("Show Healthy Badge", isOn: $store.config.settings.showHealthyBadge)
-                    .tint(Color.success)
-                        .disabled(!settings.healthChecks)
+                Section {
+                    Toggle("Health Checks", isOn: $store.config.settings.healthChecks.animation())
+                    if settings.healthChecks {
+                        Toggle("Show Healthy Badge", isOn: $store.config.settings.showHealthyBadge)
+                    }
+                } header: {
+                    Text("Monitoring")
+                } footer: {
+                    Text("Shows a badge on apps whose container, address or Proxmox guest is down.")
                 }
 
-                Section(titled: "Connections") {
+                Section {
                     FieldRow(title: "Host IP", text: $store.config.settings.hostIp)
                         .keyboardType(.numbersAndPunctuation)
                         .textInputAutocapitalization(.never)
@@ -43,73 +48,95 @@ struct GeneralScreen: View {
                     NavigationLink {
                         DockerScreen()
                     } label: {
-                        ValueRow("Docker Socket", value: settings.socketProxyUrl.isEmpty ? "Not set" : settings.socketProxyUrl)
+                        ValueRow("Docker Socket", value: settings.socketProxyUrl.isEmpty ? String(localized: "Not Set") : String(localized: "Configured"))
                     }
                     NavigationLink {
                         ProxmoxScreen()
                     } label: {
-                        ValueRow("Proxmox", value: settings.proxmoxUrl.isEmpty ? "Not set" : settings.proxmoxUrl)
+                        ValueRow("Proxmox", value: settings.proxmoxUrl.isEmpty ? String(localized: "Not Set") : String(localized: "Configured"))
                     }
+                } header: {
+                    Text("Connections")
+                } footer: {
+                    Text("Host IP is needed for badges that use this server's own address.")
                 }
 
-                Section(titled: "Security") {
+                Section {
                     Toggle("Password Protection", isOn: passwordProtection)
-                        .tint(Color.success)
                     if settings.passwordProtection {
                         Button("Change Password…") { settingPassword = true }
                     }
-                    NavigationLink {
-                        LoginServiceScreen()
-                    } label: {
-                        ValueRow("Login Service", value: "Not set")
+                    if canUseSessions {
+                        NavigationLink {
+                            LoginServiceScreen()
+                        } label: {
+                            ValueRow("Login Service", value: "Not Set")
+                        }
                     }
-                    .disabled(store.isServer)
                     NavigationLink {
                         AllowedAddressesScreen()
                     } label: {
                         ValueRow(
                             "Allowed Addresses",
                             value: settings.allowedHosts.isEmpty
-                                ? "Local addresses only" : settings.allowedHosts.joined(separator: ", ")
+                                ? String(localized: "Local Only") : String(localized: "\(settings.allowedHosts.count) Added")
                         )
                     }
-                    Button("Sign Out All Devices", role: .destructive) { confirmSignOutAll = true }
-                        .foregroundStyle(signOutAllOff ? Color.accessibleSecondary : Color.accessibleRed)
-                        .disabled(signOutAllOff)
-                    if store.isServer {
-                        Text(settings.passwordProtection
-                            ? "Set up a login service in Stackyard on the web."
-                            : "Sign Out All Devices needs password protection. Set up a login service in Stackyard on the web.")
-                            .font(.footnote)
-                            .foregroundStyle(Color.accessibleSecondary)
+                    if canUseSessions {
+                        Button("Sign Out All Devices", role: .destructive) { confirmSignOutAll = true }
+                    }
+                } header: {
+                    Text("Security")
+                } footer: {
+                    if canUseSessions {
+                        Text("Login Service adds a button to sign in with your login service. Your password keeps working. Sign Out All Devices signs out every browser and this app.")
+                    } else {
+                        Text("With no password, Stackyard opens only on local addresses and the ones in Allowed Addresses.")
                     }
                 }
 
-                Section(titled: "Backup") {
+                Section {
                     if let data = try? store.backupData() {
                         ShareLink(
-                            item: BackupFile(data: data),
-                            preview: SharePreview("Stackyard backup", image: Image("sy-backup"))
+                            item: BackupFile(client: store.client, fallback: data),
+                            preview: SharePreview("stackyard-config.json", image: Image(systemName: "doc"))
                         ) {
                             Text("Export Backup")
                         }
                     }
                     Button("Import Backup…") { importingBackup = true }
-                    Group {
-                        Button("Import from Another Dashboard…") { importingForeign = true }
-                        Button("Import from Docker Labels") { notice = .noDocker }
+                    Button("Import from Another Dashboard…") { importingForeign = true }
+                    Button {
+                        Task { await importDockerLabels() }
+                    } label: {
+                        LabeledContent("Import from Docker Labels") {
+                            if readingLabels { ProgressView() }
+                        }
                     }
-                    .disabled(store.isServer)
+                    .disabled(!store.isServer || settings.socketProxyUrl.isEmpty || readingLabels)
+                } header: {
+                    Text("Backup")
+                } footer: {
+                    Text("Import from Another Dashboard reads Homepage and Dashy files, and Homepage labels on your containers. Widgets become plain links.")
                 }
 
-                Section(titled: "Diagnostics") {
+                Section {
                     Picker("Logging Level", selection: $store.config.settings.logLevel) {
                         ForEach(LogLevel.allCases) { level in
                             Text(level.title).tag(level)
                         }
                     }
-                    .tint(Color.accessibleSecondary)
+                } header: {
+                    Text("Diagnostics")
+                } footer: {
+                    Text(logLevelFromEnv
+                         ? "The container sets the logging level, so this setting has no effect."
+                         : "Security events are always logged.")
                 }
+            }
+            .task(id: store.client.map(ObjectIdentifier.init)) {
+                await store.refreshAuth()
+                logLevelFromEnv = await store.client?.logLevelFromEnvironment() ?? false
             }
             .navigationTitle("General")
             .settingsCloseButton()
@@ -152,10 +179,13 @@ struct GeneralScreen: View {
             }
             .fileImporter(
                 isPresented: $importingForeign,
-                allowedContentTypes: [.json, .yaml],
+                allowedContentTypes: [.yaml, .json, .plainText],
                 allowsMultipleSelection: true
             ) { result in
-                if case .success(let urls) = result, !urls.isEmpty { notice = .noImporter }
+                if case .success(let urls) = result, !urls.isEmpty { importForeign(urls) }
+            }
+            .sheet(item: $review) { reviewed in
+                ImportReview(output: reviewed.output, nothingText: reviewed.nothingText)
             }
         }
     }
@@ -183,8 +213,9 @@ struct GeneralScreen: View {
         }
     }
 
-    private var signOutAllOff: Bool {
-        store.isServer && !store.config.settings.passwordProtection
+    /// Sessions exist only while protection is on and a password is stored.
+    private var canUseSessions: Bool {
+        store.config.settings.passwordProtection && (!store.isServer || store.passwordSet)
     }
 
     private func turnOff() {
@@ -240,9 +271,17 @@ struct GeneralScreen: View {
         guard case .success(let url) = result else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 2 * 1024 * 1024 {
+            notice = .tooLarge
+            return
+        }
         if store.isServer {
             guard let data = try? Data(contentsOf: url), let plan = store.restorePlan(data) else {
                 notice = .badBackup
+                return
+            }
+            if plan.added == 0, plan.updated == 0, plan.deleted == 0, !plan.settingsToo {
+                notice = .noChange
                 return
             }
             restore = plan
@@ -257,8 +296,70 @@ struct GeneralScreen: View {
     }
 }
 
+struct ReviewedImport: Identifiable {
+    let id = UUID()
+    let output: ForeignImport.Output
+    let nothingText: String
+}
+
+extension GeneralScreen {
+    /// One taken-id set runs through every file, so ids stay unique across the batch.
+    func importForeign(_ urls: [URL]) {
+        var taken = Set(store.config.items.map(\.id))
+        var all = ForeignImport.Output(items: [], skipped: [], notes: [])
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else {
+                all.skipped.append(.init(name: url.lastPathComponent, group: "", reason: "file-unknown", detail: nil))
+                continue
+            }
+            let out = ForeignImport.convert(text: text, fileName: url.lastPathComponent, taken: &taken,
+                                            untitledFolder: String(localized: "Imported"))
+            all.items += out.items
+            all.skipped += out.skipped
+            all.notes += out.notes
+        }
+        if urls.count == 1, all.items.isEmpty, all.skipped.count == 1, let only = all.skipped.first, only.reason.hasPrefix("file-") {
+            notice = .failed(title: String(localized: "Nothing Imported"),
+                             message: "\(urls[0].lastPathComponent): \(ImportReview.skipText(only.reason, only.detail ?? ""))")
+            return
+        }
+        let hasApps = all.items.contains { $0.objectValue?["type"]?.stringValue == "app" }
+        if !hasApps, all.skipped.isEmpty {
+            notice = .failed(title: String(localized: "Nothing Imported"), message: String(localized: "Nothing to import from those files."))
+            return
+        }
+        review = ReviewedImport(output: all, nothingText: String(localized: "Nothing to import from those files."))
+    }
+
+    func importDockerLabels() async {
+        guard let client = store.client else { return }
+        readingLabels = true
+        defer { readingLabels = false }
+        do throws(ServerError) {
+            var taken = Set(store.config.items.map(\.id))
+            let containers = try await client.dockerLabels()
+            guard let out = try? ForeignImport.convertDockerLabels(containers, taken: &taken) else {
+                notice = .failed(title: String(localized: "Could Not Import"),
+                                 message: String(localized: "Docker lists too many containers to import at once."))
+                return
+            }
+            let nothing = String(localized: "No container has both a homepage.name and a homepage.group label.")
+            let hasApps = out.items.contains { $0.objectValue?["type"]?.stringValue == "app" }
+            if !hasApps, out.skipped.isEmpty {
+                notice = .failed(title: String(localized: "Nothing Imported"), message: nothing)
+            } else {
+                review = ReviewedImport(output: out, nothingText: nothing)
+            }
+        } catch {
+            notice = .failed(title: String(localized: "Could Not Import"), message: error.message)
+        }
+    }
+}
+
 enum Notice: Identifiable {
-    case imported(count: Int), badBackup, noImporter, noDocker
+    case imported(count: Int), badBackup, tooLarge, noChange
     case failed(title: String, message: String)
 
     var id: String { title }
@@ -267,8 +368,8 @@ enum Notice: Identifiable {
         switch self {
         case .imported: "Backup Imported"
         case .badBackup: "Not a Stackyard Backup"
-        case .noImporter: "Nothing Imported"
-        case .noDocker: "No Docker Connection"
+        case .tooLarge: "File Too Large"
+        case .noChange: "Nothing to Import"
         case .failed(let title, _): title
         }
     }
@@ -277,19 +378,23 @@ enum Notice: Identifiable {
         switch self {
         case .imported(let count): "The dashboard now has \(count) items."
         case .badBackup: "Choose a file exported from Stackyard."
-        case .noImporter: "This reference app has no importer for other dashboards."
-        case .noDocker: "This reference app does not connect to Docker."
+        case .tooLarge: "A backup can be at most 2 MB."
+        case .noChange: "The backup matches this dashboard."
         case .failed(_, let message): message
         }
     }
 }
 
+/// The backup as the server exports it, or the dashboard as loaded for the demo.
 nonisolated struct BackupFile: Transferable {
-    let data: Data
+    let client: ServerClient?
+    let fallback: Data
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .json) { file in file.data }
-            .suggestedFileName("stackyard-backup.json")
+        DataRepresentation(exportedContentType: .json) { file in
+            if let client = file.client { try await client.exportConfig() } else { file.fallback }
+        }
+        .suggestedFileName("stackyard-config.json")
     }
 }
 

@@ -18,18 +18,18 @@ struct ConnectScreen: View {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        Image("sy-dashboard")
+                        Image(systemName: "square.grid.2x2")
                             .resizable()
                             .scaledToFit()
                             .frame(width: 56, height: 56)
-                            .foregroundStyle(Color.accent)
+                            .foregroundStyle(.tint)
                             .accessibilityHidden(true)
                         Text("Connect to Stackyard")
                             .font(.title2.bold())
                             .multilineTextAlignment(.center)
                         Text("Enter the address you open your dashboard at.")
                             .font(.subheadline)
-                            .foregroundStyle(Color.accessibleSecondary)
+                            .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
                     .frame(maxWidth: .infinity)
@@ -82,7 +82,6 @@ struct ConnectScreen: View {
                         .disabled(working)
                 } footer: {
                     Text("Shows a sample dashboard. Nothing is sent anywhere.")
-                        .foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)

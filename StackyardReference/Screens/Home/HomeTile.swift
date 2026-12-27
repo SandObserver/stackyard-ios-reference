@@ -325,7 +325,7 @@ struct TileMenu: View {
 
     var body: some View {
         Button { editing = .edit(item) } label: {
-            Label(editTitle, image: "sy-edit")
+            Label(editTitle, systemImage: "pencil")
         }
         if item.kind == .app && !item.isSystem {
             Button {
@@ -335,17 +335,17 @@ struct TileMenu: View {
                     actions.dockFull = true
                 }
             } label: {
-                Label(item.isDocked ? "Remove from Dock" : "Add to Dock", image: item.isDocked ? "sy-unpin" : "sy-pin")
+                Label(item.isDocked ? "Remove from Dock" : "Add to Dock", systemImage: item.isDocked ? "pin.slash" : "pin")
             }
         }
-        if item.kind == .app && !item.isSystem {
+        if item.kind == .app {
             Button { actions.moving = item } label: {
-                Label("Move to Folder", image: "sy-folder")
+                Label("Move to Folder", systemImage: "folder")
             }
         }
         if !item.isSystem {
             Button(role: .destructive) { actions.deleting = item } label: {
-                Label("Delete", image: "sy-trash")
+                Label("Delete", systemImage: "trash")
             }
         }
     }

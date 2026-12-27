@@ -21,21 +21,22 @@ struct FolderScreen: View {
                     store.config.reorderChildren(of: folderID, from: source, to: destination)
                 }
             } footer: {
-                Group {
-                    Text(children.count == 1 ? "1 app" : "\(children.count) apps")
-                }
-                .foregroundStyle(Color.accessibleSecondary)
+                Text(children.count == 1 ? "1 app" : "\(children.count) apps")
             }
             Section {
-                Button { addingApps = true } label: { Label("Add Apps", image: "sy-plus") }
+                Button { addingApps = true } label: { Label("Add Apps", systemImage: "plus") }
             }
         }
         .navigationTitle(folder?.label ?? "Folder")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 if let folder {
-                    Button { editing = .edit(folder) } label: { Label("Edit Folder", image: "sy-edit") }
+                    Button { editing = .edit(folder) } label: { Label("Edit Folder", systemImage: "pencil") }
                 }
+            }
+            ToolbarSpacer(.fixed, placement: .primaryAction)
+            ToolbarItem(placement: .primaryAction) {
+                EditButton().disabled(children.count < 2)
             }
         }
         .sheet(item: $editing) { target in
@@ -58,12 +59,13 @@ struct AddAppsSheet: View {
     @State private var selected: Set<String> = []
 
     var body: some View {
-        let apps = store.config.appsOutsideFolders
+        let folder = store.config.items.first { $0.id == folderID }
+        let apps = folder.map { f in store.config.folderCandidates(for: f).filter { !f.children.contains($0.id) } } ?? []
 
         NavigationStack {
             List {
                 if apps.isEmpty {
-                    ContentUnavailableView("No apps available", image: "sy-app")
+                    ContentUnavailableView("No apps available", systemImage: "app")
                 }
                 ForEach(apps) { app in
                     let isSelected = selected.contains(app.id)
@@ -76,7 +78,7 @@ struct AddAppsSheet: View {
                                 .foregroundStyle(.primary)
                             Spacer()
                             if isSelected {
-                                StackyardIcon("check")
+                                Image(systemName: "checkmark")
                                     .fontWeight(.semibold)
                                     .foregroundStyle(.tint)
                             }
@@ -115,7 +117,7 @@ struct MoveToFolderSheet: View {
 
         NavigationStack {
             List {
-                row(title: "Dashboard", icon: "dashboard", folderID: nil, current: current)
+                row(title: "Dashboard", icon: "square.grid.2x2", folderID: nil, current: current)
                 ForEach(store.config.folders) { folder in
                     row(title: folder.label, icon: "folder", folderID: folder.id, current: current)
                 }
@@ -138,16 +140,51 @@ struct MoveToFolderSheet: View {
             dismiss()
         } label: {
             HStack {
-                Label { Text(title) } icon: { StackyardIcon(icon) }
+                Label { Text(title) } icon: { Image(systemName: icon) }
                     .foregroundStyle(.primary)
                 Spacer()
                 if isCurrent {
-                    StackyardIcon("check")
+                    Image(systemName: "checkmark")
                         .fontWeight(.semibold)
                         .foregroundStyle(.tint)
                 }
             }
         }
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
+    }
+}
+
+/// Checkmarks for the apps in a folder. Order follows the dashboard.
+struct FolderAppsScreen: View {
+    @Binding var children: [String]
+    let candidates: [Item]
+
+    var body: some View {
+        List {
+            if candidates.isEmpty {
+                ContentUnavailableView("No Apps Available", systemImage: "app")
+            }
+            ForEach(candidates) { app in
+                let isSelected = children.contains(app.id)
+                Button {
+                    if isSelected { children.removeAll { $0 == app.id } } else { children.append(app.id) }
+                } label: {
+                    HStack(spacing: 12) {
+                        ItemIcon(item: app)
+                        Text(app.label.isEmpty ? String(localized: "Untitled") : app.label)
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        if isSelected {
+                            Image(systemName: "checkmark")
+                                .fontWeight(.semibold)
+                                .foregroundStyle(.tint)
+                        }
+                    }
+                }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .navigationTitle("Apps")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

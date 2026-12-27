@@ -1,100 +1,415 @@
 import SwiftUI
 
-/// Login Service as one plain screen. Stackyard walks through it in three
-/// steps; the fields and actions are the same.
+/// Login Service: a sign-in button for an OpenID Connect service. Setup runs
+/// as three steps in a sheet. Connecting an account signs in through the
+/// service in a browser, so it opens Stackyard's Settings page.
 struct LoginServiceScreen: View {
-    private static let callbackURL = "https://stackyard.example.com/api/auth/oidc/callback"
+    static let callbackPath = "/api/auth/oidc/callback"
 
-    @State private var buttonName = ""
-    @State private var issuer = ""
-    @State private var clientID = ""
-    @State private var clientSecret = ""
-    @State private var accounts: [String] = []
-    @State private var removingAccount: String?
+    @Environment(ConfigStore.self) private var store
+    @Environment(\.openURL) private var openURL
+    @State private var saved: ServerClient.LoginService?
+    @State private var problem: String?
+    @State private var setup: SetupMode?
+    @State private var removingAccount: ServerClient.LoginService.Account?
     @State private var confirmRemoveService = false
+    @State private var askingPassword = false
+    @State private var password = ""
 
-    private var isConfigured: Bool { !issuer.isEmpty && !clientID.isEmpty }
+    enum SetupMode: Identifiable {
+        case new, edit
+        var id: Self { self }
+    }
 
     var body: some View {
         Form {
-            Section {
-                Text("Add a sign-in button for a service that supports OpenID Connect.")
-                    .foregroundStyle(Color.accessibleSecondary)
+            if let saved {
+                if saved.configured { summary(saved) } else { intro }
             }
-
-            Section {
-                ValueRow("Callback URL", value: Self.callbackURL)
-                    .textSelection(.enabled)
-                ConfirmingButton(title: "Copy", doneTitle: "Copied") {
-                    UIPasteboard.general.string = Self.callbackURL
-                }
-            } header: {
-                Group {
-                    Text("Add Stackyard to your login service")
-                }
-                .foregroundStyle(Color.accessibleSecondary)
-            } footer: {
-                Text("In your login service, create a client for Stackyard. When it asks for a redirect or callback URL, paste this one.")
-                    .foregroundStyle(Color.accessibleSecondary)
-            }
-
-            Section(titled: "Service Details") {
-                FieldRow(title: "Button Name", text: $buttonName)
-                FieldRow(title: "Issuer URL", text: $issuer, prompt: "https://auth.example.com")
-                    .keyboardType(.URL)
-                    .textContentType(.URL)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                FieldRow(title: "Client ID", text: $clientID)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                FieldRow(title: "Client Secret", text: $clientSecret, secure: true)
-            }
-
-            Section(titled: "Accounts That Can Sign In") {
-                ForEach(accounts, id: \.self) { account in
-                    Text(account)
-                        .swipeActions {
-                            Button("Remove") { removingAccount = account }
-                                .tint(Color.swipeRed)
-                        }
-                }
-                Button(accounts.isEmpty ? "Connect an Account…" : "Connect Another Account…") {
-                    accounts.append("user\(accounts.count + 1)@example.com")
-                }
-                .disabled(!isConfigured)
-            }
-
-            if isConfigured {
-                Section {
-                    Button("Remove Login Service", role: .destructive) { confirmRemoveService = true }
-                        .foregroundStyle(Color.accessibleRed)
-                }
+        }
+        .overlay {
+            if !store.isServer {
+                ContentUnavailableView("Needs a Server", systemImage: "person.badge.key",
+                                       description: Text("Connect to Stackyard to set up a login service."))
+            } else if saved == nil, problem == nil {
+                ProgressView()
+            } else if saved == nil, let problem {
+                ContentUnavailableView("Not Loaded", systemImage: "exclamationmark.triangle", description: Text(problem))
             }
         }
         .navigationTitle("Login Service")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if saved?.configured == true {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Edit") { setup = .edit }
+                }
+            }
+        }
+        .task { await load() }
+        .sheet(item: $setup) { mode in
+            if let saved {
+                LoginServiceSetup(mode: mode, saved: saved, callback: callback) { self.saved = $0 }
+            }
+        }
         .alert(
-            "Remove \"\(removingAccount ?? "")\"?",
+            "Remove \"\(removingAccount?.label ?? "")\"?",
             isPresented: Binding { removingAccount != nil } set: { if !$0 { removingAccount = nil } },
             presenting: removingAccount
         ) { account in
-            Button("Remove", role: .destructive) { accounts.removeAll { $0 == account } }
+            Button("Remove", role: .destructive) { Task { await remove(account) } }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
             Text("It can no longer sign in, and your other devices are signed out.")
         }
         .alert("Remove Login Service?", isPresented: $confirmRemoveService) {
             Button("Remove", role: .destructive) {
-                buttonName = ""
-                issuer = ""
-                clientID = ""
-                clientSecret = ""
-                accounts = []
+                password = ""
+                askingPassword = true
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("The sign-in button and all connected accounts are removed. Your password keeps working.")
+        }
+        .alert("Current Password", isPresented: $askingPassword) {
+            SecureField("Password", text: $password)
+                .textContentType(.password)
+            Button("Remove", role: .destructive) { Task { await removeService() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Removing the login service needs your current password.")
+        }
+    }
+
+    private var intro: some View {
+        Section {
+            Button("Set Up Login Service…") { setup = .new }
+                .disabled(!secureCallback)
+        } footer: {
+            if secureCallback {
+                Text("Add a sign-in button for a service such as Authentik, Authelia, Keycloak or Pocket ID. Your password keeps working.")
+            } else {
+                Label("The callback address must use HTTPS. Open Stackyard on its HTTPS address to set up a login service.", systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    @ViewBuilder private func summary(_ saved: ServerClient.LoginService) -> some View {
+        Section {
+            ValueRow("Button Name", value: saved.name ?? "")
+            ValueRow("Issuer", value: URLComponents(string: saved.address ?? "")?.host ?? saved.address ?? "")
+            ValueRow("Client ID", value: saved.clientId ?? "")
+            CallbackRow(callback: callback)
+        } header: {
+            Text("Service")
+        } footer: {
+            if let problem {
+                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Color.red)
+            }
+        }
+
+        Section {
+            ForEach(saved.accounts) { account in
+                Text(verbatim: account.label)
+                    .swipeActions {
+                        Button("Remove", role: .destructive) { removingAccount = account }
+                    }
+            }
+            Button(saved.accounts.isEmpty ? "Connect an Account…" : "Connect Another Account…") {
+                if let client = store.client { openURL(client.url("/#general")) }
+            }
+        } header: {
+            Text("Accounts That Can Sign In")
+        } footer: {
+            Text("Connecting signs in to your login service in Safari, on Stackyard's own Settings page.")
+        }
+
+        Section {
+            Button("Remove Login Service", role: .destructive) { confirmRemoveService = true }
+        }
+    }
+
+    private var secureCallback: Bool { callback.hasPrefix("https://") }
+
+    private var callback: String {
+        if let stored = saved?.callback, !stored.isEmpty { return stored }
+        guard let client = store.client else { return Self.callbackPath }
+        return client.origin + Self.callbackPath
+    }
+
+    private func load() async {
+        guard let client = store.client else { return }
+        do throws(ServerError) {
+            saved = try await client.loginService()
+        } catch {
+            problem = error.message
+        }
+    }
+
+    private func removeService() async {
+        guard let client = store.client else { return }
+        problem = nil
+        do throws(ServerError) {
+            saved = try await client.saveLoginService(name: "", address: "", clientId: "", clientSecret: nil, callback: callback, currentPassword: password)
+        } catch {
+            problem = error.message
+        }
+    }
+
+    private func remove(_ account: ServerClient.LoginService.Account) async {
+        guard let client = store.client else { return }
+        problem = nil
+        do throws(ServerError) {
+            saved = try await client.removeLoginAccount(account.id)
+        } catch {
+            problem = error.message
+        }
+    }
+}
+
+/// The callback address. Touch and hold copies it.
+private struct CallbackRow: View {
+    let callback: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Callback URL")
+            Text(verbatim: callback)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = callback
+            } label: {
+                Label("Copy", systemImage: "doc.on.doc")
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAction(named: "Copy") { UIPasteboard.general.string = callback }
+    }
+}
+
+/// Setup in three steps: add Stackyard to the service, enter and check its
+/// details, then name the button and connect an account. Editing opens at
+/// the details step.
+private struct LoginServiceSetup: View {
+    let mode: LoginServiceScreen.SetupMode
+    let callback: String
+    let onSaved: (ServerClient.LoginService) -> Void
+
+    @Environment(ConfigStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var saved: ServerClient.LoginService
+    @State private var path: [Step] = []
+    @State private var issuer: String
+    @State private var clientID: String
+    @State private var clientSecret = ""
+    @State private var password = ""
+    @State private var buttonName: String
+    @State private var working = false
+    @State private var problem: String?
+
+    private enum Step: Hashable { case details, finish }
+
+    init(mode: LoginServiceScreen.SetupMode, saved: ServerClient.LoginService, callback: String, onSaved: @escaping (ServerClient.LoginService) -> Void) {
+        self.mode = mode
+        self.callback = callback
+        self.onSaved = onSaved
+        _saved = State(initialValue: saved)
+        _issuer = State(initialValue: saved.address ?? "")
+        _clientID = State(initialValue: saved.clientId ?? "")
+        _buttonName = State(initialValue: saved.name ?? "")
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if mode == .edit { details } else { addStackyard }
+            }
+            .navigationDestination(for: Step.self) { step in
+                switch step {
+                case .details: details
+                case .finish: finish
+                }
+            }
+        }
+        .interactiveDismissDisabled(working)
+    }
+
+    private var addStackyard: some View {
+        Form {
+            Section {
+                CallbackRow(callback: callback)
+            } footer: {
+                Text("In your login service, create a client for Stackyard. When it asks for a redirect or callback URL, paste this one. Touch and hold the address to copy it.")
+            }
+        }
+        .navigationTitle("Add Stackyard")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel", role: .cancel) { dismiss() }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Next") { path.append(.details) }
+            }
+        }
+    }
+
+    private var details: some View {
+        Form {
+            URLFieldSection(title: "Issuer URL", text: $issuer, prompt: "https://auth.example.com")
+            Section {
+                FieldRow(title: "Client ID", text: $clientID)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                FieldRow(
+                    title: "Client Secret",
+                    text: $clientSecret,
+                    prompt: saved.configured ? String(localized: "Configured") : String(localized: "Required"),
+                    secure: true
+                )
+            } footer: {
+                if saved.configured {
+                    Text("Leave Client Secret blank to keep the stored one. A different service or client removes the connected accounts.")
+                } else {
+                    Text("Copy these from the client you created in your login service.")
+                }
+            }
+            if needsPassword {
+                Section {
+                    SecureField("Current Password", text: $password)
+                        .textContentType(.password)
+                } footer: {
+                    Text("Changing the login service needs your current password.")
+                }
+            }
+            if let problem {
+                Section {
+                } footer: {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color.red)
+                }
+            }
+        }
+        .navigationTitle("Service Details")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if mode == .edit {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", role: .cancel) { dismiss() }
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                if working {
+                    ProgressView()
+                } else {
+                    Button(mode == .edit ? "Save" : "Next", role: .confirm) { Task { await saveDetails() } }
+                        .disabled(!canSave)
+                }
+            }
+        }
+    }
+
+    private var finish: some View {
+        Form {
+            Section {
+                FieldRow(title: "Button Name", text: $buttonName, prompt: String(localized: "Optional"))
+            } footer: {
+                Text("The sign-in page shows this on the button.")
+            }
+            Section {
+                Button("Connect an Account…") {
+                    if let client = store.client { openURL(client.url("/#general")) }
+                }
+            } footer: {
+                Text("Connecting signs in to your login service in Safari, on Stackyard's own Settings page. You can also do it later.")
+            }
+            if let problem {
+                Section {
+                } footer: {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(Color.red)
+                }
+            }
+        }
+        .navigationTitle("Connect an Account")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if working {
+                    ProgressView()
+                } else {
+                    Button("Done", role: .confirm) { Task { await finishSetup() } }
+                }
+            }
+        }
+    }
+
+    private var trimmedIssuer: String { issuer.trimmingCharacters(in: .whitespaces) }
+    private var trimmedClient: String { clientID.trimmingCharacters(in: .whitespaces) }
+
+    private var canSave: Bool {
+        guard trimmedIssuer.lowercased().hasPrefix("https://"), !trimmedClient.isEmpty else { return false }
+        guard saved.configured || !clientSecret.isEmpty else { return false }
+        return !needsPassword || !password.isEmpty
+    }
+
+    /// The server takes a renamed button with the session alone. Any other change to a stored service needs the password.
+    private var needsPassword: Bool {
+        guard saved.configured else { return false }
+        return !(trimmedIssuer == saved.address && trimmedClient == saved.clientId && clientSecret.isEmpty)
+    }
+
+    private func saveDetails() async {
+        guard let client = store.client else { return }
+        if saved.configured, !needsPassword {
+            dismiss()
+            return
+        }
+        working = true
+        problem = nil
+        defer { working = false }
+        do throws(ServerError) {
+            let result = try await client.saveLoginService(
+                name: buttonName.trimmingCharacters(in: .whitespaces),
+                address: trimmedIssuer,
+                clientId: trimmedClient,
+                clientSecret: clientSecret.trimmingCharacters(in: .whitespaces),
+                callback: callback,
+                currentPassword: needsPassword ? password : nil
+            )
+            saved = result
+            buttonName = result.name ?? ""
+            clientSecret = ""
+            password = ""
+            onSaved(result)
+            if mode == .edit { dismiss() } else { path.append(.finish) }
+        } catch {
+            problem = error.message
+        }
+    }
+
+    private func finishSetup() async {
+        let name = buttonName.trimmingCharacters(in: .whitespaces)
+        guard let client = store.client, name != (saved.name ?? "") else { return dismiss() }
+        working = true
+        problem = nil
+        defer { working = false }
+        do throws(ServerError) {
+            onSaved(try await client.saveLoginService(
+                name: name, address: saved.address ?? trimmedIssuer, clientId: saved.clientId ?? trimmedClient,
+                clientSecret: nil, callback: callback, currentPassword: nil
+            ))
+            dismiss()
+        } catch {
+            problem = error.message
         }
     }
 }

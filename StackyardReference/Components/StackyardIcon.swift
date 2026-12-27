@@ -25,7 +25,7 @@ struct SectionTitle: View {
     let title: LocalizedStringKey
 
     var body: some View {
-        Text(title).foregroundStyle(Color.accessibleSecondary)
+        Text(title)
     }
 }
 

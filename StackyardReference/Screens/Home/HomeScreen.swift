@@ -10,17 +10,22 @@ extension EnvironmentValues {
 struct HomeScreen: View {
     @Environment(ConfigStore.self) private var store
     @State private var page: Int? = 0
+    @State private var swiping = false
+    @State private var pillGeneration = 0
     @State private var openFolder: Item?
     @State private var folderShown = false
     @State private var folderBlurred = false
     @State private var folderTitleShown = false
     @State private var hiddenFolder: String?
     @State private var searching = false
+    @State private var afterSearch: Item?
+    @Namespace private var homeZoom
+    @Environment(\.openStackyardSettings) private var openSettings
+    @Environment(\.openURL) private var openURL
     @State private var folderFrames = FolderFrames()
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         ZStack {
@@ -47,11 +52,6 @@ struct HomeScreen: View {
                     .frame(width: size.width, height: size.height)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
-                    if searching {
-                        scrim
-                            .frame(width: size.width, height: size.height)
-                            .transition(.opacity)
-                    }
                     if let folder = openFolder {
                         FolderOverlay(folderID: folder.id, shown: folderShown, titleShown: folderTitleShown, source: reduceMotion ? nil : folderFrames.rects[folder.id], size: size, insets: insets) { setFolder(nil) }
                             .zIndex(1)
@@ -62,35 +62,40 @@ struct HomeScreen: View {
                 .ignoresSafeArea()
             }
             .ignoresSafeArea(.keyboard)
-            if searching {
-                HomeSearch { setSearch(false) }
-                    .transition(.opacity)
-                    .zIndex(2)
-            }
         }
         .environment(\.openFolder, { setFolder($0) })
         .environment(\.folderFrames, folderFrames)
         .environment(\.hiddenFolderID, hiddenFolder)
+        .environment(\.homeZoom, homeZoom)
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
+        .fullScreenCover(isPresented: $searching, onDismiss: runAfterSearch) {
+            HomeSearch { item in
+                afterSearch = item
+                searching = false
+            }
+            .navigationTransition(.zoom(sourceID: HomeZoom.search, in: homeZoom))
+        }
     }
 
-    private var covered: Bool { openFolder != nil || searching }
+    private var covered: Bool { openFolder != nil }
 
-    /// One frosted sheet over the whole screen, tinted with the web's
-    /// --spot-scrim.
-    private var scrim: some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .overlay(colorScheme == .dark
-                ? Color.black.opacity(0.62)
-                : Color(red: 242 / 255, green: 242 / 255, blue: 247 / 255).opacity(0.9))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-
-    private func setSearch(_ on: Bool) {
-        withAnimation(.easeOut(duration: 0.3)) { searching = on }
+    /// Opens the item picked in search once search is gone. Presenting
+    /// Settings before then fails.
+    private func runAfterSearch() {
+        pillGeneration += 1
+        guard let item = afterSearch else { return }
+        afterSearch = nil
+        switch item.kind {
+        case .folder: setFolder(item)
+        case .app:
+            if item.isSystem {
+                openSettings()
+            } else if let href = item.href, let url = URL(string: href) {
+                openURL(url)
+            }
+        case .widget: break
+        }
     }
 
     private func setFolder(_ folder: Item?) {
@@ -148,10 +153,11 @@ struct HomeScreen: View {
                 .frame(height: grid.height)
                 .padding(.top, insets.top)
             VStack(spacing: metrics.pillGap) {
-                SearchPill(count: grid.pages.count, page: $page, scale: metrics.scale, height: metrics.pillHeight) {
-                    setSearch(true)
+                SearchPill(count: grid.pages.count, page: $page, swiping: swiping, height: metrics.pillHeight) {
+                    searching = true
                 }
                 .frame(height: metrics.pillHeight)
+                .id(pillGeneration)
                 if !config.dockItems.isEmpty {
                     Dock(items: config.dockItems, geometry: dock, editing: $editing, actions: actions)
                 }
@@ -184,6 +190,7 @@ struct HomeScreen: View {
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $page)
+        .onScrollPhaseChange { _, phase in swiping = phase.isScrolling }
         .scrollClipDisabled()
     }
 }
@@ -268,69 +275,75 @@ extension LabelsMode {
 }
 
 /// The pill above the Dock. It reads Search and opens search. For a few
-/// seconds after a page turn it shows one dot per page; a tap then steps one
-/// page toward the tap.
+/// seconds after a page turn it shows the system page control instead.
 private struct SearchPill: View {
     let count: Int
     @Binding var page: Int?
-    let scale: Double
+    let swiping: Bool
     let height: Double
     let openSearch: () -> Void
     @State private var paging = false
     @State private var bump = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.homeZoom) private var homeZoom
 
-    private static let maxDots = 10
     private static let dotsSeconds = 3.0
+    private static let maxDots = 10
+    private static let dot = 7.0
+    private static let dotGap = 9.0
+    private static let dotPad = 14.0
 
-    private var dot: Double { (8 * scale).rounded() }
-    private var dotGap: Double { (5 * scale).rounded() }
-    private var dotPad: Double { (14 * scale).rounded() }
-    private var searchWidth: Double { max((96 * scale).rounded(), 92) }
-    private var dotsWidth: Double {
-        Double(min(count, Self.maxDots)) * (dot + dotGap) - dotGap + dotPad * 2
+    private var showsDots: Bool { (paging || swiping) && count > 1 }
+
+    /// Only the shown layer takes part in layout, so the pill resizes
+    /// between Search and the dots as it swaps them.
+    private var face: some View {
+        let current = page ?? 0
+        return ZStack {
+            if showsDots {
+                HStack(spacing: Self.dotGap) {
+                    ForEach(0..<min(count, Self.maxDots), id: \.self) { index in
+                        Circle()
+                            .fill(Color.primary.opacity(index == current ? 1 : 0.3))
+                            .frame(width: Self.dot, height: Self.dot)
+                    }
+                }
+                .padding(.horizontal, Self.dotPad)
+                .frame(minHeight: height)
+                .contentShape(Capsule())
+                .onTapGesture(coordinateSpace: .local) { point in step(at: point.x) }
+                .accessibilityHidden(true)
+                .transition(.opacity)
+            } else {
+                Button(action: openSearch) {
+                    Label("Search", systemImage: "magnifyingglass")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: height)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
     }
-    private var showsDots: Bool { paging && count > 1 }
 
     var body: some View {
         let current = page ?? 0
-        ZStack {
-            HStack(spacing: (5 * scale).rounded()) {
-                Image("sy-search")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: (12 * scale).rounded(), height: (12 * scale).rounded())
-                Text("Search")
-                    .font(.system(size: max(11, 12 * scale), weight: .semibold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
-            .opacity(showsDots ? 0 : 1)
-            HStack(spacing: dotGap) {
-                ForEach(0..<min(count, Self.maxDots), id: \.self) { index in
-                    Circle()
-                        .fill(Color.white.opacity(index == current ? 1 : 0.35))
-                        .frame(width: dot, height: dot)
-                        .scaleEffect(index == current ? 1.2 : 1)
-                }
-            }
-            .opacity(showsDots ? 1 : 0)
-        }
-        .frame(width: showsDots ? dotsWidth : searchWidth, height: height)
-        .homeGlass(Capsule())
+        face
+        .homeGlass(Capsule(), interactive: true)
+        .background(zoomAnchor)
         .frame(minHeight: 44)
-        .contentShape(Rectangle())
-        .onTapGesture(coordinateSpace: .local) { point in tap(at: point.x) }
         .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: showsDots)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: current)
         .onChange(of: page) { paging = true; bump += 1 }
+        .onChange(of: swiping) { paging = true; bump += 1 }
         .task(id: bump) {
-            guard paging else { return }
+            guard paging, !swiping else { return }
             try? await Task.sleep(for: .seconds(Self.dotsSeconds))
             if !Task.isCancelled { paging = false }
         }
-        .accessibilityElement()
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Search")
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(count > 1 ? "Page \(current + 1) of \(count)" : "")
@@ -345,22 +358,33 @@ private struct SearchPill: View {
         }
     }
 
-    /// Same rule as the web: a tap on the current dot keeps the page, a tap to
-    /// either side moves one page that way.
-    private func tap(at x: Double) {
-        guard showsDots else { return openSearch() }
+    /// Search zooms out of this layer, not the pill, so the pill always comes back whole.
+    private var zoomAnchor: some View {
+        Capsule()
+            .fill(Color.white.opacity(0.001))
+            .zoomSource(HomeZoom.search, in: homeZoom, corner: 100)
+    }
+
+    /// A tap on the current dot keeps the page; a tap to either side moves
+    /// one page that way. Same rule as the web.
+    private func step(at x: Double) {
         let current = page ?? 0
-        let centre = dotPad + dot / 2 + Double(current) * (dot + dotGap)
-        let still = dot * 1.2 / 2
+        let centre = Self.dotPad + Self.dot / 2 + Double(current) * (Self.dot + Self.dotGap)
         let offset = x - centre
-        if abs(offset) <= still {
-            bump += 1
-            return
-        }
+        bump += 1
+        guard abs(offset) > Self.dot else { return }
         let next = current + (offset > 0 ? 1 : -1)
         guard next >= 0, next < count else { return }
         withAnimation(reduceMotion ? nil : .smooth) { page = next }
     }
+}
+
+enum HomeZoom {
+    static let search = "search"
+}
+
+extension EnvironmentValues {
+    @Entry var homeZoom: Namespace.ID?
 }
 
 private struct Dock: View {
@@ -386,15 +410,16 @@ private struct Dock: View {
 
 extension View {
     /// Liquid Glass at the Display tab's Glass setting, or a solid fill when
-    /// Reduce Transparency is on in the app or in iOS.
-    func homeGlass<S: Shape>(_ shape: S) -> some View {
-        modifier(HomeGlass(shape: shape))
+    /// Reduce Transparency is on in the app or in iOS. For controls only.
+    func homeGlass<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
+        modifier(HomeGlass(shape: shape, interactive: interactive))
     }
 }
 
 private struct HomeGlass<S: Shape>: ViewModifier {
     let shape: S
-    @AppStorage(PrefKey.glass) private var glass = 0.5
+    let interactive: Bool
+    @AppStorage(PrefKey.glass) private var glass = 0.0
     @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
     @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
 
@@ -402,7 +427,7 @@ private struct HomeGlass<S: Shape>: ViewModifier {
         if reduceTransparency || systemReduceTransparency {
             content.background(Color(.secondarySystemBackground), in: shape)
         } else {
-            content.glassEffect(glass < 0.5 ? .clear : .regular, in: shape)
+            content.glassEffect((glass < 0.5 ? Glass.clear : .regular).interactive(interactive), in: shape)
         }
     }
 }
@@ -424,6 +449,18 @@ private struct FolderBackdrop: UIViewRepresentable {
         let effect = blurred ? UIBlurEffect(style: .systemUltraThinMaterial) : nil
         UIView.animate(withDuration: duration, delay: delay, options: [.beginFromCurrentState, .curveEaseInOut]) {
             view.effect = effect
+        }
+    }
+}
+
+extension View {
+    /// Marks the view as the place a zoom presentation opens from and closes into.
+    @ViewBuilder
+    func zoomSource(_ id: String, in namespace: Namespace.ID?, corner: CGFloat) -> some View {
+        if let namespace {
+            matchedTransitionSource(id: id, in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)) }
+        } else {
+            self
         }
     }
 }
