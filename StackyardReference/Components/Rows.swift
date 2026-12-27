@@ -125,7 +125,7 @@ struct ConnectionTest: View {
         } footer: {
             if let result {
                 Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(result.ok ? Color.green : Color.red)
+                    .foregroundStyle(result.ok ? Color.success : Color.accessibleRed)
             }
         }
         .sensoryFeedback(trigger: feedback) { _, _ in

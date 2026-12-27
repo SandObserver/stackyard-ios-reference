@@ -19,6 +19,7 @@ struct AppShell: View {
     @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
     @State private var settingsOpen = false
+    @SceneStorage("tab") private var settingsTab = AppTab.general
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var settingsZoom
 
@@ -33,17 +34,23 @@ struct AppShell: View {
                     .overlay { ServerProblem() }
             }
         }
-            .environment(\.serverClient, store.client)
-            .environment(\.iconLoader, store.iconLoader)
             .environment(\.openStackyardSettings, { settingsOpen = true })
+            .environment(\.openStackyardSettingsAt, { tab in
+                settingsTab = tab
+                settingsOpen = true
+            })
             .environment(\.settingsZoom, settingsZoom)
             .fullScreenCover(isPresented: $settingsOpen) {
-                RootView()
+                RootView(tab: $settingsTab)
                     .environment(\.closeStackyardSettings, { settingsOpen = false })
                     .navigationTransition(.zoom(sourceID: SettingsZoom.id, in: settingsZoom))
             }
+            .environment(\.serverClient, store.client)
+            .environment(\.iconLoader, store.iconLoader)
             .id(rightToLeft)
-            .preferredColorScheme(displayMode.colorScheme)
+            .onChange(of: displayMode, initial: true) { _, mode in
+                applyAppearance(mode)
+            }
             .environment(\.layoutDirection, rightToLeft ? .rightToLeft : systemDirection)
             .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
                 UIApplication.shared.isIdleTimerDisabled = keepAwake
@@ -60,6 +67,20 @@ struct AppShell: View {
     }
 }
 
+/// Sets every window's style, so open sheets and covers change at once.
+private func applyAppearance(_ mode: DisplayMode) {
+    let style: UIUserInterfaceStyle = switch mode.colorScheme {
+    case .dark: .dark
+    case .light: .light
+    default: .unspecified
+    }
+    for scene in UIApplication.shared.connectedScenes {
+        for window in (scene as? UIWindowScene)?.windows ?? [] {
+            window.overrideUserInterfaceStyle = style
+        }
+    }
+}
+
 private struct LiveKey: Equatable {
     let active: Bool
     let client: ObjectIdentifier?
@@ -70,7 +91,7 @@ enum AppTab: String {
 }
 
 struct RootView: View {
-    @SceneStorage("tab") private var tab = AppTab.general
+    @Binding var tab: AppTab
     @Environment(\.closeStackyardSettings) private var close
 
     var body: some View {

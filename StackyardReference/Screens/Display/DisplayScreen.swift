@@ -34,17 +34,21 @@ struct DisplayScreen: View {
                     Picker("Icons & Widgets", selection: $iconStyle) {
                         ForEach(IconStyle.allCases) { Text($0.title).tag($0) }
                     }
-                    Slider(value: steppedGlass, in: 0...1, step: 0.1) {
-                        Text("Glass")
-                    } minimumValueLabel: {
-                        Image(systemName: "circle.dotted").accessibilityHidden(true)
-                    } maximumValueLabel: {
-                        Image(systemName: "circle.fill").accessibilityHidden(true)
-                    } tick: { value in
-                        [0.0, 0.5, 1.0].contains { abs($0 - value) < 0.01 } ? SliderTick(value) : nil
+                    LabeledContent("Glass") {
+                        TickSlider(value: snappedGlass, ticks: [0, 0.5, 1], minimumImage: "circle.dotted", maximumImage: "circle.fill")
+                    }
+                    .labelsHidden()
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Glass")
+                    .accessibilityAdjustableAction { direction in
+                        switch direction {
+                        case .increment: glass = min(1, ((glass * 10).rounded() + 1) / 10)
+                        case .decrement: glass = max(0, ((glass * 10).rounded() - 1) / 10)
+                        @unknown default: break
+                        }
                     }
                     .accessibilityValue(glassValue)
-                    .sensoryFeedback(.selection, trigger: glass)
+                    .sensoryFeedback(.selection, trigger: glass) { _, new in [0.0, 0.5, 1.0].contains(new) }
                     .disabled(reduceTransparency || systemReduceTransparency)
                 } footer: {
                     Text(reduceTransparency || systemReduceTransparency
@@ -242,8 +246,11 @@ struct DisplayScreen: View {
     }
 
     /// Snaps to Clear, the middle and Tinted when the thumb comes close, as the web slider does.
-    private var steppedGlass: Binding<Double> {
-        Binding { glass } set: { glass = ($0 * 10).rounded() / 10 }
+    /// Moves freely, and holds at Clear, the middle and Tinted when close to them.
+    private var snappedGlass: Binding<Double> {
+        Binding { glass } set: { value in
+            glass = [0.0, 0.5, 1.0].first { abs(value - $0) < 0.04 } ?? value
+        }
     }
 
     private var glassValue: String {

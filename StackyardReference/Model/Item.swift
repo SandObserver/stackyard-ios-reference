@@ -124,31 +124,28 @@ nonisolated struct Item: Codable, Hashable, Identifiable, Sendable {
         set { raw[path: ["monitoring", "healthcheck", "enabled"]] = newValue ? .bool(true) : nil }
     }
 
+    /// The kind the dashboard reads: a guest means Proxmox, a ping address
+    /// means Ping, anything else is Container. Unused fields are stored blank.
     var healthCheckKind: HealthCheckKind {
-        get {
-            if raw[path: ["monitoring", "healthcheck", "pingUrl"]] != nil { return .ping }
-            if raw[path: ["monitoring", "healthcheck", "proxmoxGuest"]] != nil { return .proxmox }
-            return .container
-        }
-        set {
-            guard newValue != healthCheckKind else { return }
-            for key in ["container", "pingUrl", "proxmoxGuest"] {
-                raw[path: ["monitoring", "healthcheck", key]] = nil
-            }
-            raw[path: ["monitoring", "healthcheck", Self.targetKey(newValue)]] = .string("")
-        }
+        if proxmoxGuest > 0 { return .proxmox }
+        if !healthCheckPing.isEmpty { return .ping }
+        return .container
     }
 
-    /// The container name, ping URL or Proxmox guest for the current kind.
-    var healthCheckTarget: String {
-        get {
-            let kind = healthCheckKind
-            let legacy = kind == .container ? raw["container"]?.stringValue : nil
-            return raw[path: ["monitoring", "healthcheck", Self.targetKey(kind)]]?.stringValue ?? legacy ?? ""
-        }
-        set {
-            raw[path: ["monitoring", "healthcheck", Self.targetKey(healthCheckKind)]] = .string(newValue)
-        }
+    var healthCheckContainer: String {
+        let stored = raw[path: ["monitoring", "healthcheck", "container"]]?.stringValue ?? ""
+        return stored.isEmpty ? raw["container"]?.stringValue ?? "" : stored
+    }
+
+    var healthCheckPing: String {
+        raw[path: ["monitoring", "healthcheck", "pingUrl"]]?.stringValue ?? ""
+    }
+
+    /// Writes the check as the dashboard's form saves it.
+    mutating func writeHealthCheck(kind: HealthCheckKind, container: String, ping: String, guest: Int) {
+        raw[path: ["monitoring", "healthcheck", "container"]] = .string(kind == .container ? container.trimmingCharacters(in: .whitespaces) : "")
+        raw[path: ["monitoring", "healthcheck", "pingUrl"]] = .string(kind == .ping ? ping.trimmingCharacters(in: .whitespaces) : "")
+        raw[path: ["monitoring", "healthcheck", "proxmoxGuest"]] = kind == .proxmox && guest > 0 ? .number(Double(guest)) : nil
     }
 
     var liveActivity: Bool {
@@ -162,7 +159,7 @@ nonisolated struct Item: Codable, Hashable, Identifiable, Sendable {
             let value = raw[path: ["monitoring", "healthcheck", "proxmoxGuest"]]
             return value?.doubleValue.map { Int($0) } ?? value?.stringValue.flatMap { Int($0) } ?? 0
         }
-        set { raw[path: ["monitoring", "healthcheck", "proxmoxGuest"]] = newValue > 0 ? .number(Double(newValue)) : .string("") }
+        set { raw[path: ["monitoring", "healthcheck", "proxmoxGuest"]] = newValue > 0 ? .number(Double(newValue)) : nil }
     }
 
     // MARK: Fixed Label
@@ -192,11 +189,4 @@ nonisolated struct Item: Codable, Hashable, Identifiable, Sendable {
         }
     }
 
-    private static func targetKey(_ kind: HealthCheckKind) -> String {
-        switch kind {
-        case .container: "container"
-        case .ping: "pingUrl"
-        case .proxmox: "proxmoxGuest"
-        }
-    }
 }

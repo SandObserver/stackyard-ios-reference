@@ -46,7 +46,7 @@ struct LiveActivityScreen: View {
                 } footer: {
                     if let status {
                         Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(status.ok ? Color.green : Color.red)
+                            .foregroundStyle(status.ok ? Color.success : Color.accessibleRed)
                     }
                 }
 

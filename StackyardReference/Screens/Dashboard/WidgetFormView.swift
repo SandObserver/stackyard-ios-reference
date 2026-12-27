@@ -159,6 +159,8 @@ private struct GroupSections: View {
     let size: String
     let source: OptionsSource
 
+    @State private var removing: Int?
+
     var body: some View {
         let rows = values[field.key]?.arrayValue ?? []
         let (lo, hi) = field.bounds(size: size)
@@ -174,17 +176,19 @@ private struct GroupSections: View {
                     values: row,
                     source: OptionsSource(widgetType: source.widgetType, itemId: source.itemId, row: (field.key, index), draft: source.draft)
                 )
-            } header: {
-                HStack {
-                    Text("\(field.title) \(index + 1)")
-                    Spacer()
-                    if !fixed {
-                        Button("Remove", role: .destructive) { remove(index) }
-                            .font(.subheadline)
-                            .textCase(nil)
-                            .disabled(rows.count <= lo)
-                    }
+                if !fixed, rows.count > lo {
+                    Button("Remove \(field.title) \(index + 1)", role: .destructive) { removing = index }
+                        .confirmationDialog(
+                            "Remove \(field.title) \(index + 1)?",
+                            isPresented: Binding { removing == index } set: { if !$0 { removing = nil } },
+                            titleVisibility: .visible
+                        ) {
+                            Button("Remove", role: .destructive) { remove(index) }
+                            Button("Cancel", role: .cancel) {}
+                        }
                 }
+            } header: {
+                Text("\(field.title) \(index + 1)")
             } footer: {
                 if !canAdd, index == rows.count - 1 { TipFooter(tips: rowTips) }
             }

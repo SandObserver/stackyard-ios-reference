@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Finds an icon in the server's catalogues as a grid. Upload and the first
+/// Finds an icon in the server's catalogues as a grid. Pushed from the editor. Upload and the first
 /// letter are in the toolbar menu. A typed name or URL can be used as is.
 struct IconPicker: View {
     @Binding var iconUrl: String?
@@ -20,8 +20,7 @@ struct IconPicker: View {
     private var looksLikeAddress: Bool { typed.contains("/") || typed.contains(".") }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: cell), spacing: 12)], spacing: 16) {
                     ForEach(hits) { hit in
                         tile(hit)
@@ -39,9 +38,6 @@ struct IconPicker: View {
                 if hits.isEmpty, !typed.isEmpty { choose(typed) }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel", role: .cancel) { dismiss() }
-                }
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
                         Button {
@@ -73,7 +69,6 @@ struct IconPicker: View {
                 guard case .success(let url) = result else { return }
                 upload(url)
             }
-        }
     }
 
     private func tile(_ hit: ServerClient.IconHit) -> some View {

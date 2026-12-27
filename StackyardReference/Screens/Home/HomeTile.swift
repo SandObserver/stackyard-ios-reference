@@ -458,17 +458,8 @@ struct FolderOverlay: View {
         .frame(width: f.boxWidth, height: f.boxHeight)
         .overlay(alignment: .bottom) {
             if pages.count > 1 {
-                HStack(spacing: f.dotPitch - f.dot) {
-                    ForEach(0..<pages.count, id: \.self) { index in
-                        Circle()
-                            .fill(Color.primary.opacity(index == (page ?? 0) ? 1 : 0.35))
-                            .frame(width: f.dot, height: f.dot)
-                    }
-                }
-                .padding(.bottom, f.dotsFromBottom)
-                .accessibilityElement()
-                .accessibilityLabel("Page")
-                .accessibilityValue("\((page ?? 0) + 1) of \(pages.count)")
+                PageControl(count: pages.count, page: $page)
+                    .padding(.bottom, f.dotsFromBottom)
             }
         }
     }

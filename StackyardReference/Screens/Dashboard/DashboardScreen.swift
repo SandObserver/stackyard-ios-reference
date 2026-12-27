@@ -19,6 +19,8 @@ struct DashboardScreen: View {
     @State private var editMode = EditMode.inactive
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.openStackyardSettingsAt) private var openSettingsAt
 
     private var isFiltering: Bool { !query.isEmpty || filter != .all }
 
@@ -31,7 +33,7 @@ struct DashboardScreen: View {
                     let results = config.matching(query, filter: filter)
                     if results.isEmpty {
                         ContentUnavailableView {
-                            Label("No matches.", systemImage: "magnifyingglass")
+                            Label("No Matches", systemImage: "magnifyingglass")
                         } actions: {
                             Button("Clear Filter") {
                                 query = ""
@@ -47,17 +49,19 @@ struct DashboardScreen: View {
                             Text(results.count == 1 ? "1 match" : "\(results.count) matches")
                         }
                     }
-                } else if config.items.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Items", systemImage: "square.grid.2x2")
-                    } description: {
-                        Text("Apps, widgets and folders you add appear here and on your dashboard.")
-                    }
                 } else {
+                    if config.items.allSatisfy(\.isSystem) {
+                        EmptyDashboard(
+                            add: { editing = .new(.app, folderID: nil) },
+                            importFile: { openSettingsAt(.general) }
+                        )
+                    }
                     reorderableSection(
                         "Dock",
                         items: config.dockItems,
-                        footer: String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe right on an app to dock or undock it.")
+                        footer: layoutDirection == .rightToLeft
+                            ? String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe left on an app to dock or undock it.")
+                            : String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe right on an app to dock or undock it.")
                     )
                     reorderableSection("Dashboard", items: config.pageItems, footer: nil)
                 }
@@ -163,11 +167,11 @@ struct ItemRow: View {
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !item.isSystem {
                 Button { actions.deleting = item } label: { Label("Delete", systemImage: "trash") }
-                    .tint(Color.red)
+                    .tint(Color.swipeRed)
             }
             if item.kind == .app {
                 Button { actions.moving = item } label: { Label("Move", systemImage: "folder") }
-                    .tint(Color.indigo)
+                    .tint(Color.swipeIndigo)
             }
         }
         .swipeActions(edge: .leading) {
@@ -177,7 +181,7 @@ struct ItemRow: View {
                 } label: {
                     Label(item.isDocked ? "Undock" : "Dock", systemImage: item.isDocked ? "pin.slash" : "pin")
                 }
-                .tint(Color.orange)
+                .tint(Color.swipeOrange)
             }
         }
     }
@@ -261,5 +265,23 @@ private struct RowActionPresenters: ViewModifier {
             } message: {
                 Text("Dock full (\(StackyardConfig.dockMax)/\(StackyardConfig.dockMax)). Remove an app first.")
             }
+    }
+}
+
+/// Shown while the dashboard holds only the Settings tile.
+struct EmptyDashboard: View {
+    let add: () -> Void
+    let importFile: () -> Void
+
+    var body: some View {
+        ContentUnavailableView {
+            Label("Your Dashboard Is Empty", systemImage: "square.grid.2x2")
+        } description: {
+            Text("Add your apps, folders and widgets.")
+        } actions: {
+            Button("Add Apps", action: add)
+                .buttonStyle(.borderedProminent)
+            Button("Import a Backup, Homepage or Dashy Config", action: importFile)
+        }
     }
 }

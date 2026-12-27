@@ -1,13 +1,11 @@
 import SwiftUI
 
 /// Login Service: a sign-in button for an OpenID Connect service. Setup runs
-/// as three steps in a sheet. Connecting an account signs in through the
-/// service in a browser, so it opens Stackyard's Settings page.
+/// as three steps in a sheet. Accounts connect in the system sign-in sheet.
 struct LoginServiceScreen: View {
     static let callbackPath = "/api/auth/oidc/callback"
 
     @Environment(ConfigStore.self) private var store
-    @Environment(\.openURL) private var openURL
     @State private var saved: ServerClient.LoginService?
     @State private var problem: String?
     @State private var setup: SetupMode?
@@ -15,6 +13,7 @@ struct LoginServiceScreen: View {
     @State private var confirmRemoveService = false
     @State private var askingPassword = false
     @State private var password = ""
+    @State private var connecting = false
 
     enum SetupMode: Identifiable {
         case new, edit
@@ -47,6 +46,7 @@ struct LoginServiceScreen: View {
             }
         }
         .task { await load() }
+        .connectAccount(isPresented: $connecting) { saved = $0 }
         .sheet(item: $setup) { mode in
             if let saved {
                 LoginServiceSetup(mode: mode, saved: saved, callback: callback) { self.saved = $0 }
@@ -105,7 +105,7 @@ struct LoginServiceScreen: View {
         } footer: {
             if let problem {
                 Label(problem, systemImage: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(Color.accessibleRed)
             }
         }
 
@@ -113,16 +113,17 @@ struct LoginServiceScreen: View {
             ForEach(saved.accounts) { account in
                 Text(verbatim: account.label)
                     .swipeActions {
-                        Button("Remove", role: .destructive) { removingAccount = account }
+                        Button { removingAccount = account } label: { Label("Remove", systemImage: "trash") }
+                            .tint(Color.swipeRed)
                     }
             }
             Button(saved.accounts.isEmpty ? "Connect an Account…" : "Connect Another Account…") {
-                if let client = store.client { openURL(client.url("/#general")) }
+                connecting = true
             }
         } header: {
             Text("Accounts That Can Sign In")
         } footer: {
-            Text("Connecting signs in to your login service in Safari, on Stackyard's own Settings page.")
+            Text("Sign in to your login service to add an account. Anyone with a connected account can sign in to Stackyard.")
         }
 
         Section {
@@ -168,28 +169,42 @@ struct LoginServiceScreen: View {
     }
 }
 
-/// The callback address. Touch and hold copies it.
+/// The callback address, with a copy button.
 private struct CallbackRow: View {
     let callback: String
+    @State private var copied = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("Callback URL")
-            Text(verbatim: callback)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Callback URL")
+                Text(verbatim: callback)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            Button {
+                copy()
+            } label: {
+                Image(systemName: "doc.on.doc")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Copy Callback URL")
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .contextMenu {
-            Button {
-                UIPasteboard.general.string = callback
-            } label: {
+            Button(action: copy) {
                 Label("Copy", systemImage: "doc.on.doc")
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Copy") { UIPasteboard.general.string = callback }
+        .sensoryFeedback(.success, trigger: copied)
+    }
+
+    private func copy() {
+        UIPasteboard.general.string = callback
+        copied += 1
     }
 }
 
@@ -203,7 +218,6 @@ private struct LoginServiceSetup: View {
 
     @Environment(ConfigStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
     @State private var saved: ServerClient.LoginService
     @State private var path: [Step] = []
     @State private var issuer: String
@@ -213,6 +227,7 @@ private struct LoginServiceSetup: View {
     @State private var buttonName: String
     @State private var working = false
     @State private var problem: String?
+    @State private var connecting = false
 
     private enum Step: Hashable { case details, finish }
 
@@ -246,7 +261,7 @@ private struct LoginServiceSetup: View {
             Section {
                 CallbackRow(callback: callback)
             } footer: {
-                Text("In your login service, create a client for Stackyard. When it asks for a redirect or callback URL, paste this one. Touch and hold the address to copy it.")
+                Text("In your login service, create a client for Stackyard. When it asks for a redirect or callback URL, paste this one.")
             }
         }
         .navigationTitle("Add Stackyard")
@@ -293,7 +308,7 @@ private struct LoginServiceSetup: View {
                 Section {
                 } footer: {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.accessibleRed)
                 }
             }
         }
@@ -324,22 +339,29 @@ private struct LoginServiceSetup: View {
                 Text("The sign-in page shows this on the button.")
             }
             Section {
-                Button("Connect an Account…") {
-                    if let client = store.client { openURL(client.url("/#general")) }
+                ForEach(saved.accounts) { account in
+                    Label { Text(verbatim: account.label) } icon: {
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.success)
+                    }
                 }
+                Button(saved.accounts.isEmpty ? "Connect an Account…" : "Connect Another Account…") { connecting = true }
             } footer: {
-                Text("Connecting signs in to your login service in Safari, on Stackyard's own Settings page. You can also do it later.")
+                Text("Sign in to your login service to add an account. You can also do it later.")
             }
             if let problem {
                 Section {
                 } footer: {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(Color.accessibleRed)
                 }
             }
         }
         .navigationTitle("Connect an Account")
         .navigationBarTitleDisplayMode(.inline)
+        .connectAccount(isPresented: $connecting) { result in
+            saved = result
+            onSaved(result)
+        }
         .navigationBarBackButtonHidden()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {

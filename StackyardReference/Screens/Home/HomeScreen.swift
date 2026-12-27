@@ -2,6 +2,7 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var openStackyardSettings: () -> Void = {}
+    @Entry var openStackyardSettingsAt: (AppTab) -> Void = { _ in }
     @Entry var closeStackyardSettings: () -> Void = {}
 }
 
@@ -11,16 +12,14 @@ struct HomeScreen: View {
     @Environment(ConfigStore.self) private var store
     @State private var page: Int? = 0
     @State private var swiping = false
-    @State private var pillGeneration = 0
     @State private var openFolder: Item?
     @State private var folderShown = false
     @State private var folderBlurred = false
     @State private var folderTitleShown = false
     @State private var hiddenFolder: String?
     @State private var searching = false
-    @State private var afterSearch: Item?
-    @Namespace private var homeZoom
     @Environment(\.openStackyardSettings) private var openSettings
+    @Environment(\.openStackyardSettingsAt) private var openSettingsAt
     @Environment(\.openURL) private var openURL
     @State private var folderFrames = FolderFrames()
     @State private var editing: EditorTarget?
@@ -41,14 +40,24 @@ struct HomeScreen: View {
                     ZStack(alignment: .topLeading) {
                         HomeWallpaper(size: size)
                         home(size: size, insets: insets)
+                        if store.config.items.allSatisfy(\.isSystem) {
+                            EmptyDashboard(
+                                add: { openSettingsAt(.dashboard) },
+                                importFile: { openSettingsAt(.general) }
+                            )
+                            .padding(.vertical, 12)
+                            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 32, style: .continuous))
+                            .padding(.horizontal, 24)
+                            .frame(width: size.width, height: size.height)
+                        }
                     }
                     .accessibilityHidden(covered)
                     FolderBackdrop(
-                        blurred: folderBlurred,
-                        duration: reduceMotion ? 0.2 : (folderBlurred ? 0.05 : 0.1),
-                        delay: reduceMotion || folderBlurred ? 0 : 0.03
+                        blurred: folderBlurred || searching,
+                        duration: reduceMotion ? 0.2 : (searching ? Self.searchSeconds : folderBlurred ? 0.05 : 0.1),
+                        delay: reduceMotion || folderBlurred || searching ? 0 : 0.03
                     )
-                    .overlay(Color.black.opacity(folderBlurred ? 0.16 : 0))
+                    .overlay(Color.black.opacity(searching ? 0.24 : folderBlurred ? 0.16 : 0))
                     .frame(width: size.width, height: size.height)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -62,30 +71,38 @@ struct HomeScreen: View {
                 .ignoresSafeArea()
             }
             .ignoresSafeArea(.keyboard)
+            if searching {
+                HomeSearch(open: closeSearch, close: { closeSearch(nil) })
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.94, anchor: .bottom).combined(with: .opacity))
+                    .zIndex(2)
+            }
         }
         .environment(\.openFolder, { setFolder($0) })
         .environment(\.folderFrames, folderFrames)
         .environment(\.hiddenFolderID, hiddenFolder)
-        .environment(\.homeZoom, homeZoom)
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
-        .fullScreenCover(isPresented: $searching, onDismiss: runAfterSearch) {
-            HomeSearch { item in
-                afterSearch = item
-                searching = false
-            }
-            .navigationTransition(.zoom(sourceID: HomeZoom.search, in: homeZoom))
-        }
     }
 
-    private var covered: Bool { openFolder != nil }
+    private static let searchSeconds = 0.3
+
+    private var covered: Bool { openFolder != nil || searching }
+
+    private func openSearch() {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: Self.searchSeconds)) { searching = true }
+    }
 
     /// Opens the item picked in search once search is gone. Presenting
     /// Settings before then fails.
-    private func runAfterSearch() {
-        pillGeneration += 1
-        guard let item = afterSearch else { return }
-        afterSearch = nil
+    private func closeSearch(_ item: Item?) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: Self.searchSeconds)) {
+            searching = false
+        } completion: {
+            if let item { run(item) }
+        }
+    }
+
+    private func run(_ item: Item) {
         switch item.kind {
         case .folder: setFolder(item)
         case .app:
@@ -153,11 +170,9 @@ struct HomeScreen: View {
                 .frame(height: grid.height)
                 .padding(.top, insets.top)
             VStack(spacing: metrics.pillGap) {
-                SearchPill(count: grid.pages.count, page: $page, swiping: swiping, height: metrics.pillHeight) {
-                    searching = true
-                }
-                .frame(height: metrics.pillHeight)
-                .id(pillGeneration)
+                SearchPill(count: grid.pages.count, page: $page, swiping: swiping, height: metrics.pillHeight, openSearch: openSearch)
+                    .frame(height: metrics.pillHeight)
+                    .opacity(searching ? 0 : 1)
                 if !config.dockItems.isEmpty {
                     Dock(items: config.dockItems, geometry: dock, editing: $editing, actions: actions)
                 }
@@ -285,35 +300,21 @@ private struct SearchPill: View {
     @State private var paging = false
     @State private var bump = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.homeZoom) private var homeZoom
 
     private static let dotsSeconds = 3.0
-    private static let maxDots = 10
-    private static let dot = 7.0
-    private static let dotGap = 9.0
-    private static let dotPad = 14.0
 
     private var showsDots: Bool { (paging || swiping) && count > 1 }
 
     /// Only the shown layer takes part in layout, so the pill resizes
     /// between Search and the dots as it swaps them.
     private var face: some View {
-        let current = page ?? 0
-        return ZStack {
+        ZStack {
             if showsDots {
-                HStack(spacing: Self.dotGap) {
-                    ForEach(0..<min(count, Self.maxDots), id: \.self) { index in
-                        Circle()
-                            .fill(Color.primary.opacity(index == current ? 1 : 0.3))
-                            .frame(width: Self.dot, height: Self.dot)
-                    }
-                }
-                .padding(.horizontal, Self.dotPad)
-                .frame(minHeight: height)
-                .contentShape(Capsule())
-                .onTapGesture(coordinateSpace: .local) { point in step(at: point.x) }
-                .accessibilityHidden(true)
-                .transition(.opacity)
+                PageControl(count: count, page: $page) { bump += 1 }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: height)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
             } else {
                 Button(action: openSearch) {
                     Label("Search", systemImage: "magnifyingglass")
@@ -333,9 +334,8 @@ private struct SearchPill: View {
         let current = page ?? 0
         face
         .homeGlass(Capsule(), interactive: true)
-        .background(zoomAnchor)
         .frame(minHeight: 44)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: showsDots)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: showsDots)
         .onChange(of: page) { paging = true; bump += 1 }
         .onChange(of: swiping) { paging = true; bump += 1 }
         .task(id: bump) {
@@ -357,34 +357,6 @@ private struct SearchPill: View {
             }
         }
     }
-
-    /// Search zooms out of this layer, not the pill, so the pill always comes back whole.
-    private var zoomAnchor: some View {
-        Capsule()
-            .fill(Color.white.opacity(0.001))
-            .zoomSource(HomeZoom.search, in: homeZoom, corner: 100)
-    }
-
-    /// A tap on the current dot keeps the page; a tap to either side moves
-    /// one page that way. Same rule as the web.
-    private func step(at x: Double) {
-        let current = page ?? 0
-        let centre = Self.dotPad + Self.dot / 2 + Double(current) * (Self.dot + Self.dotGap)
-        let offset = x - centre
-        bump += 1
-        guard abs(offset) > Self.dot else { return }
-        let next = current + (offset > 0 ? 1 : -1)
-        guard next >= 0, next < count else { return }
-        withAnimation(reduceMotion ? nil : .smooth) { page = next }
-    }
-}
-
-enum HomeZoom {
-    static let search = "search"
-}
-
-extension EnvironmentValues {
-    @Entry var homeZoom: Namespace.ID?
 }
 
 private struct Dock: View {
@@ -427,7 +399,9 @@ private struct HomeGlass<S: Shape>: ViewModifier {
         if reduceTransparency || systemReduceTransparency {
             content.background(Color(.secondarySystemBackground), in: shape)
         } else {
-            content.glassEffect((glass < 0.5 ? Glass.clear : .regular).interactive(interactive), in: shape)
+            content
+                .background(.regularMaterial.opacity(glass), in: shape)
+                .glassEffect(Glass.clear.interactive(interactive), in: shape)
         }
     }
 }
@@ -453,14 +427,3 @@ private struct FolderBackdrop: UIViewRepresentable {
     }
 }
 
-extension View {
-    /// Marks the view as the place a zoom presentation opens from and closes into.
-    @ViewBuilder
-    func zoomSource(_ id: String, in namespace: Namespace.ID?, corner: CGFloat) -> some View {
-        if let namespace {
-            matchedTransitionSource(id: id, in: namespace) { $0.clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous)) }
-        } else {
-            self
-        }
-    }
-}

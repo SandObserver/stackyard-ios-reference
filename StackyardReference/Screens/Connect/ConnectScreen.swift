@@ -58,7 +58,7 @@ struct ConnectScreen: View {
                 } footer: {
                     if let error {
                         Text(error.message)
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(Color.accessibleRed)
                     }
                 }
 
@@ -83,9 +83,16 @@ struct ConnectScreen: View {
                 } footer: {
                     Text("Shows a sample dashboard. Nothing is sent anywhere.")
                 }
+
+                Section {
+                    Link(destination: URL(string: "https://stackyard.sandobserver.com/docs/")!) {
+                        Label("What Is Stackyard?", systemImage: "questionmark.circle")
+                    }
+                } footer: {
+                    Text("Stackyard is a dashboard you run on your own server. The docs show how to install it.")
+                }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear { focus = .address }
         }
     }
 

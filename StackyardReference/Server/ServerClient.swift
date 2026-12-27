@@ -392,6 +392,13 @@ nonisolated final class ServerClient: Sendable {
         return try decode(LoginService.self, try await post("/api/auth/oidc", body))
     }
 
+    /// The one-time link that starts connecting an account in the system sign-in sheet.
+    func connectLoginAccount(currentPassword: String) async throws(ServerError) -> URL {
+        struct Body: Encodable { let currentPassword: String; let app = true }
+        struct Reply: Decodable { let url: URL }
+        return try decode(Reply.self, try await post("/api/auth/oidc/connect", Body(currentPassword: currentPassword))).url
+    }
+
     func removeLoginAccount(_ id: String) async throws(ServerError) -> LoginService {
         struct Body: Encodable { let id: String }
         return try decode(LoginService.self, try await post("/api/auth/oidc/remove", Body(id: id)))

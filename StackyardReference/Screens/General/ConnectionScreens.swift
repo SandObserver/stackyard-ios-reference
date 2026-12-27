@@ -248,10 +248,10 @@ struct PasswordSheet: View {
                 } footer: {
                     if mismatch {
                         Label("The passwords do not match.", systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(Color.accessibleRed)
                     } else if let error {
                         Label(error, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(Color.red)
+                            .foregroundStyle(Color.accessibleRed)
                     } else {
                         Text("Use at least \(Self.minimum) characters.")
                     }

@@ -4,8 +4,8 @@ import SwiftUI
 /// of matching apps and folders.
 struct HomeSearch: View {
     let open: (Item) -> Void
+    let close: () -> Void
     @Environment(ConfigStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var active = false
     @State private var expanded: Set<String> = []
@@ -21,6 +21,7 @@ struct HomeSearch: View {
                 }
             }
             .scrollContentBackground(.hidden)
+            .containerBackground(.clear, for: .navigation)
             .overlay {
                 if !trimmed.isEmpty && matches.isEmpty {
                     ContentUnavailableView.search(text: trimmed)
@@ -30,7 +31,7 @@ struct HomeSearch: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    Button(role: .close) { close() }
                 }
             }
             .searchable(text: $query, isPresented: $active, prompt: "Apps and Folders")
@@ -38,8 +39,7 @@ struct HomeSearch: View {
             .autocorrectionDisabled()
             .onSubmit(of: .search) { if let first = matches.first { open(first) } }
         }
-        .presentationBackground(.thinMaterial)
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityAction(.escape) { close() }
         .task { active = true }
     }
 

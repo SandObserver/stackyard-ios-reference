@@ -8,15 +8,14 @@ struct ItemEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Item
     @State private var original: Item
+    @State private var health: HealthDraft
     @State private var confirmDiscard = false
     @State private var confirmDelete = false
     @State private var activity: LiveActivity
     @State private var guests: [ServerClient.Guest] = []
     @State private var guestProblem: String?
     @State private var variants: [ServerClient.IconHit.Variant] = []
-    @State private var problem: String?
     @State private var registry: [WidgetManifest]?
-    @State private var choosingIcon = false
     @State private var widgetValues: [String: JSONValue]
 
     private static let referrerPolicies = [
@@ -40,6 +39,24 @@ struct ItemEditor: View {
         _widgetValues = State(initialValue: start.widgetConfig)
         original = start
         _activity = State(initialValue: LiveActivity(start))
+        _health = State(initialValue: HealthDraft(start))
+    }
+
+    /// The health check fields, kept per kind while the editor is open.
+    struct HealthDraft: Equatable {
+        var kind: HealthCheckKind
+        var container: String
+        var ping: String
+        var guest: Int
+
+        init(_ item: Item) {
+            kind = item.healthCheckKind
+            container = item.healthCheckContainer
+            ping = item.healthCheckPing
+            guest = item.proxmoxGuest
+        }
+
+        var target: String { kind == .ping ? ping : container }
     }
 
     private var isNew: Bool {
@@ -47,7 +64,7 @@ struct ItemEditor: View {
     }
 
     private var hasChanges: Bool {
-        draft != original || activity != LiveActivity(original) || (draft.kind == .widget && widgetValues != original.widgetConfig)
+        draft != original || activity != LiveActivity(original) || health != HealthDraft(original) || (draft.kind == .widget && widgetValues != original.widgetConfig)
     }
 
     private var kindTitle: String {
@@ -86,17 +103,8 @@ struct ItemEditor: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save() }
-                        .disabled((!draft.isSystem && draft.label.trimmingCharacters(in: .whitespaces).isEmpty) || (!isNew && !hasChanges))
+                        .disabled((!draft.isSystem && draft.label.trimmingCharacters(in: .whitespaces).isEmpty) || (!isNew && !hasChanges) || validationProblem(draft) != nil)
                 }
-            }
-            .alert(
-                "Can't Save",
-                isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } },
-                presenting: problem
-            ) { _ in
-                Button("OK") {}
-            } message: { text in
-                Text(text)
             }
             .alert("Delete \"\(draft.label)\"?", isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
@@ -131,17 +139,13 @@ struct ItemEditor: View {
                     .onChange(of: draft.label) { _, new in
                         if new.count > Item.nameMax { draft.label = String(new.prefix(Item.nameMax)) }
                     }
-                Button {
-                    choosingIcon = true
+                NavigationLink {
+                    IconPicker(iconUrl: $draft.iconUrl, label: draft.label)
                 } label: {
-                    HStack {
-                        Text("Icon").foregroundStyle(.primary)
-                        Spacer()
+                    LabeledContent("Icon") {
                         ItemIcon(item: draft)
                     }
-                }
-                .sheet(isPresented: $choosingIcon) {
-                    IconPicker(iconUrl: $draft.iconUrl, label: draft.label)
+                    .accessibilityValue(draft.iconUrl.map { $0.isEmpty ? String(localized: "First Letter") : String(localized: "Chosen") } ?? String(localized: "First Letter"))
                 }
                 if variants.count > 1 {
                     Picker("Variant", selection: optional($draft.iconUrl)) {
@@ -157,7 +161,9 @@ struct ItemEditor: View {
                 title: "URL",
                 text: optional($draft.href),
                 prompt: "https://app.example.com",
-                footer: hrefHasLogin ? "Anyone who can open the dashboard can read a username and password in this link. Remove them and sign in on the service's own page." : nil
+                footer: (draft.href?.count ?? 0) > Item.urlMax
+                    ? "The URL can be at most \(Item.urlMax) characters."
+                    : hrefHasLogin ? "Anyone who can open the dashboard can read a username and password in this link. Remove them and sign in on the service's own page." : nil
             )
 
             Section {
@@ -175,7 +181,7 @@ struct ItemEditor: View {
             Section {
                 Toggle("Health Check", isOn: $draft.healthCheckEnabled.animation())
                 if draft.healthCheckEnabled {
-                    Picker("Type", selection: $draft.healthCheckKind) {
+                    Picker("Type", selection: $health.kind) {
                         Text("Container").tag(HealthCheckKind.container)
                         Text("Ping").tag(HealthCheckKind.ping)
                         Text("Proxmox").tag(HealthCheckKind.proxmox)
@@ -186,13 +192,18 @@ struct ItemEditor: View {
             } footer: {
                 if !store.config.settings.healthChecks {
                     Text("Health checks are off in General.")
-                } else if draft.healthCheckEnabled, draft.healthCheckKind == .proxmox, let guestProblem {
+                } else if draft.healthCheckEnabled, health.kind == .proxmox, let guestProblem {
                     Text(guestProblem)
+                } else if draft.healthCheckEnabled, health.kind == .proxmox, health.guest == 0 {
+                    Text("Choose a guest to save, or turn off Health Check.")
+                } else if draft.healthCheckEnabled, health.kind != .proxmox,
+                          health.target.trimmingCharacters(in: .whitespaces).isEmpty {
+                    Text("Fill in the target to save, or turn off Health Check.")
                 }
             }
-            .task(id: draft.healthCheckEnabled && draft.healthCheckKind == .proxmox) { await loadGuests() }
+            .task(id: draft.healthCheckEnabled && health.kind == .proxmox) { await loadGuests() }
 
-            if draft.healthCheckEnabled, draft.healthCheckKind == .ping {
+            if draft.healthCheckEnabled, health.kind == .ping {
                 ConnectionTest { await testPing() }
             }
 
@@ -231,18 +242,18 @@ struct ItemEditor: View {
     }
 
     @ViewBuilder private var healthCheckTargetField: some View {
-        switch draft.healthCheckKind {
+        switch health.kind {
         case .container:
-            FieldRow(title: "Container", text: $draft.healthCheckTarget, prompt: "container-name")
+            FieldRow(title: "Container", text: $health.container, prompt: "container-name")
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         case .ping:
-            FieldRow(title: "Ping URL", text: $draft.healthCheckTarget, prompt: "http://your-server-ip:port")
+            FieldRow(title: "Ping URL", text: $health.ping, prompt: "http://your-server-ip:port")
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
         case .proxmox:
-            Picker("Guest", selection: $draft.proxmoxGuest) {
+            Picker("Guest", selection: $health.guest) {
                 Text("Choose a Guest").tag(0)
                 ForEach(guestChoices) { guest in
                     Text(guest.name.map { "\($0) (\(guest.vmid))" } ?? "Guest \(guest.vmid)").tag(guest.vmid)
@@ -254,7 +265,7 @@ struct ItemEditor: View {
     /// The server's guests, plus a stored one it no longer lists.
     private var guestChoices: [ServerClient.Guest] {
         var list = store.isServer ? guests : Self.demoGuests
-        let stored = draft.proxmoxGuest
+        let stored = health.guest
         if stored > 0, !list.contains(where: { $0.vmid == stored }) {
             list.insert(.init(vmid: stored, name: nil, type: nil, node: nil), at: 0)
         }
@@ -288,7 +299,7 @@ struct ItemEditor: View {
     }
 
     private func loadGuests() async {
-        guard draft.healthCheckEnabled, draft.healthCheckKind == .proxmox, let client = store.client else { return }
+        guard draft.healthCheckEnabled, health.kind == .proxmox, let client = store.client else { return }
         guestProblem = nil
         do throws(ServerError) {
             guests = try await client.proxmoxGuests()
@@ -299,7 +310,7 @@ struct ItemEditor: View {
     }
 
     private func testPing() async -> (ok: Bool, message: String) {
-        let url = draft.healthCheckTarget.trimmingCharacters(in: .whitespaces)
+        let url = health.target.trimmingCharacters(in: .whitespaces)
         guard !url.isEmpty else { return (false, String(localized: "Enter a URL first.")) }
         guard let client = store.client else { return (true, String(localized: "Reachable")) }
         do throws(ServerError) {
@@ -402,6 +413,12 @@ struct ItemEditor: View {
             }
         } else if let manifest {
             WidgetFormSections(manifest: manifest, values: $widgetValues, size: draft.widgetSize.rawValue, itemId: isNew ? nil : draft.id)
+            if let missing = validationProblem(draft) {
+                Section {
+                } footer: {
+                    Text(missing)
+                }
+            }
         } else if !store.isServer {
             Section {
             } footer: {
@@ -433,7 +450,6 @@ struct ItemEditor: View {
         out.widgetSize = item.widgetSize
         if isCustomWidget {
             guard let url = item.raw["url"]?.stringValue?.trimmingCharacters(in: .whitespaces), !url.isEmpty else {
-                problem = String(localized: "Enter the page URL.")
                 return nil
             }
             out.raw["url"] = .string(url)
@@ -449,10 +465,7 @@ struct ItemEditor: View {
             return kept
         }
         let size = item.widgetSize.rawValue
-        if let field = WidgetForm.missing(manifest.fields, widgetValues, size: size) {
-            problem = String(localized: "Enter a value for \(field).")
-            return nil
-        }
+        if WidgetForm.missing(manifest.fields, widgetValues, size: size) != nil { return nil }
         out.widgetConfig = WidgetForm.collect(manifest.fields, widgetValues, size: size)
         return out
     }
@@ -475,6 +488,14 @@ struct ItemEditor: View {
 
     /// The web editor's checks, in its order.
     private func validationProblem(_ item: Item) -> String? {
+        if item.kind == .widget {
+            if isCustomWidget {
+                let url = item.raw["url"]?.stringValue?.trimmingCharacters(in: .whitespaces) ?? ""
+                return url.isEmpty ? String(localized: "Enter the page URL.") : nil
+            }
+            guard let manifest, let field = WidgetForm.missing(manifest.fields, widgetValues, size: item.widgetSize.rawValue) else { return nil }
+            return String(localized: "Fill in \(field) to save.")
+        }
         guard item.kind == .app, !item.isSystem else { return nil }
         let href = item.href?.trimmingCharacters(in: .whitespaces) ?? ""
         if href.isEmpty { return String(localized: "Enter the app's URL.") }
@@ -483,10 +504,10 @@ struct ItemEditor: View {
             return String(localized: "Live Activity polls every \(LiveActivity.pollMin) to \(LiveActivity.pollMax) seconds.")
         }
         if item.healthCheckEnabled {
-            switch item.healthCheckKind {
-            case .proxmox where item.proxmoxGuest == 0: return String(localized: "Choose a guest, or turn off Health Check.")
+            switch health.kind {
+            case .proxmox where health.guest == 0: return String(localized: "Choose a guest, or turn off Health Check.")
             case .container, .ping:
-                if item.healthCheckTarget.trimmingCharacters(in: .whitespaces).isEmpty {
+                if health.target.trimmingCharacters(in: .whitespaces).isEmpty {
                     return String(localized: "Fill in the health check target, or turn off Health Check.")
                 }
             default: break
@@ -503,11 +524,11 @@ struct ItemEditor: View {
             item.color = item.color
             item.tidyFixedLabel()
             activity.write(into: &item)
+            if health != HealthDraft(original) {
+                item.writeHealthCheck(kind: health.kind, container: health.container, ping: health.ping, guest: health.guest)
+            }
         }
-        if let problem = validationProblem(item) {
-            self.problem = problem
-            return
-        }
+        guard validationProblem(item) == nil else { return }
         if item.kind == .widget {
             guard let built = builtWidget(item) else { return }
             item = built

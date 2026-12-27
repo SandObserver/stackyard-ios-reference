@@ -14,6 +14,7 @@ struct GeneralScreen: View {
     @State private var currentPassword = ""
     @State private var restore: ConfigStore.RestorePlan?
     @State private var logLevelFromEnv = false
+    @State private var loginSummary: String?
 
     var body: some View {
         @Bindable var store = store
@@ -70,8 +71,9 @@ struct GeneralScreen: View {
                         NavigationLink {
                             LoginServiceScreen()
                         } label: {
-                            ValueRow("Login Service", value: "Not Set")
+                            ValueRow("Login Service", value: loginSummary ?? "")
                         }
+                        .task { await loadLoginSummary() }
                     }
                     NavigationLink {
                         AllowedAddressesScreen()
@@ -214,6 +216,18 @@ struct GeneralScreen: View {
     }
 
     /// Sessions exist only while protection is on and a password is stored.
+    /// The button name of a set-up service, or Not Set.
+    private func loadLoginSummary() async {
+        guard let client = store.client else { return }
+        guard let service = try? await client.loginService() else { return }
+        if service.configured {
+            let name = service.name ?? ""
+            loginSummary = name.isEmpty ? String(localized: "On") : name
+        } else {
+            loginSummary = String(localized: "Not Set")
+        }
+    }
+
     private var canUseSessions: Bool {
         store.config.settings.passwordProtection && (!store.isServer || store.passwordSet)
     }

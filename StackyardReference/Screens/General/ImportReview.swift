@@ -68,7 +68,7 @@ struct ImportReview: View {
                 if let problem {
                     Section {
                     } footer: {
-                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.red)
+                        Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.accessibleRed)
                     }
                 }
             }
