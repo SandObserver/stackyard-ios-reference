@@ -54,6 +54,7 @@ struct DiskHealthWidget: View {
         .frame(width: design.width, height: design.height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WidgetText.t("disk-health", "ui.diskHealth"))
+        .onAppear { seed() }
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
         .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("disk-health", "widget.label") : item.label)
     }
@@ -314,6 +315,11 @@ struct DiskHealthWidget: View {
             link = link.replacing(/\/+$/, with: "") + "/web/device/" + (id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? id)
         }
         if let url = URL(string: link) { openURL(url) }
+    }
+
+    private func seed() {
+        guard preset == nil, data == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, "disk-health")), let value = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return }
+        if let o = value.objectValue { data = DiskData(o) }
     }
 
     private func poll() async {

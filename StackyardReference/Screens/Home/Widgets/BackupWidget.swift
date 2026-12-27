@@ -61,6 +61,7 @@ struct BackupWidget: View {
         .frame(width: design.width, height: design.height)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(WidgetText.t("backup", "ui.backupStatus"))
+        .onAppear { seed() }
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
         .announcesFailure(failure, loaded: jobs != nil, name: item.label.isEmpty ? WidgetText.t("backup", "widget.label") : item.label)
         .onAppear { if haikus.count != count { haikus = assignHaikus() } }
@@ -115,6 +116,12 @@ struct BackupWidget: View {
         let active = slots.indices.filter { slots[$0] != nil }
         guard let chosen = active.randomElement() else { return slots.map { _ in nil } }
         return slots.indices.map { $0 == chosen ? pool : nil }
+    }
+
+    private func seed() {
+        guard jobs == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, "slots")),
+              let list = try? JSONDecoder().decode([JSONValue].self, from: raw) else { return }
+        jobs = list.map { BackupJob($0) }
     }
 
     private func poll() async {

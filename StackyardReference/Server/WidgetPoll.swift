@@ -37,21 +37,26 @@ private struct WidgetPoll<T: Decodable & Sendable>: ViewModifier {
     @Environment(\.serverClient) private var client
 
     func body(content: Content) -> some View {
-        content.task(id: client?.baseURL) {
-            guard let client else { return }
-            while !Task.isCancelled {
-                do {
-                    let data = try await client.widgetData(id: itemID, endpoint: endpoint, query: query)
-                    value = try JSONDecoder().decode(T.self, from: data)
-                    failure = nil
-                } catch let error as ServerError {
-                    if !Task.isCancelled { failure = WidgetFailure(error) }
-                } catch is CancellationError {
-                } catch {
-                    failure = WidgetFailure(kind: "upstream")
-                }
-                try? await Task.sleep(for: interval)
+        content
+            .onAppear {
+                guard value == nil, let data = client?.cache.widget(LaunchCache.key(itemID, endpoint, query)) else { return }
+                value = try? JSONDecoder().decode(T.self, from: data)
             }
-        }
+            .task(id: client?.baseURL) {
+                guard let client else { return }
+                while !Task.isCancelled {
+                    do {
+                        let data = try await client.widgetData(id: itemID, endpoint: endpoint, query: query)
+                        value = try JSONDecoder().decode(T.self, from: data)
+                        failure = nil
+                    } catch let error as ServerError {
+                        if !Task.isCancelled { failure = WidgetFailure(error) }
+                    } catch is CancellationError {
+                    } catch {
+                        failure = WidgetFailure(kind: "upstream")
+                    }
+                    try? await Task.sleep(for: interval)
+                }
+            }
     }
 }

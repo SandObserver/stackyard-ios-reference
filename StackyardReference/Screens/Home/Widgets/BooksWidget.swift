@@ -39,6 +39,7 @@ struct BooksWidget: View {
         let demo = data == nil && (client == nil || demoWidgetData)
         card(data ?? (demo ? BooksData.demo : nil), failure: demo ? nil : failure, width: design.width, height: design.height)
             .frame(width: design.width, height: design.height)
+            .onAppear { seed() }
             .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
             .announcesFailure(demo ? nil : failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("books", "widget.label") : item.label)
     }
@@ -401,6 +402,11 @@ struct BooksWidget: View {
 
     private func open(_ link: String) {
         if !link.isEmpty, let url = URL(string: link) { openURL(url) }
+    }
+
+    private func seed() {
+        guard preset == nil, data == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, nil)), let value = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return }
+        if let o = value.objectValue { data = BooksData(o) }
     }
 
     private func poll() async {

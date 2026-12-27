@@ -45,8 +45,16 @@ final class ConfigStore {
     static func restored() -> ConfigStore {
         let defaults = UserDefaults.standard
         if let text = defaults.string(forKey: serverKey), let url = URL(string: text) {
-            let store = ConfigStore(config: StackyardConfig(), source: .server(url))
-            store.client = ServerClient(baseURL: url)
+            let client = ServerClient(baseURL: url)
+            let saved = client.cache.snapshot()
+            let store = ConfigStore(config: saved?.config ?? StackyardConfig(), source: .server(url))
+            store.client = client
+            if let saved {
+                store.baseline = saved.config
+                store.badges = saved.badges.mapValues { BadgeReading(value: $0.value, values: $0.values, failed: $0.failed) }
+                store.unhealthy = Set(saved.unhealthy)
+            }
+            LaunchCache.current.withLock { $0 = client.cache }
             return store
         }
         let demo = defaults.bool(forKey: demoKey)
@@ -79,6 +87,7 @@ final class ConfigStore {
     func useDemo() {
         UserDefaults.standard.removeObject(forKey: Self.serverKey)
         UserDefaults.standard.set(true, forKey: Self.demoKey)
+        LaunchCache.current.withLock { $0 = nil }
         client = nil
         iconLoader = nil
         baseline = nil
@@ -110,7 +119,18 @@ final class ConfigStore {
         passwordSet = status.passwordSet == true
         lastError = nil
         source = .server(url)
+        LaunchCache.current.withLock { $0 = client.cache }
+        persist()
         await loadIcons(client)
+    }
+
+    /// Keeps what Home shows for the next launch.
+    private func persist() {
+        guard let client else { return }
+        client.cache.save(LaunchCache.Snapshot(
+            config: baseline ?? config,
+            badges: badges.mapValues { .init(value: $0.value, values: $0.values, failed: $0.failed) },
+            unhealthy: unhealthy.sorted()))
     }
 
     private struct LocalIcons: Decodable {
@@ -127,7 +147,9 @@ final class ConfigStore {
         if let client {
             await client.signOut()
             Keychain.setPassword(nil, for: client.baseURL.absoluteString)
+            client.cache.remove()
         }
+        LaunchCache.current.withLock { $0 = nil }
         UserDefaults.standard.removeObject(forKey: Self.serverKey)
         UserDefaults.standard.removeObject(forKey: Self.demoKey)
         client = nil
@@ -378,7 +400,10 @@ final class ConfigStore {
                 next[id] = BadgeReading(value: entry.value, values: entry.values)
             }
         }
-        if next != badges { badges = next }
+        if next != badges {
+            badges = next
+            persist()
+        }
     }
 
     private struct HealthEntry: Decodable { let unhealthy: Bool? }
@@ -388,7 +413,10 @@ final class ConfigStore {
               let entries = try? JSONDecoder().decode([String: HealthEntry].self, from: data)
         else { return }
         let next = Set(entries.filter { $0.value.unhealthy == true }.keys)
-        if next != unhealthy { unhealthy = next }
+        if next != unhealthy {
+            unhealthy = next
+            persist()
+        }
     }
 
     private func reload(_ client: ServerClient) async throws(ServerError) {
@@ -397,6 +425,7 @@ final class ConfigStore {
             baseline = loaded.config
             etag = loaded.etag
             serverVersion = loaded.version
+            persist()
         }
         lastError = nil
         if iconLoader == nil { await loadIcons(client) }

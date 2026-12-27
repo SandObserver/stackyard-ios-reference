@@ -18,6 +18,16 @@ struct ItemIcon: View {
     @AppStorage(PrefKey.glass) private var glass = 0.0
     @State private var image: UIImage?
 
+    init(item: Item, fixedSide: CGFloat? = nil, cornerRatio: CGFloat = 0.225, finished: Bool = false) {
+        self.item = item
+        self.fixedSide = fixedSide
+        self.cornerRatio = cornerRatio
+        self.finished = finished
+        if item.kind == .app, !item.isSystem, let raw = item.iconUrl {
+            _image = State(initialValue: LaunchCache.current.withLock { $0 }?.icon(raw))
+        }
+    }
+
     private var side: CGFloat { fixedSide ?? min(size, 48) }
     private var inList: Bool { fixedSide == nil }
 
@@ -42,10 +52,11 @@ struct ItemIcon: View {
                 }
             }
             .task(id: TaskKey(raw: item.iconUrl, loader: loader.map(ObjectIdentifier.init))) {
-                guard let loader, let raw = item.iconUrl, item.kind == .app, !item.isSystem else {
+                guard let raw = item.iconUrl, item.kind == .app, !item.isSystem else {
                     image = nil
                     return
                 }
+                guard let loader else { return }
                 image = await loader.image(for: raw)
             }
             .accessibilityHidden(true)

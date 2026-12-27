@@ -7,6 +7,11 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Stackyard connects to the dashboard server on your network.</string>
 </dict>

@@ -33,9 +33,10 @@ nonisolated final class IconLoader: Sendable {
             guard let data = await client.data(at: url) else { continue }
             guard let image = UIImage(data: data) ?? Self.svgImage(data) else { continue }
             cache.setObject(image, forKey: raw as NSString)
+            client.cache.saveIcon(image, raw: raw)
             return image
         }
-        return nil
+        return client.cache.icon(raw)
     }
 
     private static func svgImage(_ data: Data, side: CGFloat = 120) -> UIImage? {

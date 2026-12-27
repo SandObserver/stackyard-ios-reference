@@ -74,6 +74,7 @@ struct SystemSummaryWidget: View {
             }
             card(readings: readings, speed: speed)
         }
+        .onAppear { seed() }
         .task(id: client?.baseURL) { await poll() }
         .announcesFailure(shownFailure, loaded: live != nil, name: item.label.isEmpty ? WidgetText.t("system-summary", "widget.label") : item.label)
     }
@@ -307,6 +308,11 @@ struct SystemSummaryWidget: View {
 
     /// Polls the server like the web widget: asks for the seeded past once,
     /// then appends one reading per poll to each slot's columns.
+    private func seed() {
+        guard live == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, "live")) else { return }
+        live = try? JSONDecoder().decode(SystemLive.self, from: raw)
+    }
+
     private func poll() async {
         guard let client else { return }
         var state = SystemLive(columns: Self.columnCount)
@@ -340,7 +346,10 @@ struct SystemSummaryWidget: View {
                 state.speedFailed = speed.failed == true
                 lastSpeed = Date()
             }
-            if everOk { live = state }
+            if everOk {
+                live = state
+                if let data = try? JSONEncoder().encode(state) { client.cache.saveWidget(data, LaunchCache.key(item.id, "live")) }
+            }
             try? await Task.sleep(for: refresh)
         }
     }
@@ -747,7 +756,7 @@ nonisolated private struct SpeedStats: Decodable, Sendable {
     let failed: Bool?
 }
 
-private struct SystemLive {
+private struct SystemLive: Codable {
     var history: [[Double?]] = []
     var disks: [String: Double] = [:]
     var diskTotals: [String: Double] = [:]

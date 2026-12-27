@@ -151,6 +151,7 @@ private struct VPNView: View {
             }
         }
         .frame(width: design.width, height: design.height)
+        .onAppear { seed() }
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
         .announcesFailure(data?.failure, loaded: hadData, name: item.label.isEmpty ? WidgetText.t("connections", "widget.label") : item.label)
     }
@@ -272,6 +273,14 @@ private struct VPNView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
         .accessibilityAddTraits(d.href.isEmpty ? .isStaticText : .isLink)
+    }
+
+    private func seed() {
+        guard data == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, "vpn")), let value = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return }
+        if let o = value.objectValue {
+            data = VPNData(o)
+            hadData = true
+        }
     }
 
     private func poll() async {
@@ -518,6 +527,7 @@ private struct ConnectionsMapView: View {
         }
         .frame(width: 360, height: 170)
         .environment(\.layoutDirection, .leftToRight)
+        .onAppear { seed() }
         .task(id: client?.baseURL) { await poll() }
         .announcesFailure(failure, loaded: layers != nil, name: item.label.isEmpty ? WidgetText.t("connections", "widget.label") : item.label)
     }
@@ -776,6 +786,11 @@ private struct ConnectionsMapView: View {
         .environment(\.layoutDirection, direction)
         .presentationCompactAdaptation(.popover)
         .presentationBackground(light ? Color.white : hex(0x2C2C2E))
+    }
+
+    private func seed() {
+        guard layers == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, "map")), let value = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return }
+        if let o = value.objectValue { layers = MapLayers(o) }
     }
 
     private func poll() async {

@@ -47,7 +47,7 @@ struct HomeWallpaper: View {
                     usesDefault
                         ? (colorScheme == .dark ? Color(red: 14 / 255, green: 31 / 255, blue: 43 / 255) : Color(red: 246 / 255, green: 238 / 255, blue: 223 / 255))
                         : Self.backdrop
-                    if let image {
+                    if let image = image ?? store.client?.cache.wallpaper(cacheKey) {
                         if type == "url", background["fit"]?.stringValue == "fit" {
                             Image(uiImage: image).resizable().scaledToFit()
                         } else {
@@ -64,6 +64,10 @@ struct HomeWallpaper: View {
         .task(id: Key(type: type, url: url, pick: store.config.settings.raw["wallpaperPick"]?.stringValue, dark: colorScheme == .dark, client: store.client.map(ObjectIdentifier.init))) {
             await load()
         }
+    }
+
+    private var cacheKey: String {
+        [type, url, store.config.settings.raw["wallpaperPick"]?.stringValue ?? "", colorScheme == .dark ? "dark" : "light"].joined(separator: "|")
     }
 
     private struct Key: Equatable {
@@ -96,6 +100,7 @@ struct HomeWallpaper: View {
         }
         guard let target, let data = await client.data(at: target) else { return }
         image = UIImage(data: data)
+        client.cache.saveWallpaper(data, key: cacheKey)
     }
 
     /// Asks Unsplash for the screen's size, like the web's wallpaper cache.

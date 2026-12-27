@@ -32,11 +32,17 @@ struct GitHubWidget: View {
             }
         }
         .frame(width: design.width, height: design.height)
+        .onAppear { seed() }
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
         .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("github", "widget.label") : item.label)
     }
 
     private var loading: Bool { data == nil && failure == nil }
+
+    private func seed() {
+        guard data == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, "data")), let value = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return }
+        data = GitData(value)
+    }
 
     private func poll() async {
         guard let client else {

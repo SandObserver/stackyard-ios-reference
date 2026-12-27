@@ -43,10 +43,12 @@ nonisolated struct AuthStatus: Decodable, Sendable {
 nonisolated final class ServerClient: Sendable {
     let baseURL: URL
     let origin: String
+    let cache: LaunchCache
     private let session: URLSession
 
     init(baseURL: URL) {
         self.baseURL = baseURL
+        cache = LaunchCache(server: baseURL)
         origin = Self.origin(of: baseURL)
         let configuration = URLSessionConfiguration.default
         configuration.httpCookieStorage = .shared
@@ -528,6 +530,7 @@ nonisolated final class ServerClient: Sendable {
                 continue
             }
             try check(data, response)
+            cache.saveWidget(data, LaunchCache.key(id, endpoint, query))
             return data
         }
         throw .server(status: 202, message: String(localized: "The widget's service did not answer in time."))

@@ -63,6 +63,7 @@ struct DownloadsWidget: View {
         .onTapGesture { open() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Fmt.t("widget.label"))
+        .onAppear { seed() }
         .task(id: "\(client?.baseURL.absoluteString ?? "")|\(demoWidgetData)") { await poll() }
         .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? Fmt.t("widget.label") : item.label)
     }
@@ -293,6 +294,11 @@ struct DownloadsWidget: View {
 
     private func open() {
         if let link = data?.link, !link.isEmpty, let url = URL(string: link) { openURL(url) }
+    }
+
+    private func seed() {
+        guard preset == nil, data == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, nil)), let value = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return }
+        if let o = value.objectValue { show(DownloadData(o)) }
     }
 
     private func poll() async {

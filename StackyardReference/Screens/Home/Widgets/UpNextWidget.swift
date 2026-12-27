@@ -23,6 +23,7 @@ struct UpNextWidget: View {
             content(now: timeline.date, design: design)
         }
         .frame(width: design.width, height: design.height)
+        .onAppear { seed() }
         .task(id: client?.baseURL) { await poll() }
         .announcesFailure(failure, loaded: data != nil, name: item.label.isEmpty ? WidgetText.t("upnext", "widget.label") : item.label)
     }
@@ -162,6 +163,11 @@ struct UpNextWidget: View {
         case "album": dark ? hex(0x30D158) : hex(0x248A3D)
         default: Color(.systemBlue)
         }
+    }
+
+    private func seed() {
+        guard data == nil, let raw = client?.cache.widget(LaunchCache.key(item.id, nil)), let value = try? JSONDecoder().decode(JSONValue.self, from: raw) else { return }
+        data = UpNextData(value)
     }
 
     private func poll() async {
