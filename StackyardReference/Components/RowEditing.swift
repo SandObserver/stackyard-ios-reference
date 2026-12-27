@@ -24,7 +24,7 @@ private struct RowEditing: ViewModifier {
                 if let move {
                     RowMoveButtons(move: move)
                 }
-                Button(role: .destructive, action: delete) { Label("Delete", systemImage: "trash") }
+                Button(role: .destructive, action: delete) { Label("Delete", image: "sy-trash") }
             }
             .accessibilityActions {
                 if let up = move?.up { Button("Move Up", action: up) }
@@ -38,9 +38,9 @@ struct RowMoveButtons: View {
     let move: RowMove
 
     var body: some View {
-        Button { move.up?() } label: { Label("Move Up", systemImage: "arrow.up") }
+        Button { move.up?() } label: { Label("Move Up", image: "sy-arrow-up") }
             .disabled(move.up == nil)
-        Button { move.down?() } label: { Label("Move Down", systemImage: "arrow.down") }
+        Button { move.down?() } label: { Label("Move Down", image: "sy-arrow-down") }
             .disabled(move.down == nil)
     }
 }

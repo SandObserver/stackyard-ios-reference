@@ -342,7 +342,7 @@ private struct SearchPill: View {
                     .transition(.opacity)
             } else {
                 Button(action: openSearch) {
-                    Label("Search", systemImage: "magnifyingglass")
+                    Label("Search", image: "sy-search")
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 16)
                         .frame(minHeight: height)

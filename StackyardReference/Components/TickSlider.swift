@@ -24,8 +24,9 @@ struct TickSlider: UIViewRepresentable {
         let color = UIColor.label.resolvedColor(with: traits)
         if context.coordinator.imageColor != color {
             context.coordinator.imageColor = color
-            slider.minimumValueImage = UIImage(systemName: minimumImage)?.withTintColor(color, renderingMode: .alwaysOriginal)
-            slider.maximumValueImage = UIImage(systemName: maximumImage)?.withTintColor(color, renderingMode: .alwaysOriginal)
+            let config = UIImage.SymbolConfiguration(hierarchicalColor: color)
+            slider.minimumValueImage = UIImage(named: minimumImage)?.applyingSymbolConfiguration(config)
+            slider.maximumValueImage = UIImage(named: maximumImage)?.applyingSymbolConfiguration(config)
         }
     }
 

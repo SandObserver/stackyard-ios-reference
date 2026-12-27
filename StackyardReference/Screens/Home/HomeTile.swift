@@ -298,7 +298,7 @@ struct WidgetCard: View {
         case "downloads": DownloadsWidget(item: item)
         default:
             VStack(spacing: 8) {
-                StackyardIcon(ItemIcon.widgetSymbol(item.widgetType), size: 28)
+                StackyardIcon(ItemIcon.widgetSymbol(item.widgetType) ?? "widget", size: 28)
                 Text(item.label.isEmpty ? ItemIcon.widgetTitle(item.widgetType) : item.label)
                     .font(.subheadline.weight(.semibold))
                     .multilineTextAlignment(.center)
@@ -398,7 +398,7 @@ struct TileMenu: View {
 
     var body: some View {
         Button { editing = .edit(item) } label: {
-            Label(editTitle, systemImage: "pencil")
+            Label(editTitle, image: "sy-edit")
         }
         if item.kind == .app && !item.isSystem {
             Button {
@@ -409,18 +409,18 @@ struct TileMenu: View {
                     actions.dockFull = true
                 }
             } label: {
-                Label(item.isDocked ? String(localized: "Remove from Dock") : String(localized: "Add to Dock"), systemImage: item.isDocked ? "pin.slash" : "pin")
+                Label(item.isDocked ? String(localized: "Remove from Dock") : String(localized: "Add to Dock"), image: item.isDocked ? "sy-unpin" : "sy-pin")
             }
         }
         if item.kind == .app {
             Button { actions.moving = item } label: {
-                Label("Move to Folder", systemImage: "folder")
+                Label("Move to Folder", image: "sy-folder")
             }
         }
         if !item.isSystem {
             Section {
                 Button(role: .destructive) { actions.deleting = item } label: {
-                    Label("Delete", systemImage: "trash")
+                    Label("Delete", image: "sy-trash")
                 }
             }
         }

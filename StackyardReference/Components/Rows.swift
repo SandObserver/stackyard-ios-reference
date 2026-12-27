@@ -140,7 +140,7 @@ struct ConnectionTest: View {
             .disabled(testing)
         } footer: {
             if let result {
-                Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                Label(result.message, image: result.ok ? "sy-success" : "sy-warning")
                     .foregroundStyle(result.ok ? Color.success : Color.accessibleRed)
             }
         }

@@ -101,7 +101,7 @@ struct GeneralScreen: View {
                     if let data = try? store.backupData() {
                         ShareLink(
                             item: BackupFile(client: store.client, fallback: data),
-                            preview: SharePreview("stackyard-config.json", image: Image(systemName: "doc"))
+                            preview: SharePreview("stackyard-config.json", image: Image("sy-backup"))
                         ) {
                             Text("Export Backup")
                         }

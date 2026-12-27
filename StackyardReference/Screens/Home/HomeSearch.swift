@@ -116,13 +116,11 @@ struct HomeSearch: View {
                     .foregroundStyle(.primary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if item.kind == .app && !item.isSystem {
-                    Image(systemName: "arrow.up.right")
-                        .font(.footnote.weight(.semibold))
+                    StackyardIcon("external", size: 14)
                         .foregroundStyle(.secondary)
                         .accessibilityHidden(true)
                 } else if item.kind == .folder {
-                    Image(systemName: "chevron.forward")
-                        .font(.footnote.weight(.semibold))
+                    StackyardIcon("forward", size: 14)
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                 }

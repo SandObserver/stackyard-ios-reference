@@ -147,16 +147,16 @@ struct RootView: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("General", systemImage: "gearshape", value: AppTab.general) {
+            Tab("General", image: "sy-general", value: AppTab.general) {
                 GeneralScreen().environment(\.layoutDirection, direction)
             }
-            Tab("Display", systemImage: "sun.max", value: AppTab.display) {
+            Tab("Display", image: "sy-appearance", value: AppTab.display) {
                 DisplayScreen().environment(\.layoutDirection, direction)
             }
-            Tab("Dashboard", systemImage: "square.grid.2x2", value: AppTab.dashboard) {
+            Tab("Dashboard", image: "sy-dashboard", value: AppTab.dashboard) {
                 DashboardScreen().environment(\.layoutDirection, direction)
             }
-            Tab("About", systemImage: "info.circle", value: AppTab.about) {
+            Tab("About", image: "sy-info", value: AppTab.about) {
                 AboutScreen().environment(\.layoutDirection, direction)
             }
         }
@@ -211,7 +211,7 @@ private struct ServerProblem: View {
         if store.isServer, store.config.items.isEmpty {
             if let error = store.lastError {
                 ContentUnavailableView {
-                    Label("Can't Load Dashboard", systemImage: "exclamationmark.triangle")
+                    Label("Can't Load Dashboard", image: "sy-warning")
                 } description: {
                     Text(error.message)
                 } actions: {

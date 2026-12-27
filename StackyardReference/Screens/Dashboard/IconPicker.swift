@@ -44,26 +44,26 @@ struct IconPicker: View {
                         Button {
                             importing = true
                         } label: {
-                            Label("Upload Icon…", systemImage: "photo.badge.plus")
+                            Label("Upload Icon…", image: "sy-photo")
                         }
                         .disabled(!store.isServer)
                         if !typed.isEmpty {
                             Button {
                                 choose(typed)
                             } label: {
-                                Label("Use “\(typed)”", systemImage: "link")
+                                Label("Use “\(typed)”", image: "sy-link")
                             }
                         }
                         Button {
                             choose(nil)
                         } label: {
-                            Label("Use First Letter", systemImage: "textformat")
+                            Label("Use First Letter", image: "sy-letter")
                         }
                     } label: {
                         if uploading {
                             ProgressView().accessibilityLabel("Uploading")
                         } else {
-                            Label("More", systemImage: "ellipsis")
+                            Label("More", image: "sy-more")
                         }
                     }
                 }
@@ -90,9 +90,8 @@ struct IconPicker: View {
                 ItemIcon(item: preview(hit.ref), fixedSide: 56)
                     .overlay(alignment: .bottomTrailing) {
                         if selected {
-                            Image(systemName: "checkmark.circle.fill")
-                                .symbolRenderingMode(.multicolor)
-                                .font(.title3)
+                            StackyardIcon("success", size: 22)
+                                .foregroundStyle(.tint)
                                 .background(Circle().fill(Color(.systemBackground)))
                                 .offset(x: 6, y: 6)
                         }
@@ -116,19 +115,19 @@ struct IconPicker: View {
             EmptyView()
         } else if !store.isServer {
             ContentUnavailableView {
-                Label("Icon Search Needs a Server", systemImage: "magnifyingglass")
+                Label("Icon Search Needs a Server", image: "sy-search")
             } description: {
                 Text("Connect to Stackyard to search its icon catalogues. You can still use a name or URL.")
             } actions: {
                 if !typed.isEmpty { Button("Use “\(typed)”") { choose(typed) } }
             }
         } else if let failure {
-            ContentUnavailableView("No Results", systemImage: "exclamationmark.triangle", description: Text(failure))
+            ContentUnavailableView("No Results", image: "sy-warning", description: Text(failure))
         } else if searching {
             ProgressView(String(localized: "Searching…"))
         } else if !typed.isEmpty {
             ContentUnavailableView {
-                Label(looksLikeAddress ? String(localized: "Use This Address?") : String(localized: "No Icon Found"), systemImage: looksLikeAddress ? "link" : "magnifyingglass")
+                Label(looksLikeAddress ? String(localized: "Use This Address?") : String(localized: "No Icon Found"), image: looksLikeAddress ? "sy-link" : "sy-search")
             } description: {
                 Text(looksLikeAddress
                      ? String(localized: "Stackyard loads the icon from this address.")

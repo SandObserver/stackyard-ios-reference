@@ -33,7 +33,7 @@ struct DashboardScreen: View {
                     let results = config.matching(query, filter: filter)
                     if results.isEmpty {
                         ContentUnavailableView {
-                            Label("No Matches", systemImage: "magnifyingglass")
+                            Label("No Matches", image: "sy-search")
                         } actions: {
                             Button("Clear Filter") {
                                 query = ""
@@ -131,13 +131,13 @@ struct AddMenu: View {
 
     var body: some View {
         Menu {
-            Button { editing = .new(.app, folderID: folderID) } label: { Label("App", systemImage: "app") }
+            Button { editing = .new(.app, folderID: folderID) } label: { Label("App", image: "sy-app") }
             if folderID == nil {
-                Button { editing = .new(.widget, folderID: nil) } label: { Label("Widget", systemImage: "widget.small") }
-                Button { editing = .new(.folder, folderID: nil) } label: { Label("Folder", systemImage: "folder") }
+                Button { editing = .new(.widget, folderID: nil) } label: { Label("Widget", image: "sy-widget") }
+                Button { editing = .new(.folder, folderID: nil) } label: { Label("Folder", image: "sy-folder") }
             }
         } label: {
-            Label("Add New", systemImage: "plus")
+            Label("Add New", image: "sy-plus")
         }
     }
 }
@@ -172,11 +172,11 @@ struct ItemRow: View {
         .deleteDisabled(item.isSystem)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if !item.isSystem {
-                Button { actions.deleting = item } label: { Label("Delete", systemImage: "trash") }
+                Button { actions.deleting = item } label: { Label("Delete", image: "sy-trash") }
                     .tint(Color.swipeRed)
             }
             if item.kind == .app {
-                Button { actions.moving = item } label: { Label("Move", systemImage: "folder") }
+                Button { actions.moving = item } label: { Label("Move", image: "sy-folder") }
                     .tint(Color.swipeIndigo)
             }
         }
@@ -185,7 +185,7 @@ struct ItemRow: View {
                 Button {
                     toggleDock()
                 } label: {
-                    Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), systemImage: item.isDocked ? "pin.slash" : "pin")
+                    Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), image: item.isDocked ? "sy-unpin" : "sy-pin")
                 }
                 .tint(Color.swipeOrange)
             }
@@ -203,14 +203,14 @@ struct ItemRow: View {
         }
         if item.kind == .app, !item.isSystem {
             Button { toggleDock() } label: {
-                Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), systemImage: item.isDocked ? "pin.slash" : "pin")
+                Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), image: item.isDocked ? "sy-unpin" : "sy-pin")
             }
         }
         if item.kind == .app {
-            Button { actions.moving = item } label: { Label("Move to Folder", systemImage: "folder") }
+            Button { actions.moving = item } label: { Label("Move to Folder", image: "sy-folder") }
         }
         if !item.isSystem {
-            Button(role: .destructive) { actions.deleting = item } label: { Label("Delete", systemImage: "trash") }
+            Button(role: .destructive) { actions.deleting = item } label: { Label("Delete", image: "sy-trash") }
         }
     }
 
@@ -308,7 +308,7 @@ struct EmptyDashboard: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Your Dashboard Is Empty", systemImage: "square.grid.2x2")
+            Label("Your Dashboard Is Empty", image: "sy-dashboard")
         } description: {
             Text("Add your apps, folders and widgets.")
         } actions: {

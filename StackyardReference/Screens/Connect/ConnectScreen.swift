@@ -71,7 +71,7 @@ struct ConnectScreen: View {
 
                 Section {
                     Link(destination: URL(string: "https://stackyard.sandobserver.com/docs/")!) {
-                        Label("What Is Stackyard?", systemImage: "questionmark.circle")
+                        Label("What Is Stackyard?", image: "sy-help")
                     }
                 } footer: {
                     Text("Stackyard is a dashboard you run on your own server. The docs show how to install it.").foregroundStyle(Color.accessibleSecondary)
@@ -114,7 +114,7 @@ struct ConnectScreen: View {
 private struct ConnectHeader: View {
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "square.grid.2x2")
+            Image("sy-dashboard")
                 .resizable()
                 .scaledToFit()
                 .frame(width: 56, height: 56)

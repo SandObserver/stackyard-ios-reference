@@ -127,14 +127,14 @@ struct AllowedAddressesScreen: View {
                     Button {
                         add(currentHost)
                     } label: {
-                        Label("Add \(currentHost)", systemImage: "plus")
+                        Label("Add \(currentHost)", image: "sy-plus")
                     }
                 }
                 Button {
                     newAddress = ""
                     adding = true
                 } label: {
-                    Label("Add Address", systemImage: "plus")
+                    Label("Add Address", image: "sy-plus")
                 }
                 .disabled(hosts.count >= HostNames.max)
             } footer: {
@@ -248,10 +248,10 @@ struct PasswordSheet: View {
                         .textContentType(.newPassword)
                 } footer: {
                     if mismatch {
-                        Label("The passwords do not match.", systemImage: "exclamationmark.triangle")
+                        Label("The passwords do not match.", image: "sy-warning")
                             .foregroundStyle(Color.accessibleRed)
                     } else if let error {
-                        Label(error, systemImage: "exclamationmark.triangle")
+                        Label(error, image: "sy-warning")
                             .foregroundStyle(Color.accessibleRed)
                     } else {
                         Text("Use at least \(Self.minimum) characters.").foregroundStyle(Color.accessibleSecondary)

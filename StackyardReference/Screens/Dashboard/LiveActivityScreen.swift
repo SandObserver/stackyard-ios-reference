@@ -30,7 +30,7 @@ struct LiveActivityScreen: View {
                     Text("API URL")
                 } footer: {
                     if activity.urlHasLogin {
-                        Label("Enter the username and password under Authentication. A login in the URL is not sent.", systemImage: "exclamationmark.triangle").foregroundStyle(Color.accessibleSecondary)
+                        Label("Enter the username and password under Authentication. A login in the URL is not sent.", image: "sy-warning").foregroundStyle(Color.accessibleSecondary)
                     }
                 }
 
@@ -45,7 +45,7 @@ struct LiveActivityScreen: View {
                     .disabled(fetching || activity.url.trimmingCharacters(in: .whitespaces).isEmpty)
                 } footer: {
                     if let status {
-                        Label(status.text, systemImage: status.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        Label(status.text, image: status.ok ? "sy-success" : "sy-warning")
                             .foregroundStyle(status.ok ? Color.success : Color.accessibleRed)
                     }
                 }
@@ -119,7 +119,7 @@ struct LiveActivityScreen: View {
             Button {
                 addLabel()
             } label: {
-                Label("Add Label", systemImage: "plus")
+                Label("Add Label", image: "sy-plus")
             }
             .disabled(nextPath == nil || activity.labels.count >= LiveActivity.maxLabels)
         } header: {
@@ -255,7 +255,7 @@ private struct KeyValueSection: View {
             Button {
                 rows.append(LiveActivity.Row())
             } label: {
-                Label(addTitle, systemImage: "plus")
+                Label(addTitle, image: "sy-plus")
             }
         } header: {
             Text(title)

@@ -36,6 +36,7 @@ struct ItemIcon: View {
                 } else {
                     glyph
                         .font(.system(size: side * 0.5, weight: .semibold))
+                        .symbolRenderingMode(.monochrome)
                         .foregroundStyle(clear ? .white : foreground)
                 }
             }
@@ -73,10 +74,14 @@ struct ItemIcon: View {
         case .folder:
             if inList { listSymbol("folder") } else { tileIcon("folder") }
         case .widget:
-            if inList { listSymbol("widget.small") } else { tileIcon(Self.widgetSymbol(item.widgetType)) }
+            if inList { listSymbol(Self.widgetSymbol(item.widgetType) ?? item.widgetSize.rawValue) }
+            else { tileIcon(Self.widgetSymbol(item.widgetType) ?? "widget") }
         case .app:
             if item.isSystem {
-                if inList { listSymbol("gearshape") } else { tileIcon("general") }
+                Image(clear || colorScheme == .dark ? "settings-on-dark" : "settings-on-light")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: side * (inList ? 0.75 : 0.78), height: side * (inList ? 0.75 : 0.78))
             } else {
                 Text(item.label.prefix(1).uppercased())
             }
@@ -91,9 +96,10 @@ struct ItemIcon: View {
     }
 
     private func listSymbol(_ name: String) -> some View {
-        Image(systemName: name)
-            .symbolVariant(.fill)
-            .font(.system(size: side * 0.5, weight: .medium))
+        Image("sy-\(name)")
+            .resizable()
+            .scaledToFit()
+            .frame(width: side * 0.6, height: side * 0.6)
     }
 
     /// The tile's fill as a hex value, for the named styles and palette colours.
@@ -107,7 +113,8 @@ struct ItemIcon: View {
     }
 
     private var background: Color {
-        if item.kind != .app || item.isSystem { return Color(.systemGray) }
+        if item.isSystem { return Color(hex: colorScheme == .dark ? "#1C1C1E" : "#F2F2F7") ?? Color(.systemGray) }
+        if item.kind != .app { return Color(.systemGray) }
         if item.color == "clear" { return Color(.systemGray).opacity(0.36) }
         if let name = item.color, let system = Palette.systemColor(name) { return Color(uiColor: system) }
         return fillHex.flatMap { Color(hex: $0) } ?? Color(.systemGray5)
@@ -126,14 +133,14 @@ struct ItemIcon: View {
             : UIColor(red: 0, green: 0x56 / 255, blue: 0xB3 / 255, alpha: 1)
     })
 
-    static func widgetSymbol(_ type: String?) -> String {
+    static func widgetSymbol(_ type: String?) -> String? {
         switch type {
         case "system-summary": "system"
         case "dashboard-switch": "switcher"
         case "disk-health": "disk"
         case "backup", "books", "clock", "connections", "dns", "downloads", "github", "nowplaying", "upnext", "weather":
-            type ?? "widget"
-        default: "widget"
+            type
+        default: nil
         }
     }
 

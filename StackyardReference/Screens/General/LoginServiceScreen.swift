@@ -28,12 +28,12 @@ struct LoginServiceScreen: View {
         }
         .overlay {
             if !store.isServer {
-                ContentUnavailableView("Needs a Server", systemImage: "person.badge.key",
+                ContentUnavailableView("Needs a Server", image: "sy-err-key",
                                        description: Text("Connect to Stackyard to set up a login service."))
             } else if saved == nil, problem == nil {
                 ProgressView()
             } else if saved == nil, let problem {
-                ContentUnavailableView("Not Loaded", systemImage: "exclamationmark.triangle", description: Text(problem))
+                ContentUnavailableView("Not Loaded", image: "sy-warning", description: Text(problem))
             }
         }
         .navigationTitle("Login Service")
@@ -92,7 +92,7 @@ struct LoginServiceScreen: View {
             if secureCallback {
                 Text("Add a sign-in button for a service such as Authentik, Authelia, Keycloak or Pocket ID. Your password keeps working.").foregroundStyle(Color.accessibleSecondary)
             } else {
-                Label("The callback address must use HTTPS. Open Stackyard on its HTTPS address to set up a login service.", systemImage: "exclamationmark.triangle").foregroundStyle(Color.accessibleSecondary)
+                Label("The callback address must use HTTPS. Open Stackyard on its HTTPS address to set up a login service.", image: "sy-warning").foregroundStyle(Color.accessibleSecondary)
             }
         }
     }
@@ -107,7 +107,7 @@ struct LoginServiceScreen: View {
             Text("Service")
         } footer: {
             if let problem {
-                Label(problem, systemImage: "exclamationmark.triangle.fill")
+                Label(problem, image: "sy-warning")
                     .foregroundStyle(Color.accessibleRed)
             }
         }
@@ -116,11 +116,11 @@ struct LoginServiceScreen: View {
             ForEach(saved.accounts) { account in
                 Text(verbatim: account.label)
                     .swipeActions {
-                        Button { removingAccount = account } label: { Label("Remove", systemImage: "trash") }
+                        Button { removingAccount = account } label: { Label("Remove", image: "sy-trash") }
                             .tint(Color.swipeRed)
                     }
                     .contextMenu {
-                        Button(role: .destructive) { removingAccount = account } label: { Label("Remove", systemImage: "trash") }
+                        Button(role: .destructive) { removingAccount = account } label: { Label("Remove", image: "sy-trash") }
                     }
             }
             Button(saved.accounts.isEmpty ? String(localized: "Connect an Account…") : String(localized: "Connect Another Account…")) {
@@ -193,7 +193,7 @@ private struct CallbackRow: View {
             Button {
                 copy()
             } label: {
-                Image(systemName: "doc.on.doc")
+                StackyardIcon("copy", size: 22)
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.borderless)
@@ -202,7 +202,7 @@ private struct CallbackRow: View {
         .contentShape(Rectangle())
         .contextMenu {
             Button(action: copy) {
-                Label("Copy", systemImage: "doc.on.doc")
+                Label("Copy", image: "sy-copy")
             }
         }
         .sensoryFeedback(.success, trigger: copied)
@@ -321,7 +321,7 @@ private struct LoginServiceSetup: View {
             if let problem {
                 Section {
                 } footer: {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    Label(problem, image: "sy-warning")
                         .foregroundStyle(Color.accessibleRed)
                 }
             }
@@ -355,7 +355,7 @@ private struct LoginServiceSetup: View {
             Section {
                 ForEach(saved.accounts) { account in
                     Label { Text(verbatim: account.label) } icon: {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.success)
+                        StackyardIcon("success").foregroundStyle(Color.success)
                     }
                 }
                 Button(saved.accounts.isEmpty ? String(localized: "Connect an Account…") : String(localized: "Connect Another Account…")) { connecting = true }
@@ -365,7 +365,7 @@ private struct LoginServiceSetup: View {
             if let problem {
                 Section {
                 } footer: {
-                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                    Label(problem, image: "sy-warning")
                         .foregroundStyle(Color.accessibleRed)
                 }
             }

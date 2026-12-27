@@ -201,7 +201,7 @@ private struct GroupSections: View {
                     list.append(.object(tracked ? ["savedRow": .null] : [:]))
                     values[field.key] = .array(list)
                 } label: {
-                    Label("Add \(field.title)", systemImage: "plus")
+                    Label("Add \(field.title)", image: "sy-plus")
                 }
             } footer: {
                 TipFooter(tips: rowTips)
@@ -434,7 +434,7 @@ private struct MultiSelectScreen: View {
                     Text(option.title).foregroundStyle(.primary)
                     Spacer()
                     if on {
-                        Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                        StackyardIcon("check", size: 17).foregroundStyle(.tint)
                     }
                 }
             }
@@ -474,9 +474,9 @@ private struct OptionsScreen: View {
         }
         .overlay {
             if !store.isServer {
-                ContentUnavailableView("Needs a Server", systemImage: "network", description: Text("Connect to Stackyard to load these options."))
+                ContentUnavailableView("Needs a Server", image: "sy-err-offline", description: Text("Connect to Stackyard to load these options."))
             } else if let problem {
-                ContentUnavailableView("Not Loaded", systemImage: "exclamationmark.triangle", description: Text(problem))
+                ContentUnavailableView("Not Loaded", image: "sy-warning", description: Text(problem))
             } else if loading, options.isEmpty {
                 ProgressView()
             } else if options.isEmpty, query != nil, !text.isEmpty {
@@ -501,7 +501,7 @@ private struct OptionsScreen: View {
                 }
                 Spacer()
                 if key == current {
-                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(.tint)
+                    StackyardIcon("check", size: 17).foregroundStyle(.tint)
                 }
             }
         }

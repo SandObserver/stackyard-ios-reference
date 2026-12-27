@@ -16,9 +16,9 @@ struct AboutScreen: View {
     @State private var versionInfo: ServerClient.VersionInfo?
 
     private let links = [
-        LinkRow(title: String(localized: "Documentation"), icon: "book", url: URL(string: "https://stackyard.sandobserver.com/docs/")!),
-        LinkRow(title: String(localized: "Report an Issue"), icon: "ladybug", url: URL(string: "https://github.com/SandObserver/stackyard/issues")!),
-        LinkRow(title: String(localized: "Source Code"), icon: "chevron.left.forwardslash.chevron.right", url: URL(string: "https://github.com/SandObserver/stackyard/tree/main")!),
+        LinkRow(title: String(localized: "Documentation"), icon: "docs", url: URL(string: "https://stackyard.sandobserver.com/docs/")!),
+        LinkRow(title: String(localized: "Report an Issue"), icon: "bug", url: URL(string: "https://github.com/SandObserver/stackyard/issues")!),
+        LinkRow(title: String(localized: "Source Code"), icon: "github", url: URL(string: "https://github.com/SandObserver/stackyard/tree/main")!),
         LinkRow(title: String(localized: "Support"), icon: "heart", url: URL(string: "https://stackyard.sandobserver.com/docs/support/")!),
     ]
 
@@ -35,10 +35,9 @@ struct AboutScreen: View {
                         if versionInfo?.updateAvailable == true, let latest = versionInfo?.latest {
                             Link(destination: URL(string: "https://github.com/SandObserver/stackyard/releases/latest")!) {
                                 HStack {
-                                    Label(String(localized: "Update to v\(latest.replacing(/^v/, with: ""))"), systemImage: "arrow.down.circle")
+                                    Label(String(localized: "Update to v\(latest.replacing(/^v/, with: ""))"), image: "sy-up")
                                     Spacer()
-                                    Image(systemName: "arrow.up.right")
-                                        .font(.footnote.weight(.semibold))
+                                    StackyardIcon("external", size: 14)
                                         .foregroundStyle(.secondary)
                                         .accessibilityHidden(true)
                                 }
@@ -62,11 +61,10 @@ struct AboutScreen: View {
                     ForEach(links) { link in
                         Link(destination: link.url) {
                             HStack {
-                                Label { Text(link.title) } icon: { Image(systemName: link.icon) }
+                                Label { Text(link.title) } icon: { Image("sy-\(link.icon)") }
                                     .foregroundStyle(.primary)
                                 Spacer()
-                                Image(systemName: "arrow.up.right")
-                                    .font(.footnote.weight(.semibold))
+                                StackyardIcon("external", size: 14)
                                     .foregroundStyle(.secondary)
                                     .accessibilityHidden(true)
                             }
