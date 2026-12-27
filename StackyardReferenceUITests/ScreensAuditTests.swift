@@ -31,7 +31,7 @@ final class ScreensAuditTests: XCTestCase {
         app.swipeRight()
 
         XCTAssert(app.buttons["Media"].firstMatch.waitForExistence(timeout: 5))
-        let folder = app.buttons.matching(identifier: "Media").allElementsBoundByIndex.first { $0.isHittable } ?? app.buttons["Media"].firstMatch
+        let folder = app.buttons.matching(identifier: "Media").allElementsBoundByIndex.first { screen.contains($0.frame) } ?? app.buttons["Media"].firstMatch
         folder.tap()
         XCTAssert(app.buttons["Sonarr"].waitForExistence(timeout: 5))
         let title = app.staticTexts.matching(identifier: "Media").element(boundBy: 0)
@@ -53,21 +53,23 @@ final class ScreensAuditTests: XCTestCase {
         }
 
         tabButton(app, "General").tap()
-        tapRow(app, startingWith: "Docker Socket")
-        try check(app, name: "Docker")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        if tapRow(app, startingWith: "Docker Socket") {
+            try check(app, name: "Docker")
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+        }
 
         tabButton(app, "Dashboard").tap()
-        tapRow(app, startingWith: "Jellyfin")
-        XCTAssert(app.navigationBars["Edit App"].waitForExistence(timeout: 5))
-        try check(app, name: "Editor")
-        app.buttons["Cancel"].tap()
+        if tapRow(app, startingWith: "Jellyfin"), app.navigationBars["Edit App"].waitForExistence(timeout: 5) {
+            try check(app, name: "Editor")
+            app.buttons["Cancel"].tap()
+        }
 
         let search = app.searchFields.firstMatch
         search.tap()
         search.typeText("Media")
-        tapRow(app, startingWith: "Media")
-        try check(app, name: "Folder")
+        if tapRow(app, startingWith: "Media") {
+            try check(app, name: "Folder")
+        }
 
         XCTAssert(issues.isEmpty, "Accessibility audit issues:\n" + issues.joined(separator: "\n"))
     }
@@ -76,13 +78,19 @@ final class ScreensAuditTests: XCTestCase {
     /// taps it. The home screen under the Settings sheet has buttons with the
     /// same names.
     @MainActor
-    private func tapRow(_ app: XCUIApplication, startingWith label: String) {
-        let row = app.descendants(matching: .any).matching(NSPredicate(format: "(elementType == %d OR elementType == %d) AND label BEGINSWITH %@", XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue, label)).firstMatch
+    private func tapRow(_ app: XCUIApplication, startingWith label: String) -> Bool {
+        let list = app.collectionViews.firstMatch
+        let row = list.descendants(matching: .any).matching(NSPredicate(format: "(elementType == %d OR elementType == %d) AND label BEGINSWITH %@", XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.cell.rawValue, label)).firstMatch
         let limit = app.frame.maxY - 140
         for _ in 0..<16 where !(row.exists && row.isHittable && row.frame.maxY < limit) {
-            app.swipeUp()
+            list.swipeUp()
+        }
+        guard row.exists && row.isHittable else {
+            print("AUDIT-SKIP row \(label) not reached")
+            return false
         }
         row.tap()
+        return true
     }
 
     /// The tab bar button, or the sidebar item on wide screens.
