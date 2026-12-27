@@ -16,6 +16,11 @@ final class ScreensAuditTests: XCTestCase {
             XCUIDevice.shared.orientation = .landscapeLeft
         }
 
+        let demo = app.buttons["Try the Demo"]
+        if demo.waitForExistence(timeout: 10) {
+            try check(app, name: "Connect")
+            demo.tap()
+        }
         XCTAssert(app.buttons["Settings"].waitForExistence(timeout: 10))
         try check(app, name: "Home")
         let screen = app.windows.firstMatch.frame
