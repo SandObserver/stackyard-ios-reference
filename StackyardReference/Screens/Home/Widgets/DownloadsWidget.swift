@@ -325,7 +325,7 @@ struct DownloadsWidget: View {
                     failure = WidgetFailure(error)
                 }
             }
-            try? await Task.sleep(for: .seconds(15))
+            await PowerState.poll(.seconds(15))
         }
     }
 

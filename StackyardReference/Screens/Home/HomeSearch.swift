@@ -47,6 +47,7 @@ struct HomeSearch: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { close() }
+                        .keyboardShortcut(.cancelAction)
                         .tint(Color(uiColor: .label))
                 }
             }

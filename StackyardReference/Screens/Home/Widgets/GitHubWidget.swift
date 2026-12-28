@@ -69,7 +69,7 @@ struct GitHubWidget: View {
                     failure = WidgetFailure(error)
                 }
             }
-            try? await Task.sleep(for: .seconds(contributions ? 300 : 60))
+            await PowerState.poll(.seconds(contributions ? 300 : 60))
         }
     }
 }

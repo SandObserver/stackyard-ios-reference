@@ -307,7 +307,7 @@ private struct VPNView: View {
                     data = VPNData(failure: WidgetFailure(error))
                 }
             }
-            try? await Task.sleep(for: .seconds(30))
+            await PowerState.poll(.seconds(30))
         }
     }
 }
@@ -813,7 +813,7 @@ private struct ConnectionsMapView: View {
                 fails += 1
                 if !everOk || fails >= 2 { failure = WidgetFailure(error) }
             }
-            try? await Task.sleep(for: .seconds(60))
+            await PowerState.poll(.seconds(60))
         }
     }
 }

@@ -151,7 +151,7 @@ struct BackupWidget: View {
                     failure = WidgetFailure(error)
                 }
             }
-            try? await Task.sleep(for: .seconds(running ? 5 : pollSeconds))
+            await PowerState.poll(.seconds(running ? 5 : pollSeconds))
         }
     }
 }
@@ -553,8 +553,8 @@ private struct SyncIcon: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { timeline in
-            let turn = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4 * 360
+        TimelineView(.animation(paused: reduceMotion || PowerState.shared.lowPower)) { timeline in
+            let turn = reduceMotion || PowerState.shared.lowPower ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4 * 360
             Canvas { context, size in
                 let k = size.width / 16
                 var p = Path()

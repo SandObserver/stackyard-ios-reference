@@ -186,7 +186,7 @@ struct UpNextWidget: View {
             } catch {
                 failure = WidgetFailure(error)
             }
-            try? await Task.sleep(for: .seconds(900))
+            await PowerState.poll(.seconds(900))
         }
     }
 }

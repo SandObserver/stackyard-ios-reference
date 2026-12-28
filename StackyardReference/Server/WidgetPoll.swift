@@ -55,7 +55,7 @@ private struct WidgetPoll<T: Decodable & Sendable>: ViewModifier {
                     } catch {
                         failure = WidgetFailure(kind: "upstream")
                     }
-                    try? await Task.sleep(for: interval)
+                    await PowerState.poll(interval)
                 }
             }
     }

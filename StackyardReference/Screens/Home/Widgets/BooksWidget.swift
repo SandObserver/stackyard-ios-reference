@@ -426,7 +426,7 @@ struct BooksWidget: View {
             } catch {
                 failure = WidgetFailure(error)
             }
-            try? await Task.sleep(for: .seconds(300))
+            await PowerState.poll(.seconds(300))
         }
     }
 }

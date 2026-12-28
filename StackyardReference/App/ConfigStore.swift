@@ -423,9 +423,10 @@ final class ConfigStore {
             return true
         }
         while !Task.isCancelled, let client {
-            if due("config", 15) { await refresh() }
-            if due("badges", 20) { await loadBadges(client) }
-            if due("health", 30) { await loadHealth(client) }
+            let slow: Double = ProcessInfo.processInfo.isLowPowerModeEnabled ? 2 : 1
+            if due("config", 15 * slow) { await refresh() }
+            if due("badges", 20 * slow) { await loadBadges(client) }
+            if due("health", 30 * slow) { await loadHealth(client) }
             try? await Task.sleep(for: .seconds(5))
         }
     }

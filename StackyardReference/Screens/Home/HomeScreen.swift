@@ -10,7 +10,8 @@ extension EnvironmentValues {
 /// wallpaper, a page indicator and the Dock.
 struct HomeScreen: View {
     @Environment(ConfigStore.self) private var store
-    @State private var page: Int? = 0
+    @State private var page: Int?
+    @SceneStorage("home.page") private var savedPage = 0
     @State private var swiping = false
     @State private var openFolder: Item?
     @State private var folderShown = false
@@ -198,6 +199,7 @@ struct HomeScreen: View {
         )
         let dock = DockGeometry(metrics: metrics, screenWidth: size.width, iconSize: grid.iconSize, count: config.dockItems.count)
         return ZStack(alignment: .top) {
+            keyboardShortcuts(pageCount: grid.pages.count)
             pages(grid, config: config)
                 .frame(height: grid.height)
                 .padding(.top, insets.top)
@@ -230,6 +232,36 @@ struct HomeScreen: View {
         .frame(width: size.width, height: size.height)
     }
 
+    private func keyboardShortcuts(pageCount: Int) -> some View {
+        let idle = openFolder == nil && !searching
+        return Group {
+            Button("Search") { openSearch() }
+                .keyboardShortcut("f", modifiers: .command)
+            Button("Settings") { openSettings() }
+                .keyboardShortcut(",", modifiers: .command)
+            Button("Previous Page") { turnPage(-1, count: pageCount) }
+                .keyboardShortcut(.leftArrow, modifiers: .command)
+            Button("Next Page") { turnPage(1, count: pageCount) }
+                .keyboardShortcut(.rightArrow, modifiers: .command)
+        }
+        .disabled(!idle)
+        .overlay {
+            if openFolder != nil {
+                Button("Close Folder") { setFolder(nil) }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .opacity(0)
+        .frame(width: 0, height: 0)
+        .accessibilityHidden(true)
+    }
+
+    private func turnPage(_ step: Int, count: Int) {
+        let target = (page ?? 0) + step
+        guard target >= 0, target < count else { return }
+        withAnimation(reduceMotion ? nil : .smooth) { page = target }
+    }
+
     private func pages(_ grid: HomeGrid, config: StackyardConfig) -> some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
@@ -252,6 +284,10 @@ struct HomeScreen: View {
         .scrollTargetBehavior(.paging)
         .scrollIndicators(.hidden)
         .scrollPosition(id: $page)
+        .onAppear {
+            if page == nil { page = min(max(0, savedPage), max(0, grid.pages.count - 1)) }
+        }
+        .onChange(of: page) { _, new in if let new { savedPage = new } }
         .onScrollPhaseChange { _, phase in swiping = phase.isScrolling }
         .scrollClipDisabled()
     }
@@ -416,6 +452,9 @@ private struct SearchPill: View {
             if !Task.isCancelled { paging = false }
         }
         .modifier(SearchPillAccessibility(count: count, current: current, page: $page, focusRequest: focusRequest, openSearch: openSearch))
+        .accessibilityShowsLargeContentViewer {
+            Label("Search", image: "sy-search")
+        }
     }
 }
 

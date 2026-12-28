@@ -179,6 +179,7 @@ struct LoginServiceScreen: View {
 private struct CallbackRow: View {
     let callback: String
     @State private var copied = 0
+    @State private var showsCheck = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -193,7 +194,8 @@ private struct CallbackRow: View {
             Button {
                 copy()
             } label: {
-                StackyardIcon("copy", size: 22)
+                StackyardIcon(showsCheck ? "check" : "copy", size: 22)
+                    .contentTransition(.symbolEffect(.replace))
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.borderless)
@@ -206,6 +208,13 @@ private struct CallbackRow: View {
             }
         }
         .sensoryFeedback(.success, trigger: copied)
+        .task(id: copied) {
+            guard copied > 0 else { return }
+            showsCheck = true
+            AccessibilityNotification.Announcement(String(localized: "Copied")).post()
+            try? await Task.sleep(for: .seconds(1.5))
+            if !Task.isCancelled { showsCheck = false }
+        }
     }
 
     private func copy() {
@@ -226,6 +235,7 @@ private struct LoginServiceSetup: View {
     @Environment(\.dismiss) private var dismiss
     @State private var saved: ServerClient.LoginService
     @State private var path: [Step] = []
+    @FocusState private var field: Int?
     @State private var issuer: String
     @State private var clientID: String
     @State private var clientSecret = ""
@@ -291,17 +301,19 @@ private struct LoginServiceSetup: View {
                 title: "Issuer URL",
                 text: $issuer,
                 prompt: "https://auth.example.com",
-                footer: issuerFooter
+                footer: issuerFooter,
+                chain: FieldChain(focus: $field, index: 0, next: 1)
             )
             Section {
-                FieldRow(title: String(localized: "Client ID"), text: $clientID)
+                FieldRow(title: String(localized: "Client ID"), text: $clientID, chain: FieldChain(focus: $field, index: 1, next: 2))
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                 FieldRow(
                     title: String(localized: "Client Secret"),
                     text: $clientSecret,
                     prompt: saved.configured ? String(localized: "Configured") : String(localized: "Required"),
-                    secure: true
+                    secure: true,
+                    chain: FieldChain(focus: $field, index: 2, next: needsPassword ? 3 : nil)
                 )
             } footer: {
                 if saved.configured {
@@ -314,6 +326,7 @@ private struct LoginServiceSetup: View {
                 Section {
                     SecureField("Current Password", text: $password)
                         .textContentType(.password)
+                        .chained(FieldChain(focus: $field, index: 3, next: nil))
                 } footer: {
                     Text("Changing the login service needs your current password.").foregroundStyle(Color.accessibleSecondary)
                 }

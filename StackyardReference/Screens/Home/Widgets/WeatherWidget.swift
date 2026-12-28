@@ -220,7 +220,7 @@ extension WeatherWidget {
     /// off screen. Reduce Motion holds each part in its still pose.
     private var art: some View {
         let scene = WeatherScene(mapped.0, day: isDay)
-        let still = reduceMotion || !scene.animates
+        let still = reduceMotion || PowerState.shared.lowPower || !scene.animates
         return TimelineView(.animation(minimumInterval: 1.0 / 20, paused: still || !onScreen)) { timeline in
             Canvas { context, _ in
                 scene.draw(in: &context, time: still ? nil : timeline.date.timeIntervalSinceReferenceDate)

@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 
 @main
@@ -46,6 +47,7 @@ struct AppShell: View {
         Group {
             if store.source == nil {
                 ConnectScreen()
+                    .scrollDismissesKeyboard(.interactively)
                     .tint(Color.accent)
                     .toggleStyle(.greenSwitch)
             } else {
@@ -82,6 +84,24 @@ struct AppShell: View {
                 await store.pollLive()
             }
             .onChange(of: store.config) { store.scheduleSave() }
+            .task(id: SpotlightKey(entries: store.isServer ? SpotlightIndex.entries(store.config.items) : [], loader: store.iconLoader.map(ObjectIdentifier.init))) {
+                guard store.isServer else {
+                    SpotlightIndex.clear()
+                    TileEntity.clear()
+                    return
+                }
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled else { return }
+                let entries = SpotlightIndex.entries(store.config.items)
+                TileEntity.save(entries)
+                await SpotlightIndex.update(entries, icons: store.iconLoader)
+            }
+            .onContinueUserActivity(CSSearchableItemActionType) { activity in
+                guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                      let href = store.config.items.first(where: { $0.id == id })?.href,
+                      let url = URL(string: href) else { return }
+                UIApplication.shared.open(url)
+            }
             .onAppear { ShakeToUndo.undoManager = store.undoManager }
             .saveNoticeAlert()
             .onChange(of: store.source) { _, source in
@@ -187,6 +207,7 @@ struct RootView: View {
                 AboutScreen().environment(\.layoutDirection, direction)
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .sidebarOnWideScreens()
         .tint(Color.accent)
         .toggleStyle(.greenSwitch)
@@ -226,10 +247,16 @@ private struct SettingsCloseButton: ViewModifier {
         content.toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(role: .close) { close() }
+                    .keyboardShortcut(.cancelAction)
                     .tint(Color(uiColor: .label))
             }
         }
     }
+}
+
+private struct SpotlightKey: Equatable {
+    let entries: [SpotlightIndex.Entry]
+    let loader: ObjectIdentifier?
 }
 
 /// Shown over an empty home screen when the server can't be loaded.
@@ -239,20 +266,34 @@ private struct ServerProblem: View {
     var body: some View {
         if store.isServer, store.config.items.isEmpty {
             if let error = store.lastError {
+                let offline = !NetworkState.shared.online
                 ContentUnavailableView {
                     Label {
-                        if case .unreachable = error { Text("Stackyard Is Out of Reach") } else { Text("Can't Load Dashboard") }
+                        if offline {
+                            Text("You're Offline")
+                        } else if case .unreachable = error {
+                            Text("Stackyard Is Out of Reach")
+                        } else {
+                            Text("Can't Load Dashboard")
+                        }
                     } icon: {
                         MotionGlyph("sy-warning")
                     }
                 } description: {
-                    Text(error.message)
+                    if offline {
+                        Text("This iPhone isn't connected to the internet or a local network. Stackyard loads again when it reconnects.")
+                    } else {
+                        Text(error.message)
+                    }
                 } actions: {
                     Button("Try Again") { Task { await store.refresh() } }
                         .buttonStyle(.glassProminent)
                     Button("Sign Out") { Task { await store.disconnect() } }
                 }
                 .background(.regularMaterial)
+                .onChange(of: NetworkState.shared.online) { _, online in
+                    if online { Task { await store.refresh() } }
+                }
             } else {
                 VStack(spacing: 12) {
                     LoadingLogo().font(.system(size: 44))

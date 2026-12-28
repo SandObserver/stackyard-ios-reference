@@ -49,6 +49,7 @@ struct FieldRow: View {
     @Binding var text: String
     var prompt = String(localized: "Not Set")
     var secure = false
+    var chain: FieldChain?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -81,9 +82,11 @@ struct FieldRow: View {
     @ViewBuilder private var field: some View {
         if secure {
             SecureField(title, text: $text, prompt: Text(prompt))
+                .chained(chain)
         } else {
             TextField(title, text: $text, prompt: Text(prompt))
                 .submitLabel(.done)
+                .chained(chain)
         }
     }
 }
@@ -95,6 +98,7 @@ struct URLFieldSection: View {
     @Binding var text: String
     let prompt: String
     var footer: LocalizedStringKey?
+    var chain: FieldChain?
 
     var body: some View {
         Section {
@@ -104,10 +108,29 @@ struct URLFieldSection: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
+                .chained(chain)
         } header: {
             Text(title)
         } footer: {
             if let footer { Text(footer).foregroundStyle(Color.accessibleSecondary) }
+        }
+    }
+}
+
+struct FieldChain {
+    let focus: FocusState<Int?>.Binding
+    let index: Int
+    let next: Int?
+}
+
+extension View {
+    @ViewBuilder func chained(_ chain: FieldChain?) -> some View {
+        if let chain {
+            focused(chain.focus, equals: chain.index)
+                .submitLabel(chain.next == nil ? .done : .next)
+                .onSubmit { chain.focus.wrappedValue = chain.next }
+        } else {
+            self
         }
     }
 }
