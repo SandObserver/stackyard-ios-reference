@@ -18,7 +18,7 @@ struct FolderScreen: View {
                     ItemRow(item: item, editing: $editing, actions: actions, move: move(at: index, of: children.count))
                 }
                 .onMove { source, destination in
-                    store.config.reorderChildren(of: folderID, from: source, to: destination)
+                    store.change(String(localized: "Reorder")) { $0.reorderChildren(of: folderID, from: source, to: destination) }
                 }
             } footer: {
                 Text("\(children.count) apps").foregroundStyle(Color.accessibleSecondary)
@@ -53,10 +53,10 @@ struct FolderScreen: View {
     private func move(at index: Int, of count: Int) -> RowMove {
         var move = RowMove()
         if index > 0 {
-            move.up = { store.config.reorderChildren(of: folderID, from: [index], to: index - 1) }
+            move.up = { store.change(String(localized: "Reorder")) { $0.reorderChildren(of: folderID, from: [index], to: index - 1) } }
         }
         if index < count - 1 {
-            move.down = { store.config.reorderChildren(of: folderID, from: [index], to: index + 2) }
+            move.down = { store.change(String(localized: "Reorder")) { $0.reorderChildren(of: folderID, from: [index], to: index + 2) } }
         }
         return move
     }
@@ -105,8 +105,10 @@ struct AddAppsSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add", role: .confirm) {
-                        for app in apps where selected.contains(app.id) {
-                            store.config.move(app.id, toFolder: folderID)
+                        store.change(String(localized: "Add Apps")) { config in
+                            for app in apps where selected.contains(app.id) {
+                                config.move(app.id, toFolder: folderID)
+                            }
                         }
                         dismiss()
                     }
@@ -146,7 +148,7 @@ struct MoveToFolderSheet: View {
     private func row(title: String, icon: String, folderID: String?, current: String?) -> some View {
         let isCurrent = folderID == current
         return Button {
-            withAnimation { store.config.move(itemID, toFolder: folderID) }
+            withAnimation { store.change(String(localized: "Move to Folder")) { $0.move(itemID, toFolder: folderID) } }
             dismiss()
         } label: {
             HStack {

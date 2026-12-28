@@ -99,7 +99,7 @@ struct DashboardScreen: View {
                 ItemRow(item: item, editing: $editing, actions: actions, move: move(in: items, at: index))
             }
             .onMove { source, destination in
-                store.config.reorder(items, from: source, to: destination)
+                store.change(String(localized: "Reorder")) { $0.reorder(items, from: source, to: destination) }
             }
             .onDelete { offsets in
                 if let index = offsets.first, !items[index].isSystem { actions.deleting = items[index] }
@@ -116,10 +116,10 @@ struct DashboardScreen: View {
     private func move(in items: [Item], at index: Int) -> RowMove {
         var move = RowMove()
         if index > 0 {
-            move.up = { store.config.reorder(items, from: [index], to: index - 1) }
+            move.up = { store.change(String(localized: "Reorder")) { $0.reorder(items, from: [index], to: index - 1) } }
         }
         if index < items.count - 1 {
-            move.down = { store.config.reorder(items, from: [index], to: index + 2) }
+            move.down = { store.change(String(localized: "Reorder")) { $0.reorder(items, from: [index], to: index + 2) } }
         }
         return move
     }
@@ -253,7 +253,7 @@ struct ItemRow: View {
     private func toggleDock() {
         let docking = !item.isDocked
         do {
-            try store.config.setDocked(item.id, docking)
+            try store.change(docking ? String(localized: "Add to Dock") : String(localized: "Remove from Dock")) { try $0.setDocked(item.id, docking) }
             announce(docking ? String(localized: "Added \(name) to the Dock") : String(localized: "Removed \(name) from the Dock"))
         } catch {
             actions.dockFull = true
@@ -285,7 +285,7 @@ private struct RowActionPresenters: ViewModifier {
             ) { item in
                 Button("Delete", role: .destructive) {
                     let name = item.label.isEmpty ? String(localized: "Untitled") : item.label
-                    withAnimation { store.config.delete(item.id) }
+                    withAnimation { store.change(String(localized: "Delete")) { $0.delete(item.id) } }
                     announce(String(localized: "Deleted \(name)"))
                 }
                 Button("Cancel", role: .cancel) {}

@@ -417,7 +417,7 @@ struct TileMenu: View {
         if item.kind == .app && !item.isSystem {
             Button {
                 do {
-                    try store.config.setDocked(item.id, !item.isDocked)
+                    try store.change(item.isDocked ? String(localized: "Remove from Dock") : String(localized: "Add to Dock")) { try $0.setDocked(item.id, !item.isDocked) }
                     announceHomeChange(item.isDocked ? String(localized: "Removed from Dock") : String(localized: "Added to Dock"))
                 } catch {
                     actions.dockFull = true
@@ -455,7 +455,7 @@ struct TileMenu: View {
         let animation: Animation = reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.5, bounce: 0.15)
         Task {
             try? await Task.sleep(for: .milliseconds(350))
-            withAnimation(animation) { store.config.save(updated) }
+            withAnimation(animation) { store.change(String(localized: "Resize")) { $0.save(updated) } }
             announceHomeChange(String(localized: "Size: \(size.title)"))
         }
     }

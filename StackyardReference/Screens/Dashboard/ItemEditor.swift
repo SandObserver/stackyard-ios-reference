@@ -120,7 +120,7 @@ struct ItemEditor: View {
             }
             .alert(String(localized: "Delete \"\(draft.label)\"?"), isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
-                    store.config.delete(draft.id)
+                    store.change(String(localized: "Delete")) { $0.delete(draft.id) }
                     dismiss()
                 }
                 Button("Cancel", role: .cancel) {}

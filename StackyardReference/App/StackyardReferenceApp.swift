@@ -82,6 +82,7 @@ struct AppShell: View {
                 await store.pollLive()
             }
             .onChange(of: store.config) { store.scheduleSave() }
+            .onAppear { ShakeToUndo.undoManager = store.undoManager }
             .saveNoticeAlert()
             .onChange(of: store.source) { _, source in
                 if source == nil { settingsOpen = false }

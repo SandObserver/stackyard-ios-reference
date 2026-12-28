@@ -29,6 +29,7 @@ final class ConfigStore {
     private var etag: String?
     private var baseline: StackyardConfig?
     private var saveTask: Task<Void, Never>?
+    @ObservationIgnored let undoManager = UndoManager()
 
     private static let serverKey = "server.url"
     private static let demoKey = "server.demo"
@@ -94,6 +95,7 @@ final class ConfigStore {
         iconLoader = nil
         baseline = nil
         saveTask?.cancel()
+        undoManager.removeAllActions()
         etag = nil
         lastError = nil
         config = Self.demoConfig()
@@ -159,6 +161,7 @@ final class ConfigStore {
         iconLoader = nil
         baseline = nil
         saveTask?.cancel()
+        undoManager.removeAllActions()
         etag = nil
         lastError = nil
         config = StackyardConfig()
@@ -188,6 +191,25 @@ final class ConfigStore {
         } catch {
             lastError = error
         }
+    }
+
+    // MARK: Undo
+
+    /// Changes the dashboard as one step that Shake to Undo can reverse.
+    func change(_ name: String, _ body: (inout StackyardConfig) throws -> Void) rethrows {
+        let before = config.items
+        try body(&config)
+        guard config.items != before else { return }
+        registerUndo(name, restoring: before)
+    }
+
+    private func registerUndo(_ name: String, restoring items: [Item]) {
+        let current = config.items
+        undoManager.registerUndo(withTarget: self) { store in
+            store.registerUndo(name, restoring: current)
+            store.config.items = items
+        }
+        undoManager.setActionName(name)
     }
 
     // MARK: Saving
