@@ -35,7 +35,8 @@ struct DisplayScreen: View {
                         ForEach(IconStyle.allCases) { Text($0.title).tag($0) }
                     }
                     StackedRow(title: Text("Glass")) {
-                        TickSlider(value: snappedGlass, ticks: [0, 0.5, 1], minimumImage: "sy-glass-clear", maximumImage: "sy-glass-tinted")
+                        TickSlider(value: snappedGlass, ticks: [0, 0.5, 1], minimumImage: "sy-glass-clear", maximumImage: "sy-glass-tinted",
+                                   minimumEffect: .bounce.up.byLayer)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Glass")
@@ -339,13 +340,9 @@ private struct BrightnessRow: View {
 
     var body: some View {
         StackedRow(title: Text("Brightness")) {
-            Slider(value: $value, in: 0.1...1) {
-                Text("Brightness")
-            } minimumValueLabel: {
-                Image("sy-bright-lo").accessibilityHidden(true)
-            } maximumValueLabel: {
-                Image("sy-bright-hi").accessibilityHidden(true)
-            }
+            TickSlider(value: $value, range: 0.1...1, minimumImage: "sy-bright-lo", maximumImage: "sy-bright-hi",
+                       minimumEffect: .bounce.down, maximumEffect: .bounce.up.byLayer)
+            .accessibilityLabel("Brightness")
             .accessibilityValue(Text(value, format: .percent.precision(.fractionLength(0))))
         }
     }
