@@ -23,6 +23,7 @@ final class ConfigStore {
     private(set) var iconLoader: IconLoader?
     private(set) var badges: [String: BadgeReading] = [:]
     private(set) var unhealthy: Set<String> = []
+    private(set) var widgetTypes: [WidgetManifest] = []
     private(set) var saving = false
     var notice: SaveNotice?
     private var etag: String?
@@ -89,6 +90,7 @@ final class ConfigStore {
         UserDefaults.standard.set(true, forKey: Self.demoKey)
         LaunchCache.current.withLock { $0 = nil }
         client = nil
+        widgetTypes = []
         iconLoader = nil
         baseline = nil
         saveTask?.cancel()
@@ -150,6 +152,7 @@ final class ConfigStore {
             client.cache.remove()
         }
         LaunchCache.current.withLock { $0 = nil }
+        widgetTypes = []
         UserDefaults.standard.removeObject(forKey: Self.serverKey)
         UserDefaults.standard.removeObject(forKey: Self.demoKey)
         client = nil
@@ -429,6 +432,7 @@ final class ConfigStore {
         }
         lastError = nil
         if iconLoader == nil { await loadIcons(client) }
+        if widgetTypes.isEmpty { widgetTypes = (try? await client.widgetTypes()) ?? [] }
     }
 }
 

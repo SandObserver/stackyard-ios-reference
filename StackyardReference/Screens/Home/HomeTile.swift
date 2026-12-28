@@ -266,6 +266,8 @@ struct WidgetCard: View {
         GeometryReader { proxy in
             let scale = proxy.size.width / design.width
             content
+                .id(item.widgetSize)
+                .transition(.blurReplace)
                 .frame(width: design.width, height: design.height)
                 .scaleEffect(scale, anchor: .topLeading)
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -395,8 +397,20 @@ struct TileMenu: View {
     @Binding var editing: EditorTarget?
     let actions: RowActions
     @Environment(ConfigStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        if item.kind == .widget, !sizeChoices.isEmpty {
+            ControlGroup {
+                ForEach(WidgetSize.allCases) { size in
+                    Toggle(isOn: Binding { item.widgetSize == size } set: { if $0 { resize(to: size) } }) {
+                        Label(size.title, image: "sy-\(size.rawValue)")
+                    }
+                    .disabled(!sizeChoices.contains(size))
+                }
+            }
+            .controlGroupStyle(.palette)
+        }
         Button { editing = .edit(item) } label: {
             Label(editTitle, image: "sy-edit")
         }
@@ -423,6 +437,25 @@ struct TileMenu: View {
                     Label("Delete", image: "sy-trash")
                 }
             }
+        }
+    }
+
+    /// The sizes the widget's type and view allow, like the editor's Size picker.
+    private var sizeChoices: [WidgetSize] {
+        if item.widgetType == "custom" { return WidgetSize.allCases }
+        guard let manifest = store.widgetTypes.first(where: { $0.name == item.widgetType }) else { return [] }
+        return manifest.sizes(for: item.raw["widgetConfig"]?.objectValue ?? [:]).compactMap(WidgetSize.init(rawValue:))
+    }
+
+    private func resize(to size: WidgetSize) {
+        guard size != item.widgetSize, sizeChoices.contains(size) else { return }
+        var updated = item
+        updated.widgetSize = size
+        let animation: Animation = reduceMotion ? .easeInOut(duration: 0.2) : .spring(duration: 0.5, bounce: 0.15)
+        Task {
+            try? await Task.sleep(for: .milliseconds(350))
+            withAnimation(animation) { store.config.save(updated) }
+            announceHomeChange(String(localized: "Size: \(size.title)"))
         }
     }
 
