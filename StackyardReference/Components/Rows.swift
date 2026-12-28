@@ -140,13 +140,42 @@ struct ConnectionTest: View {
             .disabled(testing)
         } footer: {
             if let result {
-                Label(result.message, image: result.ok ? "sy-success" : "sy-warning")
-                    .foregroundStyle(result.ok ? Color.success : Color.accessibleRed)
+                TestResult(ok: result.ok, message: result.message)
             }
         }
         .sensoryFeedback(trigger: feedback) { _, _ in
             guard let result else { return nil }
             return result.ok ? .success : .error
+        }
+    }
+}
+
+/// The line under a test button. The check appears layer by layer on
+/// success; the warning shakes once on failure.
+struct TestResult: View {
+    let ok: Bool
+    let message: String
+    @State private var shake = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Label {
+            Text(message)
+        } icon: {
+            if ok && reduceMotion {
+                Image("sy-success")
+            } else if ok {
+                Image("sy-success").transition(.symbolEffect(.appear.up.byLayer))
+            } else {
+                Image("sy-warning")
+                    .symbolEffect(.wiggle.left, options: .repeat(2), value: shake)
+            }
+        }
+        .foregroundStyle(ok ? Color.success : Color.accessibleRed)
+        .task {
+            guard !ok, !reduceMotion else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+            shake += 1
         }
     }
 }

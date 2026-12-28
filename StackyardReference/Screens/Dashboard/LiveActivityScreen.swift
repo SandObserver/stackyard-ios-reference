@@ -45,8 +45,7 @@ struct LiveActivityScreen: View {
                     .disabled(fetching || activity.url.trimmingCharacters(in: .whitespaces).isEmpty)
                 } footer: {
                     if let status {
-                        Label(status.text, image: status.ok ? "sy-success" : "sy-warning")
-                            .foregroundStyle(status.ok ? Color.success : Color.accessibleRed)
+                        TestResult(ok: status.ok, message: status.text)
                     }
                 }
 
