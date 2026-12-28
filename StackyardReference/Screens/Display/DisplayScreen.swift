@@ -72,8 +72,13 @@ struct DisplayScreen: View {
                 }
 
                 Section {
-                    Picker("Source", selection: $store.config.settings.wallpaperSource) {
+                    Picker(selection: $store.config.settings.wallpaperSource) {
                         ForEach(WallpaperSource.allCases) { Text($0.title).tag($0) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            WallpaperChip()
+                            Text("Source")
+                        }
                     }
                     .tint(Color.accessibleSecondary)
                     switch settings.wallpaperSource {

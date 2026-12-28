@@ -15,6 +15,30 @@ struct GeneralScreen: View {
     @State private var restore: ConfigStore.RestorePlan?
     @State private var logLevelFromEnv = false
     @State private var loginSummary: String?
+    @State private var guests: Int?
+
+    private struct ProxmoxKey: Equatable {
+        let url: String
+        let client: ObjectIdentifier?
+    }
+
+    private var proxmoxFact: String {
+        let host = URL(string: store.config.settings.proxmoxUrl)?.host() ?? String(localized: "Configured")
+        guard let guests else { return host }
+        return "\(host) · " + String(localized: "\(guests) guests")
+    }
+
+    private var monitoringFact: String? {
+        let checked = store.config.items.filter(\.healthCheckEnabled)
+        guard !checked.isEmpty else { return nil }
+        let down = checked.filter { store.unhealthy.contains($0.id) }.map(\.spokenName)
+        let state = switch down.count {
+        case 0: String(localized: "All are up.")
+        case 1: String(localized: "\(down[0]) is down.")
+        default: String(localized: "\(down.formatted(.list(type: .and))) are down.")
+        }
+        return String(localized: "Checking \(checked.count) apps.") + " " + state
+    }
 
     var body: some View {
         @Bindable var store = store
@@ -39,7 +63,11 @@ struct GeneralScreen: View {
                 } header: {
                     Text("Monitoring")
                 } footer: {
-                    Text("Shows a badge on apps whose container, address or Proxmox guest is down.").foregroundStyle(Color.accessibleSecondary)
+                    if settings.healthChecks, let line = monitoringFact {
+                        Text(verbatim: line).foregroundStyle(Color.accessibleSecondary)
+                    } else {
+                        Text("Shows a badge on apps whose container, address or Proxmox guest is down.").foregroundStyle(Color.accessibleSecondary)
+                    }
                 }
 
                 Section {
@@ -55,7 +83,7 @@ struct GeneralScreen: View {
                     NavigationLink {
                         ProxmoxScreen()
                     } label: {
-                        ValueRow(String(localized: "Proxmox"), value: settings.proxmoxUrl.isEmpty ? String(localized: "Not Set") : String(localized: "Configured"))
+                        ValueRow(String(localized: "Proxmox"), value: settings.proxmoxUrl.isEmpty ? String(localized: "Not Set") : proxmoxFact)
                     }
                 } header: {
                     Text("Connections")
@@ -141,6 +169,10 @@ struct GeneralScreen: View {
             .task(id: store.client.map(ObjectIdentifier.init)) {
                 await store.refreshAuth()
                 logLevelFromEnv = await store.client?.logLevelFromEnvironment() ?? false
+            }
+            .task(id: ProxmoxKey(url: settings.proxmoxUrl, client: store.client.map(ObjectIdentifier.init))) {
+                guard !settings.proxmoxUrl.isEmpty else { return guests = nil }
+                guests = try? await store.client?.proxmoxGuests().count
             }
             .navigationTitle("General")
             .settingsCloseButton()
