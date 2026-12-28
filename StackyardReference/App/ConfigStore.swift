@@ -26,6 +26,7 @@ final class ConfigStore {
     private(set) var widgetTypes: [WidgetManifest] = []
     private(set) var saving = false
     private(set) var heartbeat = 0
+    var todaysPhoto: ServerClient.TodaysPhoto?
     var notice: SaveNotice?
     private var etag: String?
     private var baseline: StackyardConfig?
@@ -43,6 +44,23 @@ final class ConfigStore {
     var isServer: Bool { client != nil }
 
     private var isDirty: Bool { baseline != nil && config != baseline }
+
+    /// The wallpaper settings as the server last confirmed them.
+    var savedWallpaper: SavedWallpaper? {
+        guard let raw = baseline?.settings.raw else { return nil }
+        let background = raw["background"]
+        return SavedWallpaper(
+            type: background?.objectValue?["type"]?.stringValue ?? "",
+            collection: background?.objectValue?["collection"]?.stringValue ?? "",
+            pick: raw["wallpaperPick"]?.stringValue ?? ""
+        )
+    }
+
+    struct SavedWallpaper: Equatable {
+        let type: String
+        let collection: String
+        let pick: String
+    }
 
     /// The store for this launch: the saved server, the demo, or nothing yet.
     static func restored() -> ConfigStore {

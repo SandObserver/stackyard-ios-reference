@@ -205,6 +205,21 @@ struct HomeScreen: View {
                 SearchPill(count: grid.pages.count, page: $page, swiping: swiping, height: metrics.pillHeight, focusRequest: pillFocusRequest, openSearch: openSearch)
                     .frame(height: metrics.pillHeight)
                     .opacity(searching ? 0 : 1)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .leading) {
+                        if let credit = store.todaysPhoto?.credit {
+                            ShortPhotoCredit(credit: credit)
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.white)
+                                .shadow(color: .black.opacity(0.7), radius: 2, y: 1)
+                                .tint(.white)
+                                .frame(maxWidth: Double(size.width) / 2 - 72 - metrics.sideMargin, alignment: .leading)
+                                .padding(.leading, max(metrics.sideMargin, insets.leading) + 4)
+                                .opacity(searching ? 0 : 1)
+                                .transition(.opacity)
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.2), value: store.todaysPhoto?.credit)
                 if !config.dockItems.isEmpty {
                     Dock(items: config.dockItems, geometry: dock, editing: $editing, actions: actions)
                 }

@@ -101,8 +101,6 @@ struct DisplayScreen: View {
                         }
                         .disabled(shuffling)
                         .sensoryFeedback(.success, trigger: shuffled)
-                        PhotoCreditRow(shuffled: shuffled)
-                            .disabled(store.isServer && keyStored != true)
                     case .url:
                         ValueRow(String(localized: "Image"), value: photoName ?? String(localized: "None"))
                         PhotosPicker(selection: $photo, matching: .images) { [uploading] in
@@ -351,62 +349,5 @@ private struct BrightnessRow: View {
             .accessibilityLabel("Brightness")
             .accessibilityValue(Text(value, format: .percent.precision(.fractionLength(0))))
         }
-    }
-}
-
-/// Today's Unsplash photo and the photographer credit Unsplash requires.
-private struct PhotoCreditRow: View {
-    let shuffled: Int
-    @Environment(ConfigStore.self) private var store
-    @State private var photo: ServerClient.TodaysPhoto?
-
-    var body: some View {
-        Group {
-            if store.isServer, let credit = photo?.credit {
-                HStack(spacing: 12) {
-                    AsyncImage(url: thumbnail) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        Color(uiColor: .tertiarySystemFill)
-                    }
-                    .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityHidden(true)
-                    Text(attributed(credit))
-                        .font(.subheadline)
-                        .foregroundStyle(Color.accessibleSecondary)
-                }
-            }
-        }
-        .task(id: Key(pick: store.config.settings.raw["wallpaperPick"]?.stringValue, shuffled: shuffled)) {
-            photo = await store.client?.todaysPhoto()
-        }
-    }
-
-    private struct Key: Equatable {
-        let pick: String?
-        let shuffled: Int
-    }
-
-    private var thumbnail: URL? {
-        guard let url = photo?.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
-        var items = (parts.queryItems ?? []).filter { !["w", "h", "fit", "crop"].contains($0.name) }
-        items += [URLQueryItem(name: "w", value: "132"), URLQueryItem(name: "h", value: "132"), URLQueryItem(name: "fit", value: "crop")]
-        parts.queryItems = items
-        return parts.url
-    }
-
-    private func attributed(_ credit: ServerClient.PhotoCredit) -> AttributedString {
-        let site = "Unsplash"
-        var text = AttributedString(String(localized: "Photo by \(credit.name) on \(site)"))
-        if let range = text.range(of: credit.name) {
-            text[range].link = credit.profile
-            text[range].foregroundColor = Color.accent
-        }
-        if let range = text.range(of: site, options: .backwards) {
-            text[range].link = credit.site
-            text[range].foregroundColor = Color.accent
-        }
-        return text
     }
 }

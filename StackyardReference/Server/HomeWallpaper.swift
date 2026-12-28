@@ -61,7 +61,7 @@ struct HomeWallpaper: View {
         .frame(width: size.width, height: size.height)
         .clipped()
         .accessibilityHidden(true)
-        .task(id: Key(type: type, url: url, pick: store.config.settings.raw["wallpaperPick"]?.stringValue, dark: colorScheme == .dark, client: store.client.map(ObjectIdentifier.init))) {
+        .task(id: Key(type: type, url: url, pick: store.config.settings.raw["wallpaperPick"]?.stringValue, saved: store.savedWallpaper, dark: colorScheme == .dark, client: store.client.map(ObjectIdentifier.init))) {
             await load()
         }
     }
@@ -74,25 +74,29 @@ struct HomeWallpaper: View {
         let type: String
         let url: String
         let pick: String?
+        let saved: ConfigStore.SavedWallpaper?
         let dark: Bool
         let client: ObjectIdentifier?
     }
 
-    private struct UnsplashReply: Decodable { let url: String? }
-
     private func load() async {
         guard let client = store.client, type != "color" else {
             image = nil
+            store.todaysPhoto = nil
             return
         }
+        if type != "unsplash" { store.todaysPhoto = nil }
         var target: URL?
         if usesDefault {
             target = client.url("/default-wallpaper-phone-\(colorScheme == .dark ? "dark" : "light").avif")
         } else if type == "url" {
             target = URL(string: url, relativeTo: client.baseURL)?.absoluteURL
         } else if type == "unsplash" {
-            let reply = (try? await client.json("/api/wallpaper")).flatMap { try? JSONDecoder().decode(UnsplashReply.self, from: $0) }
-            if let text = reply?.url {
+            guard store.savedWallpaper?.type == "unsplash" else { return }
+            let photo = await client.todaysPhoto()
+            guard !Task.isCancelled else { return }
+            store.todaysPhoto = photo
+            if let text = photo?.url?.absoluteString {
                 target = sized(text)
             } else {
                 target = client.url("/default-wallpaper-phone-\(colorScheme == .dark ? "dark" : "light").avif")
