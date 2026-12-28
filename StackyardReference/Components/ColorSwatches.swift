@@ -226,8 +226,7 @@ extension ColorSwatches {
         .map { Swatch(value: $0, title: Palette.title($0)) }
 
     /// Badge colours. Each passes 4.5:1 with its text in both themes. Purple
-    /// fails in Light, so gray takes its place. Red, orange, green and blue
-    /// are the badge-tuned role colours.
+    /// fails in Light, so indigo takes its place.
     static let badges: [Swatch] = {
         let order = ["danger", "yellow", "success", "info", "warning", "indigo"]
         let titles = ["danger": String(localized: "Red"), "warning": String(localized: "Orange"), "success": String(localized: "Green"), "info": String(localized: "Blue")]

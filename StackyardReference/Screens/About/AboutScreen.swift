@@ -79,7 +79,7 @@ struct AboutScreen: View {
                 } header: {
                     Text("Reference")
                 } footer: {
-                    Text("Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.").foregroundStyle(Color.accessibleSecondary)
+                    Text("Demo Widget Data shows sample data in Backup, Books, Connections, Disk Health, Downloads and GitHub when their data does not load.").foregroundStyle(Color.accessibleSecondary)
                 }
 
                 Section {

@@ -5843,36 +5843,36 @@
         }
       }
     },
-    "Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.": {
+    "Demo Widget Data shows sample data in Backup, Books, Connections, Disk Health, Downloads and GitHub when their data does not load.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "„Demo-Widgetdaten“ zeigt Beispieldaten in Bücher, Downloads und Laufwerkszustand, wenn deren Daten nicht laden."
+            "value": "„Demo-Widgetdaten“ zeigt Beispieldaten in Backup, Bücher, Verbindungen, Laufwerkszustand, Downloads und GitHub, wenn deren Daten nicht laden."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Datos de demo en widgets muestra datos de ejemplo en Libros, Descargas y Estado de discos cuando sus datos no se cargan."
+            "value": "Datos de demo en widgets muestra datos de ejemplo en Copia de seguridad, Libros, Conexiones, Estado de discos, Descargas y GitHub cuando sus datos no se cargan."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "« Données de démo des widgets » affiche des exemples dans Livres, Téléchargements et Santé des disques quand leurs données ne se chargent pas."
+            "value": "« Données de démo des widgets » affiche des exemples dans Sauvegarde, Livres, Connexions, Santé des disques, Téléchargements et GitHub quand leurs données ne se chargent pas."
           }
         },
         "fa": {
           "stringUnit": {
             "state": "translated",
-            "value": "«داده نمایشی ویجت‌ها» وقتی داده «کتاب‌ها»، «دانلودها» و «سلامت دیسک» بارگذاری نشود، داده نمونه نشان می‌دهد."
+            "value": "«داده نمایشی ویجت‌ها» وقتی داده «پشتیبان‌گیری»، «کتاب‌ها»، «اتصال‌ها»، «سلامت دیسک»، «دانلودها» و «GitHub» بارگذاری نشود، داده نمونه نشان می‌دهد."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“小组件演示数据”会在书籍、下载和磁盘健康的数据无法加载时显示示例数据。"
+            "value": "“小组件演示数据”会在备份、书籍、连接、磁盘健康、下载和 GitHub 的数据无法加载时显示示例数据。"
           }
         }
       }

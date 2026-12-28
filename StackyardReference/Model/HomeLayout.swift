@@ -163,8 +163,6 @@ nonisolated struct FolderGeometry: Equatable, Sendable {
     let iconSide: Double
     let gap: Double
     let topPadding: Double
-    let dot: Double
-    let dotPitch: Double
     let titleSize: Double
     let titleInset: Double
     let titleTop: Double
@@ -179,8 +177,6 @@ nonisolated struct FolderGeometry: Equatable, Sendable {
         iconSide = (75 * sc).rounded()
         gap = (18 * sc).rounded()
         topPadding = (17.3 * sc).rounded()
-        dot = (7 * sc).rounded()
-        dotPitch = (17 * sc).rounded()
         titleSize = (28 * sc).rounded()
         titleInset = (25.7 * sc).rounded()
         titleTop = max(topInset, boxTop - lift)
