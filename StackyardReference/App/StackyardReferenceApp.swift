@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct StackyardReferenceApp: App {
+    @UIApplicationDelegateAdaptor(QuickActionAppDelegate.self) private var appDelegate
     @State private var store = ConfigStore.restored()
 
     var body: some Scene {
@@ -21,6 +22,7 @@ struct AppShell: View {
     @SceneStorage("tab") private var settingsTab = AppTab.general
     @Environment(\.scenePhase) private var scenePhase
     @Namespace private var settingsZoom
+    private let inbox = QuickActionInbox.shared
 
     private var language: String { store.config.settings.language }
 
@@ -85,7 +87,31 @@ struct AppShell: View {
             .onChange(of: store.source) { _, source in
                 if source == nil { settingsOpen = false }
             }
+            .onChange(of: QuickActionKey(connected: store.source != nil, language: languageKey), initial: true) { _, key in
+                QuickAction.publish(connected: key.connected)
+            }
+            .onChange(of: inbox.pending, initial: true) { _, action in
+                guard let action else { return }
+                inbox.pending = nil
+                guard store.source != nil else { return }
+                if action == .settings {
+                    settingsOpen = true
+                } else if settingsOpen {
+                    settingsOpen = false
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(600))
+                        inbox.forHome = action
+                    }
+                } else {
+                    inbox.forHome = action
+                }
+            }
     }
+}
+
+private struct QuickActionKey: Equatable {
+    let connected: Bool
+    let language: String
 }
 
 /// Sheets and covers take their direction from the window, not from the view

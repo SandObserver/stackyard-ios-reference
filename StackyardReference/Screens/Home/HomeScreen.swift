@@ -91,6 +91,15 @@ struct HomeScreen: View {
         .sheet(item: $editing) { ItemEditor(target: $0) }
         .rowActionPresenters(actions)
         .modifier(HomeActionAnnouncements(actions: actions))
+        .onChange(of: QuickActionInbox.shared.forHome, initial: true) { _, action in
+            guard let action else { return }
+            QuickActionInbox.shared.forHome = nil
+            if openFolder != nil { setFolder(nil) }
+            switch action {
+            case .search: if !searching { openSearch() }
+            case .settings: break
+            }
+        }
     }
 
     private static let searchSeconds = 0.3
