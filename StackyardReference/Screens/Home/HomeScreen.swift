@@ -322,8 +322,8 @@ extension LabelsMode {
 }
 
 /// The pill above the Dock. It reads Search and opens search; a tap on its
-/// leading or trailing end turns the page. For a few seconds after a page
-/// turn it shows the system page control instead.
+/// leading or trailing end turns the page. Briefly after a page turn it
+/// shows the system page control instead.
 private struct SearchPill: View {
     let count: Int
     @Binding var page: Int?
@@ -335,32 +335,31 @@ private struct SearchPill: View {
     @State private var bump = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let dotsSeconds = 3.0
+    private static let dotsSeconds = 0.6
 
     private var showsDots: Bool { (paging || swiping) && count > 1 }
 
-    /// Only the shown layer takes part in layout, so the pill resizes
-    /// between Search and the dots as it swaps them.
+    /// Both layers take part in layout, so the pill keeps its width as
+    /// Search and the dots swap.
     private var face: some View {
         ZStack {
-            if showsDots {
-                PageControl(count: count, page: $page) { bump += 1 }
-                    .padding(.horizontal, 14)
+            PageControl(count: count, page: $page) { bump += 1 }
+                .padding(.horizontal, 14)
+                .frame(minHeight: height)
+                .accessibilityHidden(true)
+                .opacity(showsDots ? 1 : 0)
+                .allowsHitTesting(showsDots)
+            Button(action: openSearch) {
+                Label("Search", image: "sy-search")
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 16)
                     .frame(minHeight: height)
-                    .accessibilityHidden(true)
-                    .transition(.opacity)
-            } else {
-                Button(action: openSearch) {
-                    Label("Search", image: "sy-search")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: height)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .overlay { if count > 1 { pageZones } }
-                .transition(.opacity)
+                    .contentShape(Capsule())
             }
+            .buttonStyle(.plain)
+            .overlay { if count > 1 { pageZones } }
+            .opacity(showsDots ? 0 : 1)
+            .allowsHitTesting(!showsDots)
         }
         .fixedSize(horizontal: true, vertical: false)
     }
@@ -393,7 +392,7 @@ private struct SearchPill: View {
         face
         .homeGlass(Capsule(), interactive: true)
         .frame(minHeight: 44)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: showsDots)
+        .animation(reduceMotion ? nil : .easeOut(duration: showsDots ? 0.1 : 0.25), value: showsDots)
         .onChange(of: page) { paging = true; bump += 1 }
         .onChange(of: swiping) { paging = true; bump += 1 }
         .task(id: bump) {

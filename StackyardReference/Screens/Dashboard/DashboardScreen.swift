@@ -188,6 +188,7 @@ struct ItemRow: View {
                     Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), image: item.isDocked ? "sy-unpin" : "sy-pin")
                 }
                 .tint(Color.swipeOrange)
+                .disabled(!item.isDocked && store.config.dockIsFull)
             }
         }
         .contextMenu { menu }
@@ -205,6 +206,7 @@ struct ItemRow: View {
             Button { toggleDock() } label: {
                 Label(item.isDocked ? String(localized: "Undock") : String(localized: "Dock"), image: item.isDocked ? "sy-unpin" : "sy-pin")
             }
+            .disabled(!item.isDocked && store.config.dockIsFull)
         }
         if item.kind == .app {
             Button { actions.moving = item } label: { Label("Move to Folder", image: "sy-folder") }

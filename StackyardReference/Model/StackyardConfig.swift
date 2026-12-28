@@ -113,6 +113,8 @@ nonisolated struct StackyardConfig: Codable, Hashable, Sendable {
 
     // MARK: Editing
 
+    var dockIsFull: Bool { dockItems.count >= Self.dockMax }
+
     mutating func setDocked(_ id: String, _ docked: Bool) throws(DockError) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
         if docked, !items[index].isDocked, dockItems.count >= Self.dockMax {

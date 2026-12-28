@@ -425,6 +425,7 @@ struct TileMenu: View {
             } label: {
                 Label(item.isDocked ? String(localized: "Remove from Dock") : String(localized: "Add to Dock"), image: item.isDocked ? "sy-unpin" : "sy-pin")
             }
+            .disabled(!item.isDocked && store.config.dockIsFull)
         }
         if item.kind == .app {
             Button { actions.moving = item } label: {

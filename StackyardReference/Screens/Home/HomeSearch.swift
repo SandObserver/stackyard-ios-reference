@@ -9,6 +9,7 @@ struct HomeSearch: View {
     @State private var query = ""
     @State private var active = false
     @State private var expanded: Set<String> = []
+    @State private var blankHeight: CGFloat = 0
 
     private static let topHitMax = 4
     private static let sectionRows = 4
@@ -22,9 +23,23 @@ struct HomeSearch: View {
             }
             .scrollContentBackground(.hidden)
             .containerBackground(.clear, for: .navigation)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                max(0, geo.containerSize.height - (geo.contentSize.height - geo.contentOffset.y))
+            } action: { _, height in
+                blankHeight = height
+            }
+            .overlay(alignment: .bottom) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(height: blankHeight)
+                    .onTapGesture { close() }
+                    .accessibilityHidden(true)
+            }
             .overlay {
                 if !trimmed.isEmpty && matches.isEmpty {
-                    ContentUnavailableView.search(text: trimmed).modifier(SearchWiggle())
+                    ContentUnavailableView.search(text: trimmed)
+                        .modifier(SearchWiggle())
+                        .allowsHitTesting(false)
                 }
             }
             .navigationTitle("Search")
