@@ -78,12 +78,69 @@ struct AboutScreen: View {
                 } footer: {
                     Text("Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.").foregroundStyle(Color.accessibleSecondary)
                 }
+
+                Section {
+                    AboutSignature()
+                        .frame(maxWidth: .infinity)
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 28, leading: 0, bottom: 12, trailing: 0))
+                }
             }
             .navigationTitle("About")
             .task(id: store.client.map(ObjectIdentifier.init)) {
                 versionInfo = await store.client?.versionInfo()
             }
             .settingsCloseButton()
+        }
+    }
+}
+
+/// The logo and wordmark at the end of About. A tap on the logo pops its
+/// spokes one after another, then turns the arc once.
+private struct AboutSignature: View {
+    @State private var hop = 0
+    @State private var spin = 0
+    @State private var tick = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 12) {
+            ZStack(alignment: Alignment(horizontal: .center, vertical: .firstTextBaseline)) {
+                Image("sy-logo-arc")
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(Color.accent)
+                    .symbolEffect(.rotate.clockwise, options: .nonRepeating, value: spin)
+                Image("sy-logo-ink")
+                    .foregroundStyle(.primary)
+                    .symbolEffect(.bounce.byLayer, options: .nonRepeating, value: hop)
+            }
+            .font(.system(size: 56))
+            .contentShape(Circle())
+            .onTapGesture { play() }
+            .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.6), trigger: tick)
+            Image("Wordmark")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 18)
+                .foregroundStyle(.primary)
+            Text(verbatim: "© SandObserver")
+                .font(.caption)
+                .foregroundStyle(Color.accessibleSecondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "Stackyard, © SandObserver"))
+    }
+
+    private func play() {
+        guard !reduceMotion else { return }
+        hop += 1
+        Task {
+            for _ in 0..<3 {
+                tick += 1
+                try? await Task.sleep(for: .milliseconds(90))
+            }
+            try? await Task.sleep(for: .milliseconds(80))
+            spin += 1
         }
     }
 }
