@@ -33,7 +33,7 @@ struct DashboardScreen: View {
                     let results = config.matching(query, filter: filter)
                     if results.isEmpty {
                         ContentUnavailableView {
-                            Label("No Matches", image: "sy-search")
+                            Label { Text("No Matches") } icon: { MotionGlyph("sy-search") }
                         } actions: {
                             Button("Clear Filter") {
                                 query = ""
@@ -308,9 +308,9 @@ struct EmptyDashboard: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Your Dashboard Is Empty", image: "sy-dashboard")
+            Label { Text("Nothing Stacked Yet") } icon: { MotionGlyph("sy-dashboard") }
         } description: {
-            Text("Add your apps, folders and widgets.")
+            Text("Start stacking your apps, folders and widgets.")
         } actions: {
             if onWallpaper {
                 Button("Add Apps", action: add)

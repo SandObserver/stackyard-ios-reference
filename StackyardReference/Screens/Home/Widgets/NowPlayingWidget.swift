@@ -713,11 +713,8 @@ private struct NowPlayingFailureLine: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 5) {
-            Image(failure.glyph)
-                .resizable()
-                .frame(width: 14, height: 14)
+            MotionGlyph(failure.glyph, size: 14)
                 .padding(.top, 0.5)
-                .accessibilityHidden(true)
             Text(failure.line)
                 .font(.system(size: 12.5, weight: .semibold))
                 .lineLimit(2)

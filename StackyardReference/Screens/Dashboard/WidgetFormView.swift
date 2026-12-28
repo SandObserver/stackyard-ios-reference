@@ -476,11 +476,11 @@ private struct OptionsScreen: View {
             if !store.isServer {
                 ContentUnavailableView("Needs a Server", image: "sy-err-offline", description: Text("Connect to Stackyard to load these options."))
             } else if let problem {
-                ContentUnavailableView("Not Loaded", image: "sy-warning", description: Text(problem))
+                ContentUnavailableView { Label { Text("Not Loaded") } icon: { MotionGlyph("sy-warning") } } description: { Text(problem) }
             } else if loading, options.isEmpty {
                 ProgressView()
             } else if options.isEmpty, query != nil, !text.isEmpty {
-                ContentUnavailableView.search(text: text)
+                ContentUnavailableView.search(text: text).modifier(SearchWiggle())
             }
         }
         .navigationTitle(field.title)

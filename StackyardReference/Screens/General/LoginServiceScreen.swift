@@ -33,7 +33,7 @@ struct LoginServiceScreen: View {
             } else if saved == nil, problem == nil {
                 ProgressView()
             } else if saved == nil, let problem {
-                ContentUnavailableView("Not Loaded", image: "sy-warning", description: Text(problem))
+                ContentUnavailableView { Label { Text("Not Loaded") } icon: { MotionGlyph("sy-warning") } } description: { Text(problem) }
             }
         }
         .navigationTitle("Login Service")

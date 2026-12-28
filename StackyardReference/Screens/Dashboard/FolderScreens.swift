@@ -76,7 +76,7 @@ struct AddAppsSheet: View {
         NavigationStack {
             List {
                 if apps.isEmpty {
-                    ContentUnavailableView("No Apps Available", image: "sy-app")
+                    ContentUnavailableView { Label { Text("No Apps Available") } icon: { MotionGlyph("sy-app") } }
                 }
                 ForEach(apps) { app in
                     let isSelected = selected.contains(app.id)
@@ -171,7 +171,7 @@ struct FolderAppsScreen: View {
     var body: some View {
         List {
             if candidates.isEmpty {
-                ContentUnavailableView("No Apps Available", image: "sy-app")
+                ContentUnavailableView { Label { Text("No Apps Available") } icon: { MotionGlyph("sy-app") } }
             }
             ForEach(candidates) { app in
                 let isSelected = children.contains(app.id)

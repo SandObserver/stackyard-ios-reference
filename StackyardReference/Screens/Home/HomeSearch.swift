@@ -24,7 +24,7 @@ struct HomeSearch: View {
             .containerBackground(.clear, for: .navigation)
             .overlay {
                 if !trimmed.isEmpty && matches.isEmpty {
-                    ContentUnavailableView.search(text: trimmed)
+                    ContentUnavailableView.search(text: trimmed).modifier(SearchWiggle())
                 }
             }
             .navigationTitle("Search")

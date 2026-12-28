@@ -122,12 +122,16 @@ struct IconPicker: View {
                 if !typed.isEmpty { Button("Use “\(typed)”") { choose(typed) } }
             }
         } else if let failure {
-            ContentUnavailableView("No Results", image: "sy-warning", description: Text(failure))
+            ContentUnavailableView { Label { Text("No Results") } icon: { MotionGlyph("sy-warning") } } description: { Text(failure) }
         } else if searching {
             ProgressView(String(localized: "Searching…"))
         } else if !typed.isEmpty {
             ContentUnavailableView {
-                Label(looksLikeAddress ? String(localized: "Use This Address?") : String(localized: "No Icon Found"), image: looksLikeAddress ? "sy-link" : "sy-search")
+                Label {
+                    Text(looksLikeAddress ? String(localized: "Use This Address?") : String(localized: "No Icon Found"))
+                } icon: {
+                    if looksLikeAddress { Image("sy-link") } else { MotionGlyph("sy-search") }
+                }
             } description: {
                 Text(looksLikeAddress
                      ? String(localized: "Stackyard loads the icon from this address.")

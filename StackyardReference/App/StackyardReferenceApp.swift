@@ -16,7 +16,7 @@ struct StackyardReferenceApp: App {
 /// Applies the device preferences that change the whole app.
 struct AppShell: View {
     @Environment(ConfigStore.self) private var store
-    @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
+    private let rightToLeft = UserDefaults.standard.forcesRightToLeft
     @AppStorage(PrefKey.displayMode) private var displayMode = DisplayMode.system
     @State private var settingsOpen = false
     @SceneStorage("tab") private var settingsTab = AppTab.general
@@ -70,7 +70,6 @@ struct AppShell: View {
             .environment(\.serverClient, store.client)
             .environment(\.iconLoader, store.iconLoader)
             .environment(\.locale, Locale(identifier: language))
-            .id(rightToLeft)
             .onChange(of: displayMode, initial: true) { _, mode in
                 applyAppearance(mode)
             }
@@ -239,7 +238,11 @@ private struct ServerProblem: View {
         if store.isServer, store.config.items.isEmpty {
             if let error = store.lastError {
                 ContentUnavailableView {
-                    Label("Can't Load Dashboard", image: "sy-warning")
+                    Label {
+                        if case .unreachable = error { Text("Stackyard Is Out of Reach") } else { Text("Can't Load Dashboard") }
+                    } icon: {
+                        MotionGlyph("sy-warning")
+                    }
                 } description: {
                     Text(error.message)
                 } actions: {
@@ -249,9 +252,14 @@ private struct ServerProblem: View {
                 }
                 .background(.regularMaterial)
             } else {
-                ProgressView(String(localized: "Loading Dashboard"))
-                    .padding(24)
-                    .background(.regularMaterial, in: .rect(cornerRadius: 20))
+                VStack(spacing: 12) {
+                    LoadingLogo().font(.system(size: 44))
+                    Text("Loading Dashboard").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.updatesFrequently)
+                .padding(24)
+                .background(.regularMaterial, in: .rect(cornerRadius: 20))
             }
         }
     }

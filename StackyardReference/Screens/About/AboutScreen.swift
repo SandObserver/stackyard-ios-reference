@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct AboutScreen: View {
-    @AppStorage(PrefKey.rightToLeft) private var rightToLeft = false
     @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @Environment(ConfigStore.self) private var store
     @State private var confirmSignOut = false
@@ -73,12 +72,11 @@ struct AboutScreen: View {
                 }
 
                 Section {
-                    Toggle("Right to Left", isOn: $rightToLeft)
                     Toggle("Demo Widget Data", isOn: $demoWidgetData)
                 } header: {
                     Text("Reference")
                 } footer: {
-                    Text("Right to Left mirrors the app for checking layout. Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.").foregroundStyle(Color.accessibleSecondary)
+                    Text("Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.").foregroundStyle(Color.accessibleSecondary)
                 }
             }
             .navigationTitle("About")

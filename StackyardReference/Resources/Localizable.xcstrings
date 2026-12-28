@@ -1714,40 +1714,6 @@
         }
       }
     },
-    "Add your apps, folders and widgets.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Füge Apps, Ordner und Widgets hinzu."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Añade tus aplicaciones, carpetas y widgets."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ajoutez vos applications, dossiers et widgets."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "برنامه‌ها، پوشه‌ها و ویجت‌های خود را اضافه کنید."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "添加你的应用、文件夹和小组件。"
-          }
-        }
-      }
-    },
     "Added %@ to the Dock": {
       "localizations": {
         "de": {
@@ -5602,6 +5568,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "小组件演示数据"
+          }
+        }
+      }
+    },
+    "Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Demo-Widgetdaten“ zeigt Beispieldaten in Bücher, Downloads und Laufwerkszustand, wenn deren Daten nicht laden."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datos de demo en widgets muestra datos de ejemplo en Libros, Descargas y Estado de discos cuando sus datos no se cargan."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« Données de démo des widgets » affiche des exemples dans Livres, Téléchargements et Santé des disques quand leurs données ne se chargent pas."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«داده نمایشی ویجت‌ها» وقتی داده «کتاب‌ها»، «دانلودها» و «سلامت دیسک» بارگذاری نشود، داده نمونه نشان می‌دهد."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“小组件演示数据”会在书籍、下载和磁盘健康的数据无法加载时显示示例数据。"
           }
         }
       }
@@ -11588,6 +11588,40 @@
         }
       }
     },
+    "Nothing Stacked Yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nichts gestapelt"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aún no hay nada apilado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien n’est encore empilé"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "هنوز چیزی چیده نشده"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有添加任何内容"
+          }
+        }
+      }
+    },
     "Nothing to Import": {
       "localizations": {
         "de": {
@@ -13352,74 +13386,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "必填"
-          }
-        }
-      }
-    },
-    "Right to Left": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rechts nach links"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Derecha a izquierda"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De droite à gauche"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "راست به چپ"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "从右到左"
-          }
-        }
-      }
-    },
-    "Right to Left mirrors the app for checking layout. Demo Widget Data shows sample data in Books, Downloads and Disk Health when their data does not load.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Rechts nach links“ spiegelt die App, um das Layout zu prüfen. „Demo-Widgetdaten“ zeigt Beispieldaten in Bücher, Downloads und Laufwerkszustand, wenn deren Daten nicht laden."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Derecha a izquierda refleja la app para revisar el diseño. Datos de demo en widgets muestra datos de ejemplo en Libros, Descargas y Estado de discos cuando sus datos no se cargan."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "« De droite à gauche » inverse l’app pour vérifier la mise en page. « Données de démo des widgets » affiche des exemples dans Livres, Téléchargements et Santé des disques quand leurs données ne se chargent pas."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "«راست به چپ» برنامه را برای بررسی چیدمان قرینه می‌کند. «داده نمایشی ویجت‌ها» وقتی داده «کتاب‌ها»، «دانلودها» و «سلامت دیسک» بارگذاری نشود، داده نمونه نشان می‌دهد."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“从右到左”会镜像 App 以检查布局。“小组件演示数据”会在书籍、下载和磁盘健康的数据无法加载时显示示例数据。"
           }
         }
       }
@@ -15430,6 +15396,40 @@
         }
       }
     },
+    "Stackyard Is Out of Reach": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stackyard ist nicht erreichbar"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se puede acceder a Stackyard"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stackyard est injoignable"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stackyard در دسترس نیست"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法连接 Stackyard"
+          }
+        }
+      }
+    },
     "Stackyard loads the icon from this address.": {
       "localizations": {
         "de": {
@@ -15562,6 +15562,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "stackyard-config.json"
+          }
+        }
+      }
+    },
+    "Start stacking your apps, folders and widgets.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Staple hier deine Apps, Ordner und Widgets."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empieza a apilar tus aplicaciones, carpetas y widgets."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Commencez à empiler vos applications, dossiers et widgets."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "برنامه‌ها، پوشه‌ها و ویجت‌های خود را اینجا بچینید."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始添加你的应用、文件夹和小组件。"
           }
         }
       }
@@ -19302,40 +19336,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "你已退出登录。请重新登录。"
-          }
-        }
-      }
-    },
-    "Your Dashboard Is Empty": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Dashboard ist leer"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu panel está vacío"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Votre tableau de bord est vide"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "داشبورد شما خالی است"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "仪表板还是空的"
           }
         }
       }

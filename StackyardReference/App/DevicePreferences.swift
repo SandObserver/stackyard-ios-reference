@@ -11,6 +11,14 @@ enum PrefKey {
     static let demoWidgetData = "demoWidgetData"
 }
 
+extension UserDefaults {
+    /// True only when the app is launched with `-rightToLeft YES`.
+    var forcesRightToLeft: Bool {
+        removeObject(forKey: PrefKey.rightToLeft)
+        return bool(forKey: PrefKey.rightToLeft)
+    }
+}
+
 enum DisplayMode: String, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }

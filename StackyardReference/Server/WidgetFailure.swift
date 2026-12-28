@@ -71,11 +71,8 @@ struct WidgetFailureCaption: View {
     var body: some View {
         HStack(spacing: 5) {
             if let glyph {
-                Image(glyph)
-                    .resizable()
-                    .frame(width: 12, height: 12)
+                MotionGlyph(glyph, size: 12)
                     .opacity(0.85)
-                    .accessibilityHidden(true)
             }
             Text(line)
                 .font(.system(size: 11, weight: .medium))

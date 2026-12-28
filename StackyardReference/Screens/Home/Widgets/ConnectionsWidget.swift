@@ -722,7 +722,7 @@ private struct ConnectionsMapView: View {
                 Text(isolated(l.name)).lineLimit(1).frame(maxWidth: 66, alignment: .leading).frame(height: 17)
                 if let f = l.failure {
                     HStack(spacing: 4) {
-                        Image(f.glyph).resizable().frame(width: 10, height: 10)
+                        MotionGlyph(f.glyph, size: 10)
                         Text(isolated(f.line)).lineLimit(1)
                     }
                     .font(.system(size: 11, weight: .medium))
