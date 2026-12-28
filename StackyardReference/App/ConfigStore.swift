@@ -196,6 +196,9 @@ final class ConfigStore {
     /// applies changes without a Save button.
     func scheduleSave() {
         guard isServer, isDirty else { return }
+        // Do not cancel a save in flight. The request drops and the
+        // dashboard reloads from the server.
+        if saving { return }
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(800))
@@ -207,7 +210,10 @@ final class ConfigStore {
     private func save() async {
         guard let client, let base = baseline, config != base, !saving else { return }
         saving = true
-        defer { saving = false }
+        defer {
+            saving = false
+            scheduleSave()
+        }
         let sending = config
         do {
             let reply = try await client.saveConfig(sending)
@@ -219,7 +225,6 @@ final class ConfigStore {
             if !lost.isEmpty {
                 notice = .secretsNotKept(lost.map(\.label))
             }
-            if config != saved { scheduleSave() }
         } catch {
             if case .server(409, _) = error {
                 notice = .changedElsewhere
@@ -242,7 +247,7 @@ final class ConfigStore {
     /// and then reloads the dashboard, which the action may have changed.
     func perform(_ action: (ServerClient) async throws(ServerError) -> Void) async throws(ServerError) {
         guard let client else { return }
-        saveTask?.cancel()
+        if saving { await saveTask?.value } else { saveTask?.cancel() }
         if isDirty { await save() }
         try await action(client)
         etag = nil
