@@ -28,6 +28,7 @@ struct GeneralScreen: View {
                             Text(language.spokenName).tag(language.code)
                         }
                     }
+                    .tint(Color.accessibleSecondary)
                 }
 
                 Section {
@@ -128,6 +129,7 @@ struct GeneralScreen: View {
                             Text(level.title).tag(level)
                         }
                     }
+                    .tint(Color.accessibleSecondary)
                 } header: {
                     Text("Diagnostics")
                 } footer: {

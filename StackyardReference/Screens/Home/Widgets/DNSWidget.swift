@@ -6,17 +6,21 @@ struct DNSWidget: View {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.serverClient) private var client
     @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
 
     private struct Segment: Identifiable {
         let id: String
         let label: String
         let value: Int
-        let color: Color
+        let color: UInt32
     }
 
     @State private var live: DNSStats?
     @State private var failure: WidgetFailure?
+    @GestureState private var touch: CGPoint?
+    @State private var hover: CGPoint?
 
     private var demo: Bool { live == nil && (client == nil || demoWidgetData) }
     private var loading: Bool { live == nil && !demo && failure == nil }
@@ -35,17 +39,35 @@ struct DNSWidget: View {
     private var allowed: Int { max(0, total - blocked - cached) }
     private var percent: Int { total > 0 ? Int((Double(blocked) / Double(total) * 100).rounded()) : 0 }
 
-    private static let blockedRed = Color(.systemRed)
+    private static let blockedRed: UInt32 = 0xFF4245
 
     private var segments: [Segment] {
         [
-            Segment(id: "allowed", label: WidgetText.t("dns", "ui.allowed"), value: allowed, color: Color(.systemGreen)),
-            Segment(id: "cached", label: WidgetText.t("dns", "ui.cached"), value: cached, color: Color(.systemBlue)),
+            Segment(id: "allowed", label: WidgetText.t("dns", "ui.allowed"), value: allowed, color: 0x30D158),
+            Segment(id: "cached", label: WidgetText.t("dns", "ui.cached"), value: cached, color: 0x0091FF),
             Segment(id: "blocked", label: WidgetText.t("dns", "ui.blocked"), value: blocked, color: Self.blockedRed),
         ].filter { $0.value > 0 }
     }
 
     private var rtl: Bool { direction == .rightToLeft }
+
+    private var selected: Int? {
+        guard !loading, let p = touch ?? hover else { return nil }
+        return Self.pick(p, size: CGSize(width: Self.innerWidth, height: Self.flowHeight), values: segments.map(\.value))
+    }
+
+    private var selectedSegment: Segment? { selected.map { segments[$0] } }
+
+    private var headline: String {
+        if let s = selectedSegment { return Self.short(s.value) }
+        return (Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(AppLanguage.numberLocale))
+    }
+
+    private var headlineInk: Color {
+        hex(readableInk(selectedSegment?.color ?? Self.blockedRed, min: 3, light: colorScheme == .light))
+    }
+
+    private var ease: Animation? { reduceMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15) }
 
     /// The web's fmt: k and M stay Latin symbols, the digits follow the language.
     private static func short(_ n: Int) -> String {
@@ -122,17 +144,17 @@ struct DNSWidget: View {
 
     private var content: some View {
         ZStack(alignment: .topLeading) {
-            Text((Double(percent) / 100).formatted(.percent.precision(.fractionLength(0)).locale(AppLanguage.numberLocale)))
+            Text(headline)
                 .font(.system(size: 26, weight: .bold))
                 .kerning(-0.52)
                 .monospacedDigit()
-                .foregroundStyle(Self.blockedRed)
+                .animation(ease) { $0.foregroundStyle(headlineInk) }
                 .lineLimit(1)
                 .environment(\.layoutDirection, direction)
                 .frame(width: Self.innerWidth, height: Self.pctHeight, alignment: rtl ? .trailing : .leading)
                 .offset(x: Self.padX, y: Self.padTop)
 
-            Text(WidgetText.t("dns", "ui.queriesBlocked"))
+            Text(selectedSegment?.label ?? WidgetText.t("dns", "ui.queriesBlocked"))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(inkSecondary)
                 .lineLimit(1)
@@ -143,13 +165,21 @@ struct DNSWidget: View {
 
             flow
                 .frame(width: Self.innerWidth, height: Self.flowHeight)
+                .contentShape(.rect)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 0)
+                        .updating($touch) { value, state, _ in state = value.location }
+                )
+                .onContinuousHover { phase in
+                    if case .active(let p) = phase { hover = p } else { hover = nil }
+                }
                 .offset(x: Self.padX, y: Self.flowTop)
 
             LegendLayout(hSpacing: 10, vSpacing: Self.legendRowGap, rightToLeft: rtl) {
                 ForEach(segments) { segment in
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(segment.color)
+                            .fill(hex(segment.color))
                             .frame(width: 6, height: 6)
                         Text(segment.label)
                             .font(.system(size: 11, weight: .semibold))
@@ -171,12 +201,29 @@ struct DNSWidget: View {
 
     private var flow: some View {
         let ph = loading
-        let segs: [(Int, Color)] = ph
-            ? [(6, Color.secondary.opacity(0.3)), (3, Color.secondary.opacity(0.3)), (2, Color.secondary.opacity(0.3))]
-            : segments.map { ($0.value, $0.color) }
-        let source = ph ? Color.secondary.opacity(0.3) : sourceColor
-        return Canvas { context, size in
-            Self.drawFlow(in: &context, size: size, segments: segs, source: source)
+        let grey = Color.secondary.opacity(0.3)
+        let values = ph ? [6, 3, 2] : segments.map(\.value)
+        let colors = ph ? [grey, grey, grey] : segments.map { hex($0.color) }
+        let source = ph ? grey : sourceColor
+        let geo = Self.layout(values)
+        let sel = ph ? nil : selected
+        return ZStack {
+            ForEach(geo.indices, id: \.self) { i in
+                FlowShape(path: Self.ribbon(x0: Self.nodeW, c0: geo[i].sy, x1: Self.viewW - Self.nodeW, c1: geo[i].ty, t: geo[i].t))
+                    .fill(colors[i].opacity(0.6))
+                    .opacity(sel == nil || sel == i ? 1 : 0.3)
+                    .animation(ease, value: sel)
+            }
+            if !geo.isEmpty {
+                let tSum = geo.reduce(0) { $0 + $1.t }
+                FlowShape(path: Path(roundedRect: CGRect(x: 0, y: (Self.viewH - tSum) / 2, width: Self.nodeW, height: tSum), cornerRadius: 4, style: .circular))
+                    .fill(source)
+            }
+            ForEach(geo.indices, id: \.self) { i in
+                let t = geo[i].t
+                FlowShape(path: Path(roundedRect: CGRect(x: Self.viewW - Self.nodeW, y: geo[i].ty - t / 2, width: Self.nodeW, height: t), cornerRadius: min(4, t / 2), style: .circular))
+                    .fill(colors[i])
+            }
         }
     }
 
@@ -185,34 +232,37 @@ struct DNSWidget: View {
     nonisolated private static let nodeW: CGFloat = 8
     nonisolated private static let sourceShare: CGFloat = 0.5
 
-    nonisolated private static func drawFlow(in context: inout GraphicsContext, size: CGSize, segments: [(Int, Color)], source: Color) {
-        guard !segments.isEmpty else { return }
-        let scale = CGAffineTransform(scaleX: size.width / viewW, y: size.height / viewH)
-        let sum = CGFloat(segments.reduce(0) { $0 + $1.0 })
-        let sourceH = viewH * sourceShare
-        let thickness = segments.map { max(2, CGFloat($0.0) / sum * sourceH) }
+    /// Each ribbon's centre at the source (sy) and at its node (ty), and its thickness, in the 240 by 120 view box.
+    nonisolated private static func layout(_ values: [Int]) -> [(sy: CGFloat, ty: CGFloat, t: CGFloat)] {
+        guard !values.isEmpty else { return [] }
+        let sum = CGFloat(values.reduce(0, +))
+        let thickness = values.map { max(2, CGFloat($0) / sum * viewH * sourceShare) }
         let tSum = thickness.reduce(0, +)
-        let gap = segments.count > 1 ? (viewH - tSum) / CGFloat(segments.count - 1) : 0
-        let x0 = nodeW
-        let x1 = viewW - nodeW
-
+        let gap = values.count > 1 ? (viewH - tSum) / CGFloat(values.count - 1) : 0
         var sy = (viewH - tSum) / 2
-        var ty = segments.count > 1 ? 0 : (viewH - tSum) / 2
-        var nodes: [(Path, Color)] = []
-        for (i, segment) in segments.enumerated() {
-            let t = thickness[i]
-            let link = ribbon(x0: x0, c0: sy + t / 2, x1: x1, c1: ty + t / 2, t: t)
-            context.fill(link.applying(scale), with: .color(segment.1.opacity(0.6)))
-            let rect = CGRect(x: x1, y: ty, width: nodeW, height: t)
-            nodes.append((Path(roundedRect: rect, cornerRadius: min(4, t / 2), style: .circular), segment.1))
+        var ty = values.count > 1 ? 0 : (viewH - tSum) / 2
+        var out: [(sy: CGFloat, ty: CGFloat, t: CGFloat)] = []
+        for t in thickness {
+            out.append((sy: sy + t / 2, ty: ty + t / 2, t: t))
             sy += t
             ty += t + gap
         }
-        let sourceRect = CGRect(x: 0, y: (viewH - tSum) / 2, width: nodeW, height: tSum)
-        context.fill(Path(roundedRect: sourceRect, cornerRadius: 4, style: .circular).applying(scale), with: .color(source))
-        for node in nodes {
-            context.fill(node.0.applying(scale), with: .color(node.1))
+        return out
+    }
+
+    nonisolated private static func pick(_ p: CGPoint, size: CGSize, values: [Int]) -> Int? {
+        let geo = layout(values)
+        guard !geo.isEmpty, size.width > 0, size.height > 0 else { return nil }
+        let x = p.x / size.width * viewW
+        let y = p.y / size.height * viewH
+        let u = min(1, max(0, (x - nodeW) / (viewW - 2 * nodeW)))
+        var best = 0
+        var bestD = CGFloat.infinity
+        for (i, s) in geo.enumerated() {
+            let d = abs(s.sy + (s.ty - s.sy) * (3 * u * u - 2 * u * u * u) - y) - s.t / 2
+            if d < bestD { bestD = d; best = i }
         }
+        return best
     }
 
     nonisolated private static func ribbon(x0: CGFloat, c0: CGFloat, x1: CGFloat, c1: CGFloat, t: CGFloat) -> Path {
@@ -226,6 +276,34 @@ struct DNSWidget: View {
         p.closeSubpath()
         return p
     }
+}
+
+/// A path in the 240 by 120 view box, stretched to the frame like the web's preserveAspectRatio="none".
+private struct FlowShape: Shape {
+    let path: Path
+
+    func path(in rect: CGRect) -> Path {
+        path.applying(CGAffineTransform(scaleX: rect.width / 240, y: rect.height / 120))
+    }
+}
+
+private func hex(_ v: UInt32) -> Color {
+    Color(.sRGB, red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+}
+
+/// The web's readableInk on a solid card: darker on white until min:1; unchanged on the dark card.
+private func readableInk(_ v: UInt32, min: Double, light: Bool) -> UInt32 {
+    guard light else { return v }
+    func lin(_ c: Double) -> Double { let x = c / 255; return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4) }
+    func lum(_ c: [Double]) -> Double { 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]) }
+    var rgb = [Double((v >> 16) & 0xFF), Double((v >> 8) & 0xFF), Double(v & 0xFF)]
+    var k = 0
+    while k < 40 && 1.05 / (lum(rgb) + 0.05) < min {
+        rgb = rgb.map { $0 * 0.95 }
+        k += 1
+    }
+    let r = rgb.map { UInt32($0.rounded()) }
+    return r[0] << 16 | r[1] << 8 | r[2]
 }
 
 private struct LegendLayout: Layout {

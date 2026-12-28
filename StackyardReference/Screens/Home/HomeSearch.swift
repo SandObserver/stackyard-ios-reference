@@ -47,6 +47,7 @@ struct HomeSearch: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(role: .close) { close() }
+                        .tint(Color(uiColor: .label))
                 }
             }
             .searchable(text: $query, isPresented: $active, prompt: "Apps and Folders")

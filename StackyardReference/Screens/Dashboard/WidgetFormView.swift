@@ -261,6 +261,7 @@ private struct PickListSection: View {
                         Text(option.title).tag(option.key)
                     }
                 }
+                .tint(Color.accessibleSecondary)
             }
         } header: {
             Text(field.title)
@@ -345,7 +346,7 @@ private struct FieldControl: View {
                 Text(field.title)
                 ColorSwatches(
                     selection: Binding { field.effective(values)?.text ?? "#0091FF" } set: { values[field.key] = .string($0) },
-                    swatches: ColorSwatches.hues
+                    swatches: ColorSwatches.widget
                 )
             }
         case "multiselect":
@@ -402,6 +403,7 @@ private struct FieldControl: View {
                 Text(option.title).tag(option.key)
             }
         }
+        .tint(Color.accessibleSecondary)
     }
 
     private var selectedTitle: String {

@@ -61,7 +61,8 @@ struct DashboardScreen: View {
                         items: config.dockItems,
                         footer: layoutDirection == .rightToLeft
                             ? String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe left on an app to dock or undock it.")
-                            : String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe right on an app to dock or undock it.")
+                            : String(localized: "\(config.dockItems.count) of \(StackyardConfig.dockMax) places used. Shown at the bottom of every page. Swipe right on an app to dock or undock it."),
+                        gauge: Double(config.dockItems.count) / Double(StackyardConfig.dockMax)
                     )
                     reorderableSection("Dashboard", items: config.pageItems, footer: nil)
                 }
@@ -93,7 +94,7 @@ struct DashboardScreen: View {
         .rowActionPresenters(actions)
     }
 
-    private func reorderableSection(_ title: String, items: [Item], footer: String?) -> some View {
+    private func reorderableSection(_ title: String, items: [Item], footer: String?, gauge: Double? = nil) -> some View {
         Section {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 ItemRow(item: item, editing: $editing, actions: actions, move: move(in: items, at: index))
@@ -108,7 +109,15 @@ struct DashboardScreen: View {
             Text(title)
         } footer: {
             if let footer {
-                Text(footer).foregroundStyle(Color.accessibleSecondary)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if let gauge {
+                        Image("sy-dock-shelf", variableValue: gauge)
+                            .foregroundStyle(Color.accent)
+                            .animation(.smooth, value: gauge)
+                            .accessibilityHidden(true)
+                    }
+                    Text(footer).foregroundStyle(Color.accessibleSecondary)
+                }
             }
         }
     }

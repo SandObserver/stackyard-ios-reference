@@ -31,9 +31,11 @@ struct DisplayScreen: View {
                     Picker("Display Mode", selection: $displayMode) {
                         ForEach(DisplayMode.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     Picker("Icons & Widgets", selection: $iconStyle) {
                         ForEach(IconStyle.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     StackedRow(title: Text("Glass")) {
                         TickSlider(value: snappedGlass, ticks: [0, 0.5, 1], minimumImage: "sy-glass-clear", maximumImage: "sy-glass-tinted",
                                    minimumEffect: .bounce.up.byLayer)
@@ -60,6 +62,7 @@ struct DisplayScreen: View {
                     Picker("Show App Names", selection: $store.config.settings.labelsMode) {
                         ForEach(LabelsMode.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     Toggle("Type to Search", isOn: $store.config.settings.typeToSearch)
                     Toggle("Keep Screen Awake", isOn: $store.config.settings.keepAwake)
                 } header: {
@@ -72,6 +75,7 @@ struct DisplayScreen: View {
                     Picker("Source", selection: $store.config.settings.wallpaperSource) {
                         ForEach(WallpaperSource.allCases) { Text($0.title).tag($0) }
                     }
+                    .tint(Color.accessibleSecondary)
                     switch settings.wallpaperSource {
                     case .unsplash:
                         if store.isServer {
@@ -97,6 +101,7 @@ struct DisplayScreen: View {
                         }
                         .disabled(shuffling)
                         .sensoryFeedback(.success, trigger: shuffled)
+                        PhotoCreditRow(shuffled: shuffled)
                             .disabled(store.isServer && keyStored != true)
                     case .url:
                         ValueRow(String(localized: "Image"), value: photoName ?? String(localized: "None"))
@@ -124,8 +129,9 @@ struct DisplayScreen: View {
                         Picker("Fit", selection: $store.config.settings.wallpaperFit) {
                             ForEach(WallpaperFit.allCases) { Text($0.title).tag($0) }
                         }
+                        .tint(Color.accessibleSecondary)
                     case .color:
-                        ColorSwatches(selection: $store.config.settings.wallpaperColor, swatches: ColorSwatches.wallpaper)
+                        WallpaperSwatches(selection: $store.config.settings.wallpaperColor)
                     }
                     if showsBrightness {
                         BrightnessRow(value: $store.config.settings.wallpaperBrightness)
@@ -345,5 +351,62 @@ private struct BrightnessRow: View {
             .accessibilityLabel("Brightness")
             .accessibilityValue(Text(value, format: .percent.precision(.fractionLength(0))))
         }
+    }
+}
+
+/// Today's Unsplash photo and the photographer credit Unsplash requires.
+private struct PhotoCreditRow: View {
+    let shuffled: Int
+    @Environment(ConfigStore.self) private var store
+    @State private var photo: ServerClient.TodaysPhoto?
+
+    var body: some View {
+        Group {
+            if store.isServer, let credit = photo?.credit {
+                HStack(spacing: 12) {
+                    AsyncImage(url: thumbnail) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Color(uiColor: .tertiarySystemFill)
+                    }
+                    .frame(width: 44, height: 44)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                    Text(attributed(credit))
+                        .font(.subheadline)
+                        .foregroundStyle(Color.accessibleSecondary)
+                }
+            }
+        }
+        .task(id: Key(pick: store.config.settings.raw["wallpaperPick"]?.stringValue, shuffled: shuffled)) {
+            photo = await store.client?.todaysPhoto()
+        }
+    }
+
+    private struct Key: Equatable {
+        let pick: String?
+        let shuffled: Int
+    }
+
+    private var thumbnail: URL? {
+        guard let url = photo?.url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        var items = (parts.queryItems ?? []).filter { !["w", "h", "fit", "crop"].contains($0.name) }
+        items += [URLQueryItem(name: "w", value: "132"), URLQueryItem(name: "h", value: "132"), URLQueryItem(name: "fit", value: "crop")]
+        parts.queryItems = items
+        return parts.url
+    }
+
+    private func attributed(_ credit: ServerClient.PhotoCredit) -> AttributedString {
+        let site = "Unsplash"
+        var text = AttributedString(String(localized: "Photo by \(credit.name) on \(site)"))
+        if let range = text.range(of: credit.name) {
+            text[range].link = credit.profile
+            text[range].foregroundColor = Color.accent
+        }
+        if let range = text.range(of: site, options: .backwards) {
+            text[range].link = credit.site
+            text[range].foregroundColor = Color.accent
+        }
+        return text
     }
 }

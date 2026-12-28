@@ -166,6 +166,7 @@ struct ItemEditor: View {
                             Text(variantTitle(variant.key)).tag(variant.ref)
                         }
                     }
+                    .tint(Color.accessibleSecondary)
                 }
             }
             .task(id: draft.iconUrl) { await loadVariants() }
@@ -180,7 +181,7 @@ struct ItemEditor: View {
             Section {
                 ColorSwatches(
                     selection: Binding { draft.color ?? "auto" } set: { draft.color = $0 == "auto" ? nil : $0 },
-                    swatches: ColorSwatches.hues,
+                    swatches: [],
                     styles: ColorSwatches.tileStyles
                 )
             } header: {
@@ -276,6 +277,7 @@ struct ItemEditor: View {
                     Text(guest.name.map { "\($0) (\(guest.vmid))" } ?? String(localized: "Guest \(guest.vmid)")).tag(guest.vmid)
                 }
             }
+            .tint(Color.accessibleSecondary)
         }
     }
 
@@ -381,6 +383,7 @@ struct ItemEditor: View {
                         Text(label).tag(name)
                     }
                 }
+                .tint(Color.accessibleSecondary)
             } else {
                 ValueRow(String(localized: "Widget Type"), value: isCustomWidget ? String(localized: "Custom") : ItemIcon.widgetTitle(draft.widgetType))
             }
@@ -388,6 +391,7 @@ struct ItemEditor: View {
                 Picker("Size", selection: $draft.widgetSize) {
                     ForEach(sizeChoices) { Text($0.title).tag($0) }
                 }
+                .tint(Color.accessibleSecondary)
             }
         } footer: {
             if isNew {
@@ -420,6 +424,7 @@ struct ItemEditor: View {
                     Text("Default").tag("")
                     ForEach(Self.referrerPolicies, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
+                .tint(Color.accessibleSecondary)
                 FieldRow(title: String(localized: "Allowed Features"), text: rawString("iframe", "allow"), prompt: "autoplay; fullscreen")
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()

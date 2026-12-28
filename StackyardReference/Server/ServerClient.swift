@@ -251,6 +251,22 @@ nonisolated final class ServerClient: Sendable {
         let updateAvailable: Bool?
     }
 
+    nonisolated struct PhotoCredit: Decodable, Sendable, Equatable {
+        let name: String
+        let profile: URL
+        let site: URL
+    }
+
+    nonisolated struct TodaysPhoto: Decodable, Sendable, Equatable {
+        let url: URL?
+        let credit: PhotoCredit?
+    }
+
+    func todaysPhoto() async -> TodaysPhoto? {
+        guard let data = try? await json("/api/wallpaper") else { return nil }
+        return try? JSONDecoder().decode(TodaysPhoto.self, from: data)
+    }
+
     func versionInfo() async -> VersionInfo? {
         guard let data = try? await json("/api/version") else { return nil }
         return try? JSONDecoder().decode(VersionInfo.self, from: data)

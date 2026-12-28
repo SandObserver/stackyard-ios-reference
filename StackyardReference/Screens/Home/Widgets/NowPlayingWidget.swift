@@ -19,6 +19,7 @@ struct NowPlayingWidget: View {
     @State private var packCount = 0
     @State private var spinBase: Double = 0
     @State private var spinStart = Date()
+    @State private var leaderShown = true
 
     @State private var live: NowPlayingFeed?
     @State private var failure: WidgetFailure?
@@ -68,7 +69,8 @@ struct NowPlayingWidget: View {
     }
 
     private var session: NowPlayingSession { session(at: index) }
-    private var targetRadius: CGFloat { G.packRadius(session.progress) }
+    private var leader: Bool { pending || live?.sessions.isEmpty == true }
+    private var targetRadius: CGFloat { leader ? G.leaderRadius : G.packRadius(session.progress) }
     private var spinning: Bool { session.playing && !reduceMotion && shownFailure == nil }
 
     var body: some View {
@@ -87,6 +89,10 @@ struct NowPlayingWidget: View {
         .onAppear {
             packRadius = targetRadius
             strandRadius = targetRadius
+            leaderShown = leader
+        }
+        .onChange(of: leader) { _, now in
+            withAnimation(reduceMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.2)) { leaderShown = now }
         }
         .onChange(of: targetRadius) { _, radius in movePack(to: radius) }
         .onChange(of: spinning) { wasSpinning, _ in
@@ -138,22 +144,35 @@ struct NowPlayingWidget: View {
                 .nowPlayingPlace(x: G.margin, y: 99, width: G.inner, height: G.windowHeight)
 
             NowPlayingStrand(radius: strandRadius)
-                .stroke(G.hex(0x0B0B0C), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+                .stroke(
+                    leaderShown ? Color.white.opacity(0.45) : G.hex(0x0B0B0C),
+                    style: StrokeStyle(lineWidth: leaderShown ? 0.9 : 1.3, lineCap: .round)
+                )
                 .opacity(strandOpacity)
                 .frame(width: 170, height: 170)
 
-            NowPlayingTape()
-                .frame(width: 2 * G.packMax, height: 2 * G.packMax)
-                .mask(Circle().frame(width: 2 * packRadius, height: 2 * packRadius))
-                .position(G.centre)
+            ZStack {
+                NowPlayingTape()
+                    .opacity(leaderShown ? 0 : 1)
+                RadialGradient(
+                    colors: [.white.opacity(0.06), .white.opacity(0.18)],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: G.packMax * CGFloat(2).squareRoot()
+                )
+                .opacity(leaderShown ? 1 : 0)
+            }
+            .frame(width: 2 * G.packMax, height: 2 * G.packMax)
+            .mask(Circle().frame(width: 2 * packRadius, height: 2 * packRadius))
+            .position(G.centre)
 
             Circle()
-                .stroke(Color.black.opacity(0.7), lineWidth: 0.5)
+                .stroke(leaderShown ? Color.white.opacity(0.4) : Color.black.opacity(0.7), lineWidth: leader ? 0.75 : 0.5)
                 .frame(width: 2 * packRadius - 0.5, height: 2 * packRadius - 0.5)
                 .position(G.centre)
 
             TimelineView(.animation(minimumInterval: nil, paused: !spinning || !onScreen)) { context in
-                NowPlayingReel(tint: G.tint)
+                NowPlayingReel(tint: G.tint(provider))
                     .frame(width: G.reelBox, height: G.reelBox)
                     .rotationEffect(.degrees(angle(at: context.date, spinning: spinning)))
             }
@@ -193,7 +212,7 @@ struct NowPlayingWidget: View {
                 .overlay(shape.strokeBorder(Color.black.opacity(0.18), lineWidth: 1))
                 .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill((shownFailure == nil ? G.tint : G.hex(0x636366)).shadow(.inner(color: .black.opacity(0.2), radius: 0, x: 0, y: 0.5)))
+                        .fill((shownFailure == nil ? G.tint(provider) : G.hex(0x636366)).shadow(.inner(color: .black.opacity(0.2), radius: 0, x: 0, y: 0.5)))
                         .frame(height: 19)
                 }
                 .clipShape(shape)
@@ -208,8 +227,8 @@ struct NowPlayingWidget: View {
                 swappingLabel { shown in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(shown.title)
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(G.hex(0x1C1C1E))
+                            .font(.system(size: 13, weight: shown.idle ? .semibold : .bold))
+                            .foregroundStyle(G.hex(shown.idle ? 0x636366 : 0x1C1C1E))
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .autoDirection(shown.title)
@@ -247,7 +266,7 @@ struct NowPlayingWidget: View {
                 pager
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(shownFailure == nil ? G.ink(provider) : .white)
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .nowPlayingPlace(x: G.margin, y: 73, width: G.inner, height: 19)
@@ -367,8 +386,10 @@ private struct NowPlayingSession {
     let playing: Bool
     let spoken: String
     let link: String
+    let idle: Bool
 
-    init(title: String, subtitle: String, player: String, progress: Double, playing: Bool, spoken: String, link: String = "") {
+    init(title: String, subtitle: String, player: String, progress: Double, playing: Bool, spoken: String, link: String = "", idle: Bool = false) {
+        self.idle = idle
         self.title = title
         self.subtitle = subtitle
         self.player = player
@@ -410,13 +431,13 @@ private struct NowPlayingSession {
 
     static func idle(provider: String) -> NowPlayingSession {
         let nothing = WidgetText.t("nowplaying", "ui.nothingPlaying")
-        return NowPlayingSession(title: nothing, subtitle: "", player: providerNames[provider] ?? "", progress: 0, playing: false, spoken: nothing)
+        return NowPlayingSession(title: nothing, subtitle: "", player: providerNames[provider] ?? "", progress: 0, playing: false, spoken: nothing, idle: true)
     }
 
     static func loading(provider: String) -> NowPlayingSession {
         let label = WidgetText.t("nowplaying", "widget.label")
         return NowPlayingSession(title: label, subtitle: WidgetText.t("nowplaying", "ui.nothingPlaying"),
-                                 player: providerNames[provider] ?? "", progress: 0, playing: false, spoken: label)
+                                 player: providerNames[provider] ?? "", progress: 0, playing: false, spoken: label, idle: true)
     }
 
     static var demo: [NowPlayingSession] {
@@ -447,9 +468,23 @@ nonisolated private enum NowPlayingGeometry {
     static let rollerRadius: CGFloat = 3 * pxPerMM
     static let runTo = CGPoint(x: 167.9, y: 0)
     static let emptyRadius: CGFloat = hubRadius + 0.8 * pxPerMM
+    static let leaderRadius: CGFloat = hubRadius + 0.5 * pxPerMM
     static let hubTurnSeconds: Double = 2 * Double.pi * 13 / 33.35
 
-    static let tint = hex(0x007CA6)
+    static func tint(_ provider: String) -> Color {
+        switch provider {
+        case "plex": hex(0xE5A00D)
+        case "jellyfin": hex(0x007CA6)
+        case "emby": hex(0x4CAF50)
+        case "navidrome": hex(0x0091FF)
+        default: hex(0x8E8E93)
+        }
+    }
+
+    /// White on Plex, Emby and Navidrome is below 4.5:1.
+    static func ink(_ provider: String) -> Color {
+        ["plex", "emby", "navidrome"].contains(provider) ? hex(0x1C1C1E) : .white
+    }
     static let exitCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.23, y: 1), endControlPoint: UnitPoint(x: 0.32, y: 1))
     static let enterCurve = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.32, y: 0.72), endControlPoint: UnitPoint(x: 0, y: 1))
 

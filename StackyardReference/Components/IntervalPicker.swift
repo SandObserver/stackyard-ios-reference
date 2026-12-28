@@ -45,6 +45,7 @@ struct IntervalPicker: View {
             Divider()
             Text(isCustom ? String(localized: "Custom (\(Self.duration(seconds ?? fallback)))") : String(localized: "Custom")).tag(Self.customTag)
         }
+        .tint(Color.accessibleSecondary)
         .pickerStyle(.menu)
         if isCustom {
             HStack(spacing: 0) {

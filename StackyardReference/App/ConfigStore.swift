@@ -25,6 +25,7 @@ final class ConfigStore {
     private(set) var unhealthy: Set<String> = []
     private(set) var widgetTypes: [WidgetManifest] = []
     private(set) var saving = false
+    private(set) var heartbeat = 0
     var notice: SaveNotice?
     private var etag: String?
     private var baseline: StackyardConfig?
@@ -458,6 +459,7 @@ final class ConfigStore {
             persist()
         }
         lastError = nil
+        heartbeat += 1
         if iconLoader == nil { await loadIcons(client) }
         if widgetTypes.isEmpty { widgetTypes = (try? await client.widgetTypes()) ?? [] }
     }

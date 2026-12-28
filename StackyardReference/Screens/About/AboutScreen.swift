@@ -27,9 +27,9 @@ struct AboutScreen: View {
                 Section {
                     switch store.source {
                     case .server(let url):
-                        ValueRow(String(localized: "Server"), value: url.absoluteString)
+                        ServerRow(url: url)
                         if let version = versionInfo?.current ?? store.serverVersion {
-                            ValueRow(String(localized: "Version"), value: version.replacing(/^v/, with: ""))
+                            VersionRow(version: version.replacing(/^v/, with: ""))
                         }
                         if versionInfo?.updateAvailable == true, let latest = versionInfo?.latest {
                             Link(destination: URL(string: "https://github.com/SandObserver/stackyard/releases/latest")!) {
@@ -37,7 +37,7 @@ struct AboutScreen: View {
                                     Label(String(localized: "Update to v\(latest.replacing(/^v/, with: ""))"), image: "sy-up")
                                     Spacer()
                                     StackyardIcon("external", size: 14)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.accessibleSecondary)
                                         .accessibilityHidden(true)
                                 }
                             }
@@ -60,11 +60,14 @@ struct AboutScreen: View {
                     ForEach(links) { link in
                         Link(destination: link.url) {
                             HStack {
-                                Label { Text(link.title) } icon: { Image("sy-\(link.icon)") }
-                                    .foregroundStyle(.primary)
+                                Label {
+                                    Text(link.title).foregroundStyle(Color(uiColor: .label))
+                                } icon: {
+                                    Image("sy-\(link.icon)").foregroundStyle(Color.accent)
+                                }
                                 Spacer()
                                 StackyardIcon("external", size: 14)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.accessibleSecondary)
                                     .accessibilityHidden(true)
                             }
                         }
@@ -142,5 +145,65 @@ private struct AboutSignature: View {
             try? await Task.sleep(for: .milliseconds(80))
             spin += 1
         }
+    }
+}
+
+private struct ServerRow: View {
+    let url: URL
+    @Environment(ConfigStore.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let alive = store.lastError == nil
+        LabeledContent {
+            HStack(spacing: 6) {
+                Image("sy-status-dot")
+                    .font(.system(size: 9))
+                    .foregroundStyle(alive ? Color.accent : Color.accessibleSecondary)
+                    .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : store.heartbeat)
+                Text(url.absoluteString).foregroundStyle(Color.accessibleSecondary)
+            }
+        } label: {
+            Text("Server")
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(alive ? Text("Reachable") : Text("Not Reachable"))
+    }
+}
+
+private struct VersionRow: View {
+    let version: String
+    @State private var showsRelease = false
+    @State private var released: Date?
+
+    var body: some View {
+        Button {
+            withAnimation(.snappy) { showsRelease.toggle() }
+            if released == nil { Task { released = await Self.releaseDate(of: version) } }
+        } label: {
+            LabeledContent {
+                Text(shown)
+                    .foregroundStyle(Color.accessibleSecondary)
+                    .contentTransition(.numericText())
+            } label: {
+                Text("Version").foregroundStyle(Color(uiColor: .label))
+            }
+        }
+        .accessibilityHint(Text("Shows when this version was released."))
+    }
+
+    private var shown: String {
+        guard showsRelease, let released else { return version }
+        return String(localized: "Released \(released.formatted(.relative(presentation: .named)))")
+    }
+
+    private struct Release: Decodable { let published_at: Date }
+
+    private static func releaseDate(of version: String) async -> Date? {
+        guard let url = URL(string: "https://api.github.com/repos/SandObserver/stackyard/releases/tags/v\(version)"),
+              let (data, _) = try? await URLSession.shared.data(from: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode(Release.self, from: data))?.published_at
     }
 }

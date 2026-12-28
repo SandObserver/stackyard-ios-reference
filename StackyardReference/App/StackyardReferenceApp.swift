@@ -226,6 +226,7 @@ private struct SettingsCloseButton: ViewModifier {
         content.toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(role: .close) { close() }
+                    .tint(Color(uiColor: .label))
             }
         }
     }

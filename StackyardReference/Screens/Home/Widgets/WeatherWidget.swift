@@ -10,6 +10,11 @@ struct WeatherWidget: View {
     @Environment(\.serverClient) private var client
     @Environment(\.openURL) private var openURL
     @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
+    @AppStorage(PrefKey.reduceTransparency) private var reduceTransparency = false
+    @Environment(\.accessibilityReduceTransparency) private var systemReduceTransparency
+    @State private var peek = false
+    @State private var hovering = false
+    @State private var peekTask: Task<Void, Never>?
 
     private var demo: Bool { live == nil && (client == nil || demoWidgetData) }
     private var pending: Bool { live == nil && !demo }
@@ -36,7 +41,9 @@ struct WeatherWidget: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(pending ? shownFailure?.line ?? WidgetText.t("weather", "widget.label") : spoken(at: timeline.date))
                 .accessibilityValue(pending ? "" : shownFailure?.line ?? "")
+                .overlay(alignment: .topTrailing) { alertBadge }
         }
+        .onHover { hovering = $0 }
         .widgetPoll(item, endpoint: "weather", every: .seconds(600), into: Binding(
             get: { live },
             set: { live = $0; fetchedAt = .now }
@@ -92,6 +99,70 @@ struct WeatherWidget: View {
         .background(isDay ? Color.white : weatherHex(0x1C1C1E))
         .environment(\.colorScheme, isDay ? .light : .dark)
         .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
+    }
+
+    private var alert: WeatherAlert? { (live?.alerts ?? []).first(where: \.valid) }
+
+    private static let levelInk: [UInt32] = [0, 0xFFD600, 0xFF9230, 0xFF4245, 0xDB34F2, 0xB78A66]
+    private static let levelInkDay: [UInt32] = [0, 0xA88300, 0xE05A00, 0xFF4245, 0xDB34F2, 0xB78A66]
+
+    @ViewBuilder private var alertBadge: some View {
+        if let alert, let level = alert.level {
+            let ink = isDay ? weatherHex(0x2C2C2E) : Color.white
+            let accent = weatherHex((isDay ? Self.levelInkDay : Self.levelInk)[level])
+            let icon = Image(alert.kind == "uv" ? "sy-uv" : "sy-air")
+                .resizable()
+                .scaledToFit()
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(ink, accent)
+                .frame(width: 18, height: 18)
+            let value = WidgetText.number(alert.value ?? 0)
+            let solid = reduceTransparency || systemReduceTransparency
+            ZStack(alignment: .topTrailing) {
+                icon
+                    .frame(width: 32, height: 32)
+                    .contentShape(.rect)
+                    .onTapGesture { showPeek() }
+                    .padding(.top, 4)
+                    .padding(.trailing, 4)
+                HStack(spacing: 5) {
+                    Text(WidgetText.t("weather", alert.kind == "uv" ? "ui.uvShort" : "ui.airShort", ["value": value]))
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(ink)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(height: 18)
+                    icon
+                }
+                .padding(.vertical, 5)
+                .padding(.leading, 10)
+                .padding(.trailing, 5)
+                .background {
+                    ZStack {
+                        if !solid { Capsule().fill(.ultraThinMaterial) }
+                        Capsule().fill(isDay ? Color.white.opacity(0.82) : weatherHex(0x3A3A3C, 0.82))
+                    }
+                    .shadow(color: .black.opacity(isDay ? 0.12 : 0.4), radius: 3, y: 1)
+                }
+                .padding(.top, 2)
+                .padding(.trailing, 2)
+                .opacity(peek || hovering ? 1 : 0)
+                .allowsHitTesting(false)
+                .animation(reduceMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.2), value: peek || hovering)
+            }
+            .environment(\.colorScheme, isDay ? .light : .dark)
+            .staleData(live != nil && shownFailure != nil)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func showPeek() {
+        peek = true
+        peekTask?.cancel()
+        peekTask = Task {
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { peek = false }
+        }
     }
 
     private var placeholderArt: some View {

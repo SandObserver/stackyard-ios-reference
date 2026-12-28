@@ -10,6 +10,7 @@ struct DiskHealthWidget: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage(PrefKey.demoWidgetData) private var demoWidgetData = false
     @State private var data: DiskData?
     @State private var failure: WidgetFailure?
@@ -144,7 +145,7 @@ struct DiskHealthWidget: View {
                 Text(d.shortName)
                     .font(.system(size: 11, weight: .medium))
                     .kerning(0.88)
-                    .foregroundStyle(hex(0xC7C7CC))
+                    .foregroundStyle(contrast == .increased ? hex(0xEBEBF5) : .white.opacity(d.unread ? 0.5 : 0.62))
                     .lineLimit(1)
                     .fixedSize()
                     .rotationEffect(.degrees(90))

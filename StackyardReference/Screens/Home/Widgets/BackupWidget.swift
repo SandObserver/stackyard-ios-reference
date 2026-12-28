@@ -377,16 +377,7 @@ struct BackupCard: View {
         .environment(\.layoutDirection, .leftToRight)
     }
 
-    private var statusColor: Color? {
-        switch state.color {
-        case 0x30D158?: Color(.systemGreen)
-        case 0xFFD600?: Color(.systemYellow)
-        case 0x0091FF?: Color(.systemBlue)
-        case 0x8E8E93?: Color(.systemGray)
-        case 0xFF4245?: Color(.systemRed)
-        default: state.color.map { hex($0) }
-        }
-    }
+    private var statusColor: Color? { state.color.map { hex($0) } }
 
     private var markInk: Color {
         if state.color != nil { return Self.ink }
@@ -402,7 +393,7 @@ struct BackupCard: View {
     }
 
     private var backInk: Color {
-        if state.color != nil { return .black }
+        if state.color != nil { return Self.ink }
         return dark ? .white : Self.ink
     }
 
@@ -458,7 +449,7 @@ struct BackupCard: View {
                 .frame(height: size.height - 48)
                 .frame(maxHeight: .infinity, alignment: .top)
             BackupName(text: state.name, width: size.width - 14)
-                .foregroundStyle(state.kind == .inactive ? (dark ? hex(0xF2F2F7) : hex(0x636366)) : Self.ink)
+                .foregroundStyle(state.kind == .inactive ? (dark ? hex(0xD1D1D6) : hex(0x8E8E93)) : Self.ink)
                 .padding(EdgeInsets(top: 4, leading: 7, bottom: 8, trailing: 7))
                 .frame(width: size.width, alignment: .leading)
                 .background(frontFill)

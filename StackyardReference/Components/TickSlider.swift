@@ -12,9 +12,10 @@ struct TickSlider: UIViewRepresentable {
     let maximumImage: String
     var minimumEffect: BounceSymbolEffect = .bounce
     var maximumEffect: BounceSymbolEffect = .bounce
+    var trackColors: [Color]?
 
     func makeUIView(context: Context) -> UISlider {
-        let slider = UISlider()
+        let slider = GradientTrackSlider()
         slider.minimumValue = range.lowerBound
         slider.maximumValue = range.upperBound
         if !ticks.isEmpty {
@@ -28,6 +29,11 @@ struct TickSlider: UIViewRepresentable {
         context.coordinator.parent = self
         if abs(Double(slider.value) - value) > 0.0001 { slider.value = Float(value) }
         slider.isEnabled = context.environment.isEnabled
+        if let trackColors, let slider = slider as? GradientTrackSlider {
+            slider.minimumTrackTintColor = .clear
+            slider.maximumTrackTintColor = .clear
+            slider.setGradient(trackColors.map { UIColor($0).cgColor })
+        }
         let traits = UITraitCollection(userInterfaceStyle: context.environment.colorScheme == .dark ? .dark : .light)
         let color = UIColor.label.resolvedColor(with: traits)
         if context.coordinator.imageColor != color {
@@ -73,5 +79,31 @@ struct TickSlider: UIViewRepresentable {
             }
             return nil
         }
+    }
+}
+
+final class GradientTrackSlider: UISlider {
+    private let gradient = CAGradientLayer()
+
+    func setGradient(_ colors: [CGColor]) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradient.colors = colors
+        if gradient.superlayer == nil { layer.insertSublayer(gradient, at: 0) }
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard gradient.superlayer != nil else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let track = trackRect(forBounds: bounds)
+        gradient.frame = CGRect(x: track.minX, y: track.midY - 3, width: track.width, height: 6)
+        gradient.cornerRadius = 3
+        let rtl = effectiveUserInterfaceLayoutDirection == .rightToLeft
+        gradient.startPoint = CGPoint(x: rtl ? 1 : 0, y: 0.5)
+        gradient.endPoint = CGPoint(x: rtl ? 0 : 1, y: 0.5)
+        CATransaction.commit()
     }
 }
