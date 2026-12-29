@@ -13,6 +13,25 @@ import XCTest
 ///
 /// Each step prints `CAPTURE-MARK <Unix time> <scene> <step>` and saves a
 /// screenshot and the element tree.
+/// XCTest waits for the app to have no running animation before each event.
+/// Live status dots loop forever, so every step waited the full timeout.
+/// Scenes time their own pauses instead.
+private enum Quiescence {
+    static func skip() {
+        guard let process = NSClassFromString("XCUIApplicationProcess") else { return }
+        let twoFlags: @convention(block) (AnyObject, Bool, Bool) -> Void = { _, _, _ in }
+        let oneFlag: @convention(block) (AnyObject, Bool) -> Void = { _, _ in }
+        let targets: [(String, Any)] = [
+            ("waitForQuiescenceIncludingAnimationsIdle:isPreEvent:", twoFlags),
+            ("waitForQuiescenceIncludingAnimationsIdle:", oneFlag),
+        ]
+        for (name, block) in targets {
+            guard let method = class_getInstanceMethod(process, NSSelectorFromString(name)) else { continue }
+            method_setImplementation(method, imp_implementationWithBlock(block))
+        }
+    }
+}
+
 final class CaptureTests: XCTestCase {
     private typealias Run = @MainActor (CaptureTests, XCUIApplication) -> Void
 
@@ -53,6 +72,7 @@ final class CaptureTests: XCTestCase {
         default: [false]
         }
         inApp = environment["SY_CAPTURE_RECORDER"] != "simulator"
+        Quiescence.skip()
         continueAfterFailure = true
         defer { XCUIDevice.shared.orientation = .portrait }
 
@@ -163,7 +183,9 @@ final class CaptureTests: XCTestCase {
 
     @MainActor
     private func homeFolder(_ app: XCUIApplication) {
-        guard let folder = visibleFolder(app) else { return XCTFail("No folder on any page") }
+        guard let found = visibleFolder(app) else { return XCTFail("No folder on any page") }
+        let folder = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: found.frame.midX, dy: found.frame.midY))
         folder.tap()
         pause(1.5)
         snapshot(app, "open")
@@ -185,7 +207,7 @@ final class CaptureTests: XCTestCase {
         tapIfPresent(app.buttons["Close"].firstMatch)
         pause(1.5)
         openSettings(app)
-        let top = app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let top = point(app, x: 0.5, y: 0.1)
         top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 150)), withVelocity: .slow, thenHoldForDuration: 0)
         pause(1.2)
         top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)), withVelocity: .fast, thenHoldForDuration: 0)
@@ -256,7 +278,7 @@ final class CaptureTests: XCTestCase {
         row.press(forDuration: 1.2)
         pause(1)
         snapshot(app, "context-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        point(app, x: 0.5, y: 0.93).tap()
         pause(1)
     }
 
@@ -412,7 +434,7 @@ final class CaptureTests: XCTestCase {
 
     @MainActor
     private func tapTitle(_ app: XCUIApplication) {
-        app.navigationBars.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        point(app, x: 0.5, y: 0.08).tap()
     }
 
     /// Types only when a keyboard is up. A failed typeText ends the whole batch.
@@ -442,13 +464,26 @@ final class CaptureTests: XCTestCase {
         pause(1)
     }
 
+    /// A point in the window. Gestures go through points, because an element
+    /// looked up again after the screen changed fails the whole run.
+    @MainActor
+    private func point(_ app: XCUIApplication, x: CGFloat, y: CGFloat) -> XCUICoordinate {
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
     @MainActor
     private func scrollThrough(_ app: XCUIApplication, _ name: String) {
-        let list = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.windows.firstMatch
-        for _ in 0..<3 { list.swipeUp(velocity: .slow) }
+        let low = point(app, x: 0.5, y: 0.75), high = point(app, x: 0.5, y: 0.3)
+        for _ in 0..<3 {
+            low.press(forDuration: 0.05, thenDragTo: high, withVelocity: .default, thenHoldForDuration: 0)
+            pause(0.3)
+        }
         pause(0.8)
         snapshot(app, "\(name)-bottom")
-        for _ in 0..<3 { list.swipeDown(velocity: .fast) }
+        for _ in 0..<3 {
+            high.press(forDuration: 0.05, thenDragTo: low, withVelocity: .fast, thenHoldForDuration: 0)
+            pause(0.2)
+        }
         pause(0.8)
     }
 
