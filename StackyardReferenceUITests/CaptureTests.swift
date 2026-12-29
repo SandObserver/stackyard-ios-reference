@@ -52,6 +52,7 @@ final class CaptureTests: XCTestCase {
         ("editor-app", true, { $0.editorApp($1) }),
         ("settings-about", true, { $0.settingsAbout($1) }),
         ("docs", false, { $0.docsPreview($1) }),
+        ("crawl", false, { $0.crawl($1) }),
     ]
 
     private var scene = ""
@@ -341,7 +342,7 @@ final class CaptureTests: XCTestCase {
     // MARK: Helpers
 
     @MainActor
-    private func pause(_ seconds: TimeInterval) {
+    func pause(_ seconds: TimeInterval) {
         Thread.sleep(forTimeInterval: seconds)
     }
 
@@ -503,6 +504,10 @@ final class CaptureTests: XCTestCase {
 
     /// Saves a full-resolution screenshot and the element tree with frames in points.
     @MainActor
+    func saveStill(_ app: XCUIApplication, _ step: String) {
+        snapshot(app, step)
+    }
+
     private func snapshot(_ app: XCUIApplication, _ step: String) {
         mark(step)
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
