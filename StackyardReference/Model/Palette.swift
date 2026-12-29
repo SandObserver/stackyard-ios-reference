@@ -19,7 +19,7 @@ nonisolated enum Palette {
     }
 
     @MainActor static func color(_ name: String, dark: Bool) -> Color? {
-        systemColor(name).map { Color(uiColor: $0) } ?? (hex(name, dark: dark) ?? name).flatMap { Color(hex: $0) }
+        systemColor(name).map { Color(uiColor: $0) } ?? Color(hex: hex(name, dark: dark) ?? name)
     }
 
     @MainActor static func systemColor(_ name: String) -> UIColor? {

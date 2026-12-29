@@ -892,7 +892,7 @@ nonisolated private enum Fmt {
         } else {
             style = style.hour(.defaultDigits(amPM: .abbreviated)).minute(.twoDigits)
         }
-        let shown = date.formatted(style.attributed)
+        let shown = date.formatted(style.attributedStyle)
         var time = ""
         var half = false
         for run in shown.runs {

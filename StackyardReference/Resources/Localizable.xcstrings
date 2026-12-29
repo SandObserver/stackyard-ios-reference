@@ -393,6 +393,40 @@
         }
       }
     },
+    "%lld added, %lld updated, %lld deleted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hinzugefügt, %lld aktualisiert, %lld gelöscht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadidos: %lld, actualizados: %lld, eliminados: %lld."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutés : %lld, mis à jour : %lld, supprimés : %lld."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld مورد اضافه، %lld مورد به‌روزرسانی و %lld مورد حذف می‌شود."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增 %lld 个，更新 %lld 个，删除 %lld 个。"
+          }
+        }
+      }
+    },
     "%lld Apps": {
       "localizations": {
         "de": {
@@ -8749,7 +8783,7 @@
         }
       }
     },
-    "Import %lld items? %lld added, %lld updated, %lld deleted.": {
+    "Import %lld items?": {
       "localizations": {
         "en": {
           "variations": {
@@ -8757,13 +8791,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Import %1$lld item? %2$lld added, %3$lld updated, %4$lld deleted."
+                  "value": "Import %lld item?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Import %1$lld items? %2$lld added, %3$lld updated, %4$lld deleted."
+                  "value": "Import %lld items?"
                 }
               }
             }
@@ -8775,13 +8809,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld Eintrag importieren? %2$lld hinzugefügt, %3$lld aktualisiert, %4$lld gelöscht."
+                  "value": "%lld Eintrag importieren?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld Einträge importieren? %2$lld hinzugefügt, %3$lld aktualisiert, %4$lld gelöscht."
+                  "value": "%lld Einträge importieren?"
                 }
               }
             }
@@ -8793,19 +8827,19 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "¿Importar %1$lld elemento? Añadidos: %2$lld, actualizados: %3$lld, eliminados: %4$lld."
+                  "value": "¿Importar %lld elemento?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "¿Importar %1$lld elementos? Añadidos: %2$lld, actualizados: %3$lld, eliminados: %4$lld."
+                  "value": "¿Importar %lld elementos?"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "¿Importar %1$lld de elementos? Añadidos: %2$lld, actualizados: %3$lld, eliminados: %4$lld."
+                  "value": "¿Importar %lld de elementos?"
                 }
               }
             }
@@ -8817,19 +8851,19 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Importer %1$lld élément ? Ajoutés : %2$lld, mis à jour : %3$lld, supprimés : %4$lld."
+                  "value": "Importer %lld élément ?"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Importer %1$lld éléments ? Ajoutés : %2$lld, mis à jour : %3$lld, supprimés : %4$lld."
+                  "value": "Importer %lld éléments ?"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Importer %1$lld d’éléments ? Ajoutés : %2$lld, mis à jour : %3$lld, supprimés : %4$lld."
+                  "value": "Importer %lld d’éléments ?"
                 }
               }
             }
@@ -8841,13 +8875,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld مورد وارد شود؟ %2$lld مورد اضافه، %3$lld مورد به‌روزرسانی و %4$lld مورد حذف می‌شود."
+                  "value": "%lld مورد وارد شود؟"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%1$lld مورد وارد شود؟ %2$lld مورد اضافه، %3$lld مورد به‌روزرسانی و %4$lld مورد حذف می‌شود."
+                  "value": "%lld مورد وارد شود؟"
                 }
               }
             }
@@ -8859,7 +8893,7 @@
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "导入 %1$lld 个项目？新增 %2$lld 个，更新 %3$lld 个，删除 %4$lld 个。"
+                  "value": "导入 %lld 个项目？"
                 }
               }
             }

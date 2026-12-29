@@ -301,7 +301,7 @@ struct GeneralScreen: View {
     }
 
     private func restoreMessage(_ plan: ConfigStore.RestorePlan) -> String {
-        let text = String(localized: "Import \(plan.count) items? \(plan.added) added, \(plan.updated) updated, \(plan.deleted) deleted.")
+        let text = String(localized: "Import \(plan.count) items?") + " " + String(localized: "\(plan.added) added, \(plan.updated) updated, \(plan.deleted) deleted.")
         guard plan.settingsToo else { return text }
         return text + " " + String(localized: "Settings will be replaced with the ones in the file.")
     }
