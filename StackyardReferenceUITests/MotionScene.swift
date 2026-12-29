@@ -25,7 +25,9 @@ extension CaptureTests {
             markStep("row-hold")
             absolute(app, center(row)).press(forDuration: 0.6, thenDragTo: absolute(app, CGPoint(x: row.frame.midX, y: row.frame.midY + 1)), withVelocity: .slow, thenHoldForDuration: 0.4)
             pause(1.2)
-            _ = restore(app, to: signatureForMotion(app))
+            markStep("menu-dismiss")
+            tap(app, CGPoint(x: screen(app).minX + 24, y: screen(app).maxY * 0.62))
+            pause(1.0)
         }
 
         tapTabByPoint(app, "Display")
