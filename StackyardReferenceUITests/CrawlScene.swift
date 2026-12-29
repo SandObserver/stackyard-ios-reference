@@ -259,7 +259,7 @@ extension CaptureTests {
         tapTabByPoint(app, tab)
     }
 
-    private static var crawlCount = 0
+    @MainActor private static var crawlCount = 0
 
     @MainActor
     private func capture(_ app: XCUIApplication, _ path: [String]) {
