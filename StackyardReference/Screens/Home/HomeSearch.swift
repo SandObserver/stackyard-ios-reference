@@ -74,7 +74,7 @@ struct HomeSearch: View {
     private var matches: [Item] {
         let q = trimmed
         guard !q.isEmpty else { return [] }
-        let all = store.config.items.filter { $0.kind == .app || $0.kind == .folder }
+        let all = store.home.items.filter { $0.kind == .app || $0.kind == .folder }
         let found = all.filter { $0.label.lowercased().contains(q) }
         let starts = found.filter { Self.words($0.label).contains { $0.hasPrefix(q) } }
         return starts.isEmpty ? found : starts

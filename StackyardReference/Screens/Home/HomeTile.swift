@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var openFolder: (Item) -> Void = { _ in }
+    @Entry var openFolder = EnvironmentAction<Item> { _ in }
     @Entry var settingsZoom: Namespace.ID?
     @Entry var folderFrames: FolderFrames?
     @Entry var hiddenFolderID: String?
@@ -154,7 +154,7 @@ struct AppTile: View {
             VStack(spacing: 4) {
                 ItemIcon(item: item, fixedSide: iconSide, cornerRatio: homeIconCorner, finished: true)
                     .overlay(alignment: .topTrailing) {
-                        if let badge = store.badge(for: item) { TileBadge(visual: badge) }
+                        if let badge = store.tileBadges[item.id] { TileBadge(visual: badge) }
                     }
                     .settingsZoomSource(item.isSystem ? settingsZoom : nil, corner: iconSide * homeIconCorner)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TilePreview.space)) } action: { iconFrame = $0 }
@@ -169,7 +169,7 @@ struct AppTile: View {
         .buttonStyle(.plain)
         .contentShape(.contextMenuPreview, TilePreview(icon: iconFrame, corner: iconSide * homeIconCorner))
         .accessibilityLabel(item.spokenName)
-        .accessibilityValue(store.badge(for: item)?.spoken ?? "")
+        .accessibilityValue(store.tileBadges[item.id]?.spoken ?? "")
         .contextMenu { TileMenu(item: item, editing: $editing, actions: actions) }
     }
 }
@@ -191,7 +191,7 @@ struct FolderTile: View {
     @State private var iconFrame: CGRect = .zero
 
     var body: some View {
-        let all = store.config.children(of: item.id)
+        let all = store.home.children(of: item.id)
         let children = Array(all.prefix(9))
         let padding = (iconSide * 0.1).rounded()
         let gap = (iconSide * 0.04).rounded()
@@ -217,7 +217,7 @@ struct FolderTile: View {
                 .frame(width: iconSide, height: iconSide)
                 .homeGlass(RoundedRectangle(cornerRadius: (iconSide * homeIconCorner).rounded(), style: .continuous))
                 .overlay(alignment: .topTrailing) {
-                    if let badge = store.badge(for: item) { TileBadge(visual: badge) }
+                    if let badge = store.tileBadges[item.id] { TileBadge(visual: badge) }
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [id = item.id] rect in
                     folderFrames?.rects[id] = rect
@@ -425,7 +425,7 @@ struct TileMenu: View {
             } label: {
                 Label(item.isDocked ? String(localized: "Remove from Dock") : String(localized: "Add to Dock"), image: item.isDocked ? "sy-unpin" : "sy-pin")
             }
-            .disabled(!item.isDocked && store.config.dockIsFull)
+            .disabled(!item.isDocked && store.home.dockIsFull)
         }
         if item.kind == .app {
             Button { actions.moving = item } label: {
@@ -488,12 +488,12 @@ struct FolderOverlay: View {
     @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
-        let folder = store.config.items.first { $0.id == folderID }
-        let children = folder.map { store.config.children(of: $0.id) } ?? []
+        let folder = store.home.items.first { $0.id == folderID }
+        let children = folder.map { store.home.children(of: $0.id) } ?? []
         let pages = stride(from: 0, to: max(children.count, 1), by: 9).map {
             Array(children[$0..<min($0 + 9, children.count)])
         }
-        let labels = store.config.settings.labelsMode.showsOnPhones
+        let labels = store.home.settings.labelsMode.showsOnPhones
         let scale = HomeMetrics(width: size.width, height: size.height, docked: true).scale
         let f = FolderGeometry(scale: scale, screenWidth: size.width, screenHeight: size.height, topInset: insets.top)
         ZStack(alignment: .topLeading) {

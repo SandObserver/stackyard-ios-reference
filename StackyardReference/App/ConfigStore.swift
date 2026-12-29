@@ -11,9 +11,13 @@ nonisolated enum DashboardSource: Equatable, Sendable {
 /// or a Stackyard server's dashboard, which saves back to the server.
 @Observable
 final class ConfigStore {
-    var config: StackyardConfig
+    var config: StackyardConfig { didSet { refreshHome() } }
     private(set) var source: DashboardSource?
-    private(set) var client: ServerClient?
+    private(set) var client: ServerClient? { didSet { refreshBadges() } }
+    /// The items, labels mode and language of `config`. Home reads this, so
+    /// other Settings edits do not redraw its tiles.
+    private(set) var home = StackyardConfig()
+    private(set) var tileBadges: [String: BadgeVisual] = [:]
     private(set) var lastError: ServerError?
     private(set) var loading = false
     private(set) var serverVersion: String?
@@ -21,8 +25,8 @@ final class ConfigStore {
     /// and the login service need one.
     private(set) var passwordSet = false
     private(set) var iconLoader: IconLoader?
-    private(set) var badges: [String: BadgeReading] = [:]
-    private(set) var unhealthy: Set<String> = []
+    private(set) var badges: [String: BadgeReading] = [:] { didSet { refreshBadges() } }
+    private(set) var unhealthy: Set<String> = [] { didSet { refreshBadges() } }
     private(set) var widgetTypes: [WidgetManifest] = []
     private(set) var saving = false
     private(set) var heartbeat = 0
@@ -39,6 +43,25 @@ final class ConfigStore {
     init(config: StackyardConfig, source: DashboardSource? = .demo) {
         self.config = config
         self.source = source
+        refreshHome()
+    }
+
+    private func refreshHome() {
+        var next = StackyardConfig(items: config.items)
+        next.settings.labelsMode = config.settings.labelsMode
+        next.settings.language = config.settings.language
+        if next != home { home = next }
+        refreshBadges()
+    }
+
+    private func refreshBadges() {
+        var next: [String: BadgeVisual] = [:]
+        if isServer {
+            for item in config.items {
+                next[item.id] = BadgeVisual.of(item, settings: config.settings, unhealthy: unhealthy, badges: badges, items: config.items)
+            }
+        }
+        if next != tileBadges { tileBadges = next }
     }
 
     var isServer: Bool { client != nil }

@@ -27,7 +27,7 @@ struct ClockWidget: View {
                     analog(zone)
                 } else {
                     TimelineView(.everyMinute) { timeline in
-                        let text = ClockText(language: store.config.settings.language, zone: zone)
+                        let text = ClockText(language: store.home.settings.language, zone: zone)
                         Group {
                             if style == "captain" {
                                 CaptainClockFace(date: timeline.date, text: text, showDate: showDate)
@@ -48,7 +48,7 @@ struct ClockWidget: View {
 
     private func analog(_ zone: TimeZone) -> some View {
         TimelineView(.everyMinute) { minute in
-            let text = ClockText(language: store.config.settings.language, zone: zone)
+            let text = ClockText(language: store.home.settings.language, zone: zone)
             let label = showDate
                 ? DateLabel(full: text.shortFullNoYear(minute.date), weekday: text.shortWeekday(minute.date), day: text.shortDateNoYear(minute.date))
                 : nil

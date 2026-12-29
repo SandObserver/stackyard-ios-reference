@@ -27,7 +27,7 @@ enum SpotlightIndex {
             attributes.displayName = entry.name
             attributes.contentDescription = entry.host
             if let raw = entry.icon, let image = await icons?.image(for: raw) {
-                attributes.thumbnailData = image.pngData()
+                attributes.thumbnailData = await ImageDecoding.png(image)
             }
             searchable.append(CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: "apps", attributeSet: attributes))
         }

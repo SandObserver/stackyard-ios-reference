@@ -103,8 +103,11 @@ struct HomeWallpaper: View {
             }
         }
         guard let target, let data = await client.data(at: target) else { return }
-        image = UIImage(data: data)
-        client.cache.saveWallpaper(data, key: cacheKey)
+        let key = cacheKey
+        guard let decoded = await ImageDecoding.image(data, longSide: max(size.width, size.height) * displayScale),
+              !Task.isCancelled else { return }
+        image = decoded
+        client.cache.saveWallpaper(decoded, key: key)
     }
 
     /// Asks Unsplash for the screen's size, like the web's wallpaper cache.

@@ -551,10 +551,14 @@ private struct BackupMark: View {
 /// The spinning sync glyph beside "Running…".
 private struct SyncIcon: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.homeActive) private var homeActive
+    @State private var onScreen = true
+
+    private var still: Bool { reduceMotion || PowerState.shared.lowPower }
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion || PowerState.shared.lowPower)) { timeline in
-            let turn = reduceMotion || PowerState.shared.lowPower ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4 * 360
+        TimelineView(.animation(paused: still || !onScreen || !homeActive)) { timeline in
+            let turn = still ? 0 : timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4 * 360
             Canvas { context, size in
                 let k = size.width / 16
                 var p = Path()
@@ -567,6 +571,7 @@ private struct SyncIcon: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .frame(width: 10, height: 10)
+        .onScrollVisibilityChange(threshold: 0.05) { onScreen = $0 }
         .accessibilityHidden(true)
     }
 }

@@ -1,9 +1,16 @@
 import SwiftUI
 
 extension EnvironmentValues {
-    @Entry var openStackyardSettings: () -> Void = {}
-    @Entry var openStackyardSettingsAt: (AppTab) -> Void = { _ in }
-    @Entry var closeStackyardSettings: () -> Void = {}
+    @Entry var openStackyardSettings = EnvironmentAction<Void> {}
+    @Entry var openStackyardSettingsAt = EnvironmentAction<AppTab> { _ in }
+    @Entry var closeStackyardSettings = EnvironmentAction<Void> {}
+    @Entry var homeActive = true
+}
+
+/// Whether the home pages are scrolling. Only the search pill reads it.
+@Observable
+final class PageMotion {
+    var swiping = false
 }
 
 /// Stackyard's phone dashboard: pages of apps, folders and widgets on the
@@ -12,8 +19,9 @@ struct HomeScreen: View {
     @Environment(ConfigStore.self) private var store
     @State private var page: Int?
     @SceneStorage("home.page") private var savedPage = 0
-    @State private var swiping = false
+    @State private var motion = PageMotion()
     @State private var openFolder: Item?
+    @State private var folderRequest: Item?
     @State private var folderShown = false
     @State private var folderBlurred = false
     @State private var folderTitleShown = false
@@ -46,7 +54,7 @@ struct HomeScreen: View {
                     ZStack(alignment: .topLeading) {
                         HomeWallpaper(size: size)
                         home(size: size, insets: insets)
-                        if store.config.items.allSatisfy(\.isSystem) {
+                        if store.home.items.allSatisfy(\.isSystem) {
                             EmptyDashboard(
                                 add: { openSettingsAt(.dashboard) },
                                 importFile: { openSettingsAt(.general) },
@@ -85,7 +93,12 @@ struct HomeScreen: View {
                     .zIndex(2)
             }
         }
-        .environment(\.openFolder, { setFolder($0) })
+        .environment(\.openFolder, EnvironmentAction { folderRequest = $0 })
+        .onChange(of: folderRequest) { _, item in
+            guard let item else { return }
+            folderRequest = nil
+            setFolder(item)
+        }
         .environment(\.folderFrames, folderFrames)
         .environment(\.hiddenFolderID, hiddenFolder)
         .environment(\.refocusFolderID, refocusFolder)
@@ -187,7 +200,7 @@ struct HomeScreen: View {
     }
 
     private func home(size: CGSize, insets: EdgeInsets) -> some View {
-        let config = store.config
+        let config = store.home
         let metrics = HomeMetrics(width: size.width, height: size.height, docked: !config.dockItems.isEmpty)
         let grid = HomeGrid(
             metrics: metrics,
@@ -204,7 +217,7 @@ struct HomeScreen: View {
                 .frame(height: grid.height)
                 .padding(.top, insets.top)
             VStack(spacing: metrics.pillGap) {
-                SearchPill(count: grid.pages.count, page: $page, swiping: swiping, height: metrics.pillHeight, focusRequest: pillFocusRequest, openSearch: openSearch)
+                SearchPill(count: grid.pages.count, page: $page, savedPage: $savedPage, motion: motion, height: metrics.pillHeight, focusRequest: pillFocusRequest, openSearch: openSearch)
                     .frame(height: metrics.pillHeight)
                     .opacity(searching ? 0 : 1)
                     .frame(maxWidth: .infinity)
@@ -265,10 +278,11 @@ struct HomeScreen: View {
     private func pages(_ grid: HomeGrid, config: StackyardConfig) -> some View {
         ScrollView(.horizontal) {
             LazyHStack(spacing: 0) {
+                let byID = Dictionary(config.items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                 ForEach(Array(grid.pages.enumerated()), id: \.offset) { index, placements in
                     HomeGridLayout(grid: grid) {
                         ForEach(placements) { placement in
-                            if let item = config.items.first(where: { $0.id == placement.id }) {
+                            if let item = byID[placement.id] {
                                 HomeTile(item: item, grid: grid, editing: $editing, actions: actions)
                                     .layoutValue(key: PlacementKey.self, value: placement)
                             }
@@ -287,14 +301,13 @@ struct HomeScreen: View {
         .onAppear {
             if page == nil { page = min(max(0, savedPage), max(0, grid.pages.count - 1)) }
         }
-        .onChange(of: page) { _, new in if let new { savedPage = new } }
-        .onScrollPhaseChange { _, phase in swiping = phase.isScrolling }
+        .onScrollPhaseChange { [motion] _, phase in motion.swiping = phase.isScrolling }
         .scrollClipDisabled()
     }
 }
 
 /// Every size of one home grid, worked out once per layout pass.
-nonisolated struct HomeGrid {
+nonisolated struct HomeGrid: Equatable {
     let metrics: HomeMetrics
     let columns: Int
     let rows: Int
@@ -378,7 +391,8 @@ extension LabelsMode {
 private struct SearchPill: View {
     let count: Int
     @Binding var page: Int?
-    let swiping: Bool
+    @Binding var savedPage: Int
+    let motion: PageMotion
     let height: Double
     let focusRequest: Int
     let openSearch: () -> Void
@@ -387,6 +401,8 @@ private struct SearchPill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let dotsSeconds = 0.6
+
+    private var swiping: Bool { motion.swiping }
 
     private var showsDots: Bool { (paging || swiping) && count > 1 }
 
@@ -446,6 +462,7 @@ private struct SearchPill: View {
         .animation(reduceMotion ? nil : .easeOut(duration: showsDots ? 0.1 : 0.25), value: showsDots)
         .onChange(of: page) { paging = true; bump += 1 }
         .onChange(of: swiping) { paging = true; bump += 1 }
+        .onChange(of: page) { _, new in if let new { savedPage = new } }
         .task(id: bump) {
             guard paging, !swiping else { return }
             try? await Task.sleep(for: .seconds(Self.dotsSeconds))

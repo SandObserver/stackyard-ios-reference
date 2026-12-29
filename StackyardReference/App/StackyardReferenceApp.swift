@@ -25,7 +25,7 @@ struct AppShell: View {
     @Namespace private var settingsZoom
     private let inbox = QuickActionInbox.shared
 
-    private var language: String { store.config.settings.language }
+    private var language: String { store.home.settings.language }
 
     private var direction: LayoutDirection {
         rightToLeft || language == "fa" ? .rightToLeft : .leftToRight
@@ -34,12 +34,19 @@ struct AppShell: View {
     /// Applies the language before any screen is built, and rebuilds them when
     /// it changes. Text made in code stays in the old language otherwise.
     private var languageKey: String {
-        AppLanguage.apply(language)
-        UIView.appearance().semanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .unspecified
+        let key = "\(language)-\(direction)"
+        if key != Self.appliedLanguage {
+            Self.appliedLanguage = key
+            AppLanguage.apply(language)
+            UIView.appearance().semanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .unspecified
+        }
+        // Set the windows on every pass. A window made after the first pass keeps the wrong direction otherwise.
         applyDirection(direction)
         applySpeechLanguage(language)
-        return "\(language)-\(direction)"
+        return key
     }
+
+    private static var appliedLanguage: String?
 
     var body: some View {
         // Rebuild every view when the direction changes. Switching it in place
@@ -56,17 +63,18 @@ struct AppShell: View {
             }
         }
             .id(languageKey)
-            .environment(\.openStackyardSettings, { settingsOpen = true })
-            .environment(\.openStackyardSettingsAt, { tab in
+            .environment(\.openStackyardSettings, EnvironmentAction { settingsOpen = true })
+            .environment(\.openStackyardSettingsAt, EnvironmentAction { tab in
                 settingsTab = tab
                 settingsOpen = true
             })
+            .environment(\.homeActive, !settingsOpen)
             .environment(\.settingsZoom, settingsZoom)
             .fullScreenCover(isPresented: $settingsOpen) {
                 RootView(tab: $settingsTab)
                     .environment(\.layoutDirection, direction)
                     .id(languageKey)
-                    .environment(\.closeStackyardSettings, { settingsOpen = false })
+                    .environment(\.closeStackyardSettings, EnvironmentAction { settingsOpen = false })
                     .navigationTransition(.zoom(sourceID: SettingsZoom.id, in: settingsZoom))
             }
             .environment(\.serverClient, store.client)
@@ -76,15 +84,12 @@ struct AppShell: View {
                 applyAppearance(mode)
             }
             .environment(\.layoutDirection, direction)
-            .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
-                UIApplication.shared.isIdleTimerDisabled = keepAwake
-            }
             .task(id: LiveKey(active: scenePhase == .active, client: store.client.map(ObjectIdentifier.init))) {
                 guard scenePhase == .active, store.client != nil else { return }
                 await store.pollLive()
             }
-            .onChange(of: store.config) { store.scheduleSave() }
-            .task(id: SpotlightKey(entries: store.isServer ? SpotlightIndex.entries(store.config.items) : [], loader: store.iconLoader.map(ObjectIdentifier.init))) {
+            .background { ConfigEffects() }
+            .task(id: SpotlightKey(entries: store.isServer ? SpotlightIndex.entries(store.home.items) : [], loader: store.iconLoader.map(ObjectIdentifier.init))) {
                 guard store.isServer else {
                     SpotlightIndex.clear()
                     TileEntity.clear()
@@ -92,7 +97,7 @@ struct AppShell: View {
                 }
                 try? await Task.sleep(for: .seconds(2))
                 guard !Task.isCancelled else { return }
-                let entries = SpotlightIndex.entries(store.config.items)
+                let entries = SpotlightIndex.entries(store.home.items)
                 TileEntity.save(entries)
                 await SpotlightIndex.update(entries, icons: store.iconLoader)
             }
@@ -325,5 +330,20 @@ private struct SaveNoticeAlert: ViewModifier {
         } message: { notice in
             Text(notice.message)
         }
+    }
+}
+
+/// Watches the whole config. It is a separate view, so its updates do not
+/// rebuild the app.
+private struct ConfigEffects: View {
+    @Environment(ConfigStore.self) private var store
+
+    var body: some View {
+        Color.clear
+            .onChange(of: store.config.settings.keepAwake, initial: true) { _, keepAwake in
+                UIApplication.shared.isIdleTimerDisabled = keepAwake
+            }
+            .onChange(of: store.config) { store.scheduleSave() }
+            .accessibilityHidden(true)
     }
 }

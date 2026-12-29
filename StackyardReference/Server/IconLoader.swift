@@ -31,12 +31,16 @@ nonisolated final class IconLoader: Sendable {
         if let cached = cache.object(forKey: raw as NSString) { return cached }
         for url in chain(raw) {
             guard let data = await client.data(at: url) else { continue }
-            guard let image = UIImage(data: data) ?? Self.svgImage(data) else { continue }
+            guard let image = await Self.decode(data) else { continue }
             cache.setObject(image, forKey: raw as NSString)
             client.cache.saveIcon(image, raw: raw)
             return image
         }
         return client.cache.icon(raw)
+    }
+
+    @concurrent private static func decode(_ data: Data) async -> UIImage? {
+        ImageDecoding.thumbnail(data, longSide: 360) ?? svgImage(data)
     }
 
     private static func svgImage(_ data: Data, side: CGFloat = 120) -> UIImage? {

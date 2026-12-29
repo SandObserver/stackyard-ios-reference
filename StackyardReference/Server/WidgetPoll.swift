@@ -5,7 +5,7 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Polls one widget's data from the server while the view is on screen.
+    /// Polls one widget's data from the server while Home is not behind Settings.
     /// Leaves `value` alone in the demo and when a request fails.
     func widgetPoll<T: Decodable & Sendable>(
         _ item: Item,
@@ -35,6 +35,7 @@ private struct WidgetPoll<T: Decodable & Sendable>: ViewModifier {
     @Binding var value: T?
     @Binding var failure: WidgetFailure?
     @Environment(\.serverClient) private var client
+    @Environment(\.homeActive) private var homeActive
 
     func body(content: Content) -> some View {
         content
@@ -42,8 +43,8 @@ private struct WidgetPoll<T: Decodable & Sendable>: ViewModifier {
                 guard value == nil, let data = client?.cache.widget(LaunchCache.key(itemID, endpoint, query)) else { return }
                 value = try? JSONDecoder().decode(T.self, from: data)
             }
-            .task(id: client?.baseURL) {
-                guard let client else { return }
+            .task(id: PollKey(server: client?.baseURL, active: homeActive)) {
+                guard let client, homeActive else { return }
                 while !Task.isCancelled {
                     do {
                         let data = try await client.widgetData(id: itemID, endpoint: endpoint, query: query)
@@ -59,4 +60,9 @@ private struct WidgetPoll<T: Decodable & Sendable>: ViewModifier {
                 }
             }
     }
+}
+
+private struct PollKey: Equatable {
+    let server: URL?
+    let active: Bool
 }

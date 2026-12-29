@@ -9,6 +9,7 @@ nonisolated final class LaunchCache: Sendable {
     private let folder: URL
     private let widgets = Mutex<[String: Data]?>(nil)
     private let images = Mutex<[String: UIImage]>([:])
+    private let icons = Mutex<[String: UIImage?]>([:])
     private let writes = DispatchQueue(label: "launch-cache", qos: .utility)
 
     /// The cache of the server this launch shows. Read by views that have no client yet.
@@ -26,6 +27,7 @@ nonisolated final class LaunchCache: Sendable {
     func remove() {
         widgets.withLock { $0 = [:] }
         images.withLock { $0 = [:] }
+        icons.withLock { $0 = [:] }
         let folder = folder
         writes.async { try? FileManager.default.removeItem(at: folder) }
     }
@@ -37,8 +39,13 @@ nonisolated final class LaunchCache: Sendable {
     }
 
     private func write(_ data: Data, _ name: String) {
+        write(name) { data }
+    }
+
+    private func write(_ name: String, _ data: @escaping @Sendable () -> Data?) {
         let folder = folder
         writes.async {
+            guard let data = data() else { return }
             try? FileManager.default.createDirectory(at: folder.appending(path: name).deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: folder.appending(path: name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
@@ -103,19 +110,29 @@ nonisolated final class LaunchCache: Sendable {
         return image
     }
 
-    private func save(_ image: UIImage, named name: String, data: Data?) {
-        images.withLock { $0[name] = image }
-        if let data = data ?? image.pngData() { write(data, name) }
+    func icon(_ raw: String) -> UIImage? {
+        if let known = icons.withLock({ $0[raw] }) { return known }
+        let found = image(named: "icons/\(Self.hash(raw))")
+        icons.withLock { $0[raw] = .some(found) }
+        return found
     }
 
-    func icon(_ raw: String) -> UIImage? { image(named: "icons/\(Self.hash(raw))") }
-
-    func saveIcon(_ image: UIImage, raw: String) { save(image, named: "icons/\(Self.hash(raw))", data: image.pngData()) }
+    func saveIcon(_ image: UIImage, raw: String) {
+        let name = "icons/\(Self.hash(raw))"
+        images.withLock { $0[name] = image }
+        icons.withLock { $0[raw] = .some(image) }
+        write(name) { image.pngData() }
+    }
 
     func wallpaper(_ key: String) -> UIImage? { image(named: "wallpaper/\(Self.hash(key))") }
 
-    func saveWallpaper(_ data: Data, key: String) {
-        guard let image = UIImage(data: data) else { return }
-        save(image, named: "wallpaper/\(Self.hash(key))", data: data)
+    /// Keeps only the newest wallpaper in memory.
+    func saveWallpaper(_ image: UIImage, key: String) {
+        let name = "wallpaper/\(Self.hash(key))"
+        images.withLock { all in
+            for old in all.keys where old.hasPrefix("wallpaper/") { all[old] = nil }
+            all[name] = image
+        }
+        write(name) { image.heicData() ?? image.pngData() }
     }
 }
