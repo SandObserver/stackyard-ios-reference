@@ -6,7 +6,7 @@ struct WallpaperChip: View {
         HomeWallpaper(size: CGSize(width: 64, height: 44))
             .frame(width: 64, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+            .overlay { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.separator, lineWidth: 0.5) }
             .accessibilityHidden(true)
     }
 }

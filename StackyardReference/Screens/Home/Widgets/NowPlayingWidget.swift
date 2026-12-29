@@ -163,7 +163,7 @@ struct NowPlayingWidget: View {
                 .opacity(leaderShown ? 1 : 0)
             }
             .frame(width: 2 * G.packMax, height: 2 * G.packMax)
-            .mask(Circle().frame(width: 2 * packRadius, height: 2 * packRadius))
+            .mask { Circle().frame(width: 2 * packRadius, height: 2 * packRadius) }
             .position(G.centre)
 
             Circle()

@@ -204,7 +204,7 @@ struct DiskHealthWidget: View {
             .frame(width: 14, height: 14)
             RoundedRectangle(cornerRadius: 2.5)
                 .fill(hex(0x1C1C1E))
-                .overlay(RoundedRectangle(cornerRadius: 2.5).strokeBorder(.white.opacity(0.05), lineWidth: 1))
+                .overlay { RoundedRectangle(cornerRadius: 2.5).strokeBorder(.white.opacity(0.05), lineWidth: 1) }
                 .overlay(alignment: .leading) {
                     RoundedRectangle(cornerRadius: 2).fill(hex(0x0091FF)).frame(width: 2.5).padding(.vertical, 2).padding(.leading, 2)
                 }
@@ -260,7 +260,7 @@ struct DiskHealthWidget: View {
         .background {
             RoundedRectangle(cornerRadius: 8)
                 .fill(Color(.sRGB, red: 20 / 255, green: 20 / 255, blue: 22 / 255, opacity: 0.96))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.1), lineWidth: 0.5))
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
                 .shadow(color: .black.opacity(0.55), radius: 9, y: 6)
         }
         .frame(maxWidth: design.width - 8, alignment: .leading)

@@ -265,7 +265,7 @@ struct DownloadsWidget: View {
         }
         .foregroundStyle(ink.sub)
         .frame(height: 15)
-        .background(Capsule().fill(ink.plate))
+        .background { Capsule().fill(ink.plate) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .padding(.bottom, 1)
         .accessibilityElement(children: .contain)
@@ -341,7 +341,7 @@ struct DownloadsWidget: View {
 private struct PagerPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Capsule().fill(Color.gray.opacity(configuration.isPressed ? 0.32 : 0)).frame(width: 18, height: 15))
+            .background { Capsule().fill(Color.gray.opacity(configuration.isPressed ? 0.32 : 0)).frame(width: 18, height: 15) }
     }
 }
 

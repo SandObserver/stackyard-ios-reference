@@ -170,7 +170,7 @@ struct DNSWidget: View {
                     DragGesture(minimumDistance: 0)
                         .updating($touch) { value, state, _ in state = value.location }
                 )
-                .onContinuousHover { phase in
+                .onContinuousHover(coordinateSpace: LocalCoordinateSpace.local) { phase in
                     if case .active(let p) = phase { hover = p } else { hover = nil }
                 }
                 .offset(x: Self.padX, y: Self.flowTop)

@@ -570,7 +570,7 @@ private struct ConnectionsMapView: View {
             for pt in points where shown(pt.role) { disc(Self.cx(pt.cell.col), Self.cy(pt.cell.row), p * 2 / 3, rgbColor(pt.color)) }
         }
         .contentShape(.rect)
-        .onTapGesture(coordinateSpace: .local) { location in
+        .onTapGesture(coordinateSpace: LocalCoordinateSpace.local) { location in
             if let info = hit(location) {
                 tip = (info, location)
             } else if tip != nil {
@@ -651,8 +651,8 @@ private struct ConnectionsMapView: View {
             RoundedRectangle(cornerRadius: 13)
                 .fill(.ultraThinMaterial)
                 .environment(\.colorScheme, .dark)
-                .overlay(RoundedRectangle(cornerRadius: 13).fill(Color(.sRGB, red: 30 / 255, green: 30 / 255, blue: 34 / 255, opacity: 0.84)))
-                .overlay(RoundedRectangle(cornerRadius: 13).strokeBorder(.white.opacity(0.1), lineWidth: 0.5))
+                .overlay { RoundedRectangle(cornerRadius: 13).fill(Color(.sRGB, red: 30 / 255, green: 30 / 255, blue: 34 / 255, opacity: 0.84)) }
+                .overlay { RoundedRectangle(cornerRadius: 13).strokeBorder(.white.opacity(0.1), lineWidth: 0.5) }
                 .shadow(color: .black.opacity(0.5), radius: 13, y: 8)
         }
         var x = at.x + 13, y = at.y + 13

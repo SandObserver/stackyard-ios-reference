@@ -82,7 +82,7 @@ struct ColorSwatches: View {
         } label: {
             Circle()
                 .fill(swatch.color ?? Palette.color(swatch.value, dark: colorScheme == .dark) ?? .gray)
-                .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                .overlay { Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 1) }
                 .padding(4)
                 .overlay(ring(selected: same(swatch.value) && !editing))
                 .aspectRatio(1, contentMode: .fit)
@@ -122,7 +122,7 @@ struct ColorSwatches: View {
             Circle()
                 .fill(isCustom || editing ? shownColor : .clear)
                 .padding(4)
-                .background(Circle().strokeBorder(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center), lineWidth: 3))
+                .background { Circle().strokeBorder(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center), lineWidth: 3) }
                 .padding(4)
                 .overlay(ring(selected: isCustom || editing))
                 .aspectRatio(1, contentMode: .fit)

@@ -92,7 +92,7 @@ struct IconPicker: View {
                         if selected {
                             StackyardIcon("success", size: 22)
                                 .foregroundStyle(.tint)
-                                .background(Circle().fill(Color(.systemBackground)))
+                                .background { Circle().fill(Color(.systemBackground)) }
                                 .offset(x: 6, y: 6)
                         }
                     }
