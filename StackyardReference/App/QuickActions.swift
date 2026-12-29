@@ -65,6 +65,10 @@ final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
         if let item = connectionOptions.shortcutItem { _ = QuickActionInbox.shared.take(item) }
     }
 
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        if let scene = scene as? UIWindowScene { CaptureRecorder.startIfAsked(in: scene) }
+    }
+
     func windowScene(
         _ windowScene: UIWindowScene,
         performActionFor shortcutItem: UIApplicationShortcutItem,
