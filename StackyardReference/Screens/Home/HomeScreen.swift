@@ -202,10 +202,13 @@ struct HomeScreen: View {
     private func home(size: CGSize, insets: EdgeInsets) -> some View {
         let config = store.home
         let metrics = HomeMetrics(width: size.width, height: size.height, docked: !config.dockItems.isEmpty)
+        let sideways = size.width > size.height
+        let gridTop = sideways ? max(insets.top, 18 * metrics.scale) : insets.top
+        let gridBottom = sideways ? 8 * metrics.scale : insets.bottom
         let grid = HomeGrid(
             metrics: metrics,
             gridWidth: size.width - 2 * max(metrics.sideMargin, insets.leading, insets.trailing),
-            gridHeight: max(1, size.height - insets.top - insets.bottom - metrics.dockHeight - metrics.dockZone),
+            gridHeight: max(1, size.height - gridTop - gridBottom - metrics.dockHeight - metrics.dockZone),
             screenWidth: size.width,
             labels: config.settings.labelsMode.showsOnPhones,
             items: config.pageItems
@@ -215,7 +218,7 @@ struct HomeScreen: View {
             keyboardShortcuts(pageCount: grid.pages.count)
             pages(grid, config: config)
                 .frame(height: grid.height)
-                .padding(.top, insets.top)
+                .padding(.top, gridTop)
             VStack(spacing: metrics.pillGap) {
                 SearchPill(count: grid.pages.count, page: $page, savedPage: $savedPage, motion: motion, height: metrics.pillHeight, focusRequest: pillFocusRequest, openSearch: openSearch)
                     .frame(height: metrics.pillHeight)

@@ -2,7 +2,8 @@ import XCTest
 
 /// Drives capture scenes. Runs only when the test runner gets SY_CAPTURE_SCENE:
 /// one name, a comma list, or `all`. SY_CAPTURE_ORIENTATION is portrait,
-/// landscape or both.
+/// landscape or both. SY_CAPTURE_APPEARANCE is light or dark and overrides the
+/// app's Display Mode for that launch only.
 ///
 /// By default the app records its own screen, one recording per scene and
 /// orientation. Recording pins the app to the orientation it launched in, so
@@ -55,6 +56,7 @@ final class CaptureTests: XCTestCase {
 
     private var scene = ""
     private var inApp = true
+    private var appearance = ""
 
     @MainActor
     func testScene() throws {
@@ -72,13 +74,14 @@ final class CaptureTests: XCTestCase {
         default: [false]
         }
         inApp = environment["SY_CAPTURE_RECORDER"] != "simulator"
+        appearance = environment["SY_CAPTURE_APPEARANCE"] ?? ""
         Quiescence.skip()
         continueAfterFailure = true
         defer { XCUIDevice.shared.orientation = .portrait }
 
         for landscape in orientations {
             for entry in Self.scenes where names.contains(entry.name) {
-                scene = "\(entry.name)-\(landscape ? "landscape" : "portrait")"
+                scene = "\(entry.name)-\(landscape ? "landscape" : "portrait")" + (appearance.isEmpty ? "" : "-\(appearance)")
                 XCTContext.runActivity(named: scene) { _ in
                     run(entry.run, landscape: landscape)
                 }
@@ -90,6 +93,7 @@ final class CaptureTests: XCTestCase {
     private func run(_ body: Run, landscape: Bool) {
         XCUIDevice.shared.orientation = landscape ? .landscapeLeft : .portrait
         let app = XCUIApplication()
+        if !appearance.isEmpty { app.launchArguments += ["-displayMode", appearance] }
         if inApp {
             app.launchEnvironment["SY_CAPTURE"] = scene
             app.launchEnvironment["SY_CAPTURE_SECONDS"] = "90"
