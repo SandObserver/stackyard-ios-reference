@@ -36,16 +36,19 @@ extension CaptureTests {
         var scrolls = 0
         while sliders.count < 2, scrolls < 5 {
             scrollDown(app)
+            pause(1.5)
             scrolls += 1
             sliders = all(app, .slider)
         }
+        pause(1.0)
+        sliders = all(app, .slider).filter { $0.frame.minY > 120 && $0.frame.maxY < screen(app).maxY - 110 }
         for (index, slider) in sliders.prefix(3).enumerated() {
             let y = slider.frame.midY
             markStep("slider\(index)-to-min-overshoot")
             drag(app, from: center(slider), to: CGPoint(x: slider.frame.minX - 60, y: y))
             pause(0.8)
             markStep("slider\(index)-to-max-overshoot")
-            drag(app, from: CGPoint(x: slider.frame.minX + 6, y: y), to: CGPoint(x: slider.frame.maxX + 60, y: y))
+            drag(app, from: CGPoint(x: slider.frame.minX + 18, y: y), to: CGPoint(x: slider.frame.maxX + 60, y: y))
             pause(0.8)
             markStep("slider\(index)-tap-min-end")
             tap(app, CGPoint(x: slider.frame.minX + 4, y: y))
