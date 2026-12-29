@@ -55,6 +55,9 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             > build.log 2>&1 || { grep -E 'error:' build.log; exit 1; }
+          grep -E 'warning:' build.log | sort -u > warnings.txt || true
+          echo "Warnings: $(wc -l < warnings.txt)"
+          cat warnings.txt
           test -d build/Build/Products/Release-iphoneos/StackyardReference.app
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/StackyardReference.app Payload/
@@ -66,6 +69,14 @@ jobs:
         with:
           name: StackyardReference-ipa
           path: StackyardReference.ipa
+          retention-days: 14
+
+      - name: Upload warnings
+        if: inputs.output == 'ipa'
+        uses: actions/upload-artifact@v4
+        with:
+          name: warnings
+          path: warnings.txt
           retention-days: 14
 
       - name: Test on the simulator
