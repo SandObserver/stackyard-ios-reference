@@ -20,16 +20,17 @@ on:
           - xcode-27
         default: macos-26
       scene:
-        description: Capture scene, as named in CaptureTests
+        description: Capture scenes, as named in CaptureTests, a comma list, or all
         type: string
-        default: tabbar
+        default: all
       orientation:
         description: Capture orientation
         type: choice
         options:
           - portrait
           - landscape
-        default: portrait
+          - both
+        default: both
       appearance:
         description: Capture appearance
         type: choice
@@ -210,7 +211,7 @@ jobs:
           ORIENTATION: ${{ inputs.orientation }}
           APPEARANCE: ${{ inputs.appearance }}
         run: |
-          if ! [[ "$SCENE" =~ ^[a-z0-9-]+$ ]]; then echo "Scene must be lowercase letters, digits and dashes"; exit 1; fi
+          if ! [[ "$SCENE" =~ ^[a-z0-9,-]+$ ]]; then echo "Scenes must be lowercase letters, digits, dashes and commas"; exit 1; fi
           echo "::group::Available simulators"
           xcrun simctl list devices available
           echo "::endgroup::"
@@ -236,7 +237,7 @@ jobs:
             -derivedDataPath build \
             > build.log 2>&1 || { grep -E 'error:' build.log; exit 1; }
 
-          name="$SCENE-$ORIENTATION-$APPEARANCE"
+          name="$(echo "$SCENE" | tr , +)-$ORIENTATION-$APPEARANCE"
           mkdir -p capture
           xcrun simctl io "$UDID" recordVideo --codec=h264 --force "capture/$name.mp4" 2> capture/record.log &
           recorder=$!

@@ -3,10 +3,18 @@ import ReplayKit
 import UIKit
 
 /// Records the app's own screen when the launch environment names a capture
-/// (`SY_CAPTURE`, with `SY_CAPTURE_SECONDS`). Writes Documents/captures/<name>.mp4
+/// (`SY_CAPTURE`, with `SY_CAPTURE_SECONDS` as the longest run). Stops early on
+/// the Darwin notification `stopNotification`. Writes Documents/captures/<name>.mp4
 /// and <name>.csv: one row per frame and per touch, on the host clock.
 enum CaptureRecorder {
+    static let stopNotification = "com.sandobserver.stackyardreference.capture.stop"
     private static var running = false
+    private static var pendingStop: CheckedContinuation<Void, Never>?
+
+    private static func stopNow() {
+        pendingStop?.resume()
+        pendingStop = nil
+    }
 
     static func startIfAsked(in scene: UIWindowScene) {
         let environment = ProcessInfo.processInfo.environment
@@ -22,8 +30,19 @@ enum CaptureRecorder {
         let recorder = RPScreenRecorder.shared()
         recorder.isMicrophoneEnabled = false
         writer.start(recorder)
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(), nil,
+            { _, _, _, _, _ in DispatchQueue.main.async { MainActor.assumeIsolated { CaptureRecorder.stopNow() } } },
+            stopNotification as CFString, nil, .deliverImmediately
+        )
         Task {
-            try? await Task.sleep(for: .seconds(seconds))
+            await withCheckedContinuation { stop in
+                pendingStop = stop
+                Task {
+                    try? await Task.sleep(for: .seconds(seconds))
+                    stopNow()
+                }
+            }
             touches.view?.removeGestureRecognizer(touches)
             await withCheckedContinuation { finished in
                 writer.stop(recorder) { finished.resume() }
