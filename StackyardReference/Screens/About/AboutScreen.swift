@@ -161,6 +161,7 @@ private struct ServerRow: View {
                     .font(.system(size: 9))
                     .foregroundStyle(alive ? Color.accent : Color.accessibleSecondary)
                     .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : store.heartbeat)
+                    .accessibilityHidden(true)
                 Text(url.absoluteString).foregroundStyle(Color.accessibleSecondary)
             }
         } label: {

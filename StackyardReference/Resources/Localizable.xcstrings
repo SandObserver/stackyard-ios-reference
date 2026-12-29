@@ -17368,6 +17368,40 @@
         }
       }
     },
+    "The dashboard was reloaded from the server.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Dashboard wurde neu vom Server geladen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El panel se volvió a cargar desde el servidor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le tableau de bord a été rechargé depuis le serveur."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "داشبورد دوباره از سرور بارگذاری شد."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从服务器重新载入仪表板。"
+          }
+        }
+      }
+    },
     "The file couldn't be read.": {
       "localizations": {
         "de": {

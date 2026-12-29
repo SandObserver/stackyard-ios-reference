@@ -504,7 +504,7 @@ nonisolated enum SaveNotice: Identifiable, Equatable, Sendable {
         case .changedElsewhere:
             String(localized: "The dashboard was changed on another device. Your last change wasn't saved. The latest dashboard is shown.")
         case .notSaved(let reason):
-            "\(reason) The dashboard was reloaded from the server."
+            reason + " " + String(localized: "The dashboard was reloaded from the server.")
         case .secretsNotKept(let labels):
             String(localized: "The stored credentials for \(labels.formatted(.list(type: .and))) weren't kept, because where they are sent changed. Enter them again in Stackyard on the web.")
         }

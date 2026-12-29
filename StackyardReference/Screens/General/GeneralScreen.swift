@@ -6,8 +6,7 @@ struct GeneralScreen: View {
     @State private var settingPassword = false
     @State private var confirmPasswordOff = false
     @State private var confirmSignOutAll = false
-    @State private var importingBackup = false
-    @State private var importingForeign = false
+    @State private var importing: ImportKind?
     @State private var review: ReviewedImport?
     @State private var readingLabels = false
     @State private var notice: Notice?
@@ -135,8 +134,8 @@ struct GeneralScreen: View {
                             Text("Export Backup")
                         }
                     }
-                    Button("Import Backup…") { importingBackup = true }
-                    Button("Import from Another Dashboard…") { importingForeign = true }
+                    Button("Import Backup…") { importing = .backup }
+                    Button("Import from Another Dashboard…") { importing = .foreign }
                     Button {
                         Task { await importDockerLabels() }
                     } label: {
@@ -210,15 +209,23 @@ struct GeneralScreen: View {
             } message: { notice in
                 Text(notice.message)
             }
-            .fileImporter(isPresented: $importingBackup, allowedContentTypes: [.json]) { result in
-                importBackup(result)
-            }
             .fileImporter(
-                isPresented: $importingForeign,
-                allowedContentTypes: [.yaml, .json, .plainText],
-                allowsMultipleSelection: true
+                isPresented: Binding(get: { importing != nil }, set: { if !$0 { importing = nil } }),
+                allowedContentTypes: importing == .foreign ? [.yaml, .json, .plainText] : [.json],
+                allowsMultipleSelection: importing == .foreign
             ) { result in
-                if case .success(let urls) = result, !urls.isEmpty { importForeign(urls) }
+                let kind = importing
+                importing = nil
+                switch (kind, result) {
+                case (.backup, .success(let urls)):
+                    if let url = urls.first { importBackup(.success(url)) }
+                case (.backup, .failure(let error)):
+                    importBackup(.failure(error))
+                case (.foreign, .success(let urls)) where !urls.isEmpty:
+                    importForeign(urls)
+                default:
+                    break
+                }
             }
             .sheet(item: $review) { reviewed in
                 ImportReview(output: reviewed.output, nothingText: reviewed.nothingText)
@@ -471,4 +478,8 @@ private struct ServerDialogs: ViewModifier {
                 Text(restoreMessage(plan))
             }
     }
+}
+
+private enum ImportKind {
+    case backup, foreign
 }
