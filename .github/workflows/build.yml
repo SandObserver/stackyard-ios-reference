@@ -13,10 +13,11 @@ on:
           - capture
         default: ipa
       runner:
-        description: Machine. Xcode 27 has the iOS 27 SDK; macOS 26 has Xcode 26 and more machines.
+        description: Machine. Xcode 27 has the iOS 27 SDK; macOS 26 has Xcode 26 and more machines; macOS 26 Intel is slower but often free when the others queue.
         type: choice
         options:
           - macos-26
+          - macos-26-intel
           - xcode-27
         default: macos-26
       scene:
@@ -59,7 +60,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ inputs.output == 'capture' && format('capture-{0}-{1}-{2}-{3}', inputs.scene, inputs.device, inputs.orientation, inputs.appearance) || 'build' }}
+  group: ${{ inputs.output == 'capture' && format('capture-{0}-{1}-{2}-{3}-{4}', inputs.scene, inputs.device, inputs.orientation, inputs.appearance, inputs.runner) || 'build' }}
   cancel-in-progress: true
 
 jobs:
@@ -74,7 +75,7 @@ jobs:
 
       - name: Show toolchain
         run: |
-          if [ "${{ inputs.runner }}" = "macos-26" ]; then
+          if [ "${{ inputs.runner }}" != "xcode-27" ]; then
             xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
             sudo xcode-select -s "$xcode"
           fi
