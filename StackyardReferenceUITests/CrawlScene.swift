@@ -22,7 +22,10 @@ extension CaptureTests {
         let frame: CGRect
 
         var key: String { "\(type.rawValue)|\(label)" }
-        var center: CGPoint { CGPoint(x: frame.midX, y: frame.midY) }
+        /// A switch row reports the whole row. Only the switch itself flips it.
+        var center: CGPoint {
+            type == .switch && frame.width > 100 ? CGPoint(x: frame.maxX - 52, y: frame.midY) : CGPoint(x: frame.midX, y: frame.midY)
+        }
     }
 
     @MainActor
@@ -94,7 +97,7 @@ extension CaptureTests {
     // MARK: Reading the screen
 
     @MainActor
-    private func elements(_ app: XCUIApplication) -> [XCUIElementSnapshot] {
+    func elements(_ app: XCUIApplication) -> [XCUIElementSnapshot] {
         guard let root = try? app.snapshot() else { return [] }
         var out: [XCUIElementSnapshot] = []
         var stack: [XCUIElementSnapshot] = [root]
@@ -105,18 +108,30 @@ extension CaptureTests {
         return out
     }
 
+    /// The app's frame from a frozen snapshot. A live window query times out
+    /// on slow simulators and fails the whole run.
+    @MainActor
+    func screen(_ app: XCUIApplication) -> CGRect {
+        (try? app.snapshot())?.frame ?? CGRect(x: 0, y: 0, width: 393, height: 852)
+    }
+
+    @MainActor
+    func crawlSignature(_ app: XCUIApplication) -> Set<String> {
+        signature(app)
+    }
+
     @MainActor
     private func signature(_ app: XCUIApplication) -> Set<String> {
-        let window = app.windows.firstMatch.frame
+        let window = screen(app)
         let kinds: Set<XCUIElement.ElementType> = [.button, .cell, .navigationBar, .switch, .slider, .textField, .secureTextField, .menuItem, .alert, .sheet, .keyboard, .popover]
         return Set(elements(app).filter { kinds.contains($0.elementType) && window.intersects($0.frame) && $0.frame.width > 0 }
             .map { "\($0.elementType.rawValue)|\($0.label)" })
     }
 
     @MainActor
-    private func candidates(_ app: XCUIApplication) -> [Node] {
+    func candidates(_ app: XCUIApplication) -> [Node] {
         let all = elements(app)
-        let window = app.windows.firstMatch.frame
+        let window = screen(app)
         let tabBar = all.first { $0.elementType == .tabBar }?.frame
         let keyboard = all.first { $0.elementType == .keyboard }?.frame
         let kinds: Set<XCUIElement.ElementType> = [.button, .cell, .switch, .slider, .textField, .secureTextField, .menuItem, .popUpButton, .menuButton, .stepper, .colorWell, .segmentedControl]
@@ -144,30 +159,30 @@ extension CaptureTests {
     // MARK: Acting
 
     @MainActor
-    private func tap(_ app: XCUIApplication, _ point: CGPoint) {
+    func tap(_ app: XCUIApplication, _ point: CGPoint) {
         absolute(app, point).tap()
         pause(0.9)
     }
 
     @MainActor
-    private func drag(_ app: XCUIApplication, from: CGPoint, to: CGPoint) {
+    func drag(_ app: XCUIApplication, from: CGPoint, to: CGPoint) {
         absolute(app, from).press(forDuration: 0.1, thenDragTo: absolute(app, to), withVelocity: .slow, thenHoldForDuration: 0.3)
         pause(0.6)
     }
 
     @MainActor
-    private func absolute(_ app: XCUIApplication, _ point: CGPoint) -> XCUICoordinate {
-        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
+    func absolute(_ app: XCUIApplication, _ point: CGPoint) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
     }
 
     /// Puts the screen back to `home`: dismiss a menu, go back, cancel, or
     /// pull a sheet down.
     @MainActor
-    private func restore(_ app: XCUIApplication, to home: Set<String>) -> Bool {
+    func restore(_ app: XCUIApplication, to home: Set<String>) -> Bool {
         for _ in 0..<4 {
             if signature(app) == home { return true }
             let all = elements(app)
-            let window = app.windows.firstMatch.frame
+            let window = screen(app)
             if let dismiss = all.first(where: { $0.identifier == "PopoverDismissRegion" && $0.frame.width > 0 }) {
                 tap(app, CGPoint(x: dismiss.frame.minX + 8, y: dismiss.frame.minY + 8))
                 continue
@@ -213,15 +228,15 @@ extension CaptureTests {
     }
 
     @MainActor
-    private func scrollDown(_ app: XCUIApplication) {
-        let window = app.windows.firstMatch.frame
+    func scrollDown(_ app: XCUIApplication) {
+        let window = screen(app)
         absolute(app, CGPoint(x: window.width * 0.5, y: window.height * 0.7)).press(forDuration: 0.05, thenDragTo: absolute(app, CGPoint(x: window.width * 0.5, y: window.height * 0.3)), withVelocity: .slow, thenHoldForDuration: 0.2)
         pause(0.8)
     }
 
     @MainActor
-    private func scrollToTop(_ app: XCUIApplication) {
-        let window = app.windows.firstMatch.frame
+    func scrollToTop(_ app: XCUIApplication) {
+        let window = screen(app)
         for _ in 0..<6 {
             absolute(app, CGPoint(x: window.width * 0.5, y: window.height * 0.3)).press(forDuration: 0.05, thenDragTo: absolute(app, CGPoint(x: window.width * 0.5, y: window.height * 0.85)), withVelocity: .fast, thenHoldForDuration: 0)
         }
@@ -229,15 +244,15 @@ extension CaptureTests {
     }
 
     @MainActor
-    private func tapTabByPoint(_ app: XCUIApplication, _ tab: String) {
+    func tapTabByPoint(_ app: XCUIApplication, _ tab: String) {
         let button = elements(app).first { $0.elementType == .button && $0.label == tab && $0.frame.width > 20 && $0.frame.height <= 60 }
         if let button { tap(app, CGPoint(x: button.frame.midX, y: button.frame.midY)) }
         pause(0.6)
     }
 
     @MainActor
-    private func openSettingsForCrawl(_ app: XCUIApplication) {
-        let window = app.windows.firstMatch.frame
+    func openSettingsForCrawl(_ app: XCUIApplication) {
+        let window = screen(app)
         for _ in 0..<4 {
             if let tile = elements(app).first(where: { $0.elementType == .button && $0.label == "Settings" && $0.frame.width > 20 && window.contains($0.frame) }) {
                 tap(app, CGPoint(x: tile.frame.midX, y: tile.frame.midY))

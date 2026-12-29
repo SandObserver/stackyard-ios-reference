@@ -53,6 +53,7 @@ final class CaptureTests: XCTestCase {
         ("settings-about", true, { $0.settingsAbout($1) }),
         ("docs", false, { $0.docsPreview($1) }),
         ("crawl", false, { $0.crawl($1) }),
+        ("motion-controls", false, { $0.motionControls($1) }),
     ]
 
     private var scene = ""
@@ -344,6 +345,10 @@ final class CaptureTests: XCTestCase {
     @MainActor
     func pause(_ seconds: TimeInterval) {
         Thread.sleep(forTimeInterval: seconds)
+    }
+
+    func markStep(_ step: String) {
+        mark(step)
     }
 
     private func mark(_ step: String) {
