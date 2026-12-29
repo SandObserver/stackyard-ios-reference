@@ -10,7 +10,7 @@ import XCTest
 /// sign out, or leave the app.
 extension CaptureTests {
     private static let skipped = try! NSRegularExpression(
-        pattern: "delete|remove|reset|sign out|log out|import|export|save|clear|forget|disconnect|erase|discard|restore|share|documentation|report|source code|support|update to|privacy|license|unsplash|github|website|open in|try the demo|connect to|sign in",
+        pattern: "delete|remove|reset|sign out|log out|import|export|save|clear|forget|disconnect|erase|discard|restore|share|documentation|report|source code|support|update to|privacy|license|unsplash|github|website|open in|try the demo|connect to|sign in|^close$",
         options: [.caseInsensitive]
     )
     private static let maxDepth = 3
