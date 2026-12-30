@@ -19,16 +19,55 @@ struct DashboardScreen: View {
     @State private var editMode = EditMode.inactive
     @State private var editing: EditorTarget?
     @State private var actions = RowActions()
+    @State private var selection: String?
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.openStackyardSettingsAt) private var openSettingsAt
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var isFiltering: Bool { !query.isEmpty || filter != .all }
 
+    /// iPhone: one stack, the editor as a sheet. iPad: the list beside the
+    /// chosen item, as Mail, Notes and Settings do; a new item is a form sheet.
     var body: some View {
-        let config = store.config
+        Group {
+            if sizeClass == .regular {
+                NavigationSplitView {
+                    list(selecting: true)
+                        .navigationSplitViewColumnWidth(min: 320, ideal: 375, max: 420)
+                } detail: {
+                    detail
+                }
+            } else {
+                NavigationStack { list(selecting: false) }
+            }
+        }
+        .rowActionPresenters(actions)
+        .onChange(of: store.config.items.map(\.id)) { _, ids in
+            if let selection, !ids.contains(selection) { self.selection = nil }
+        }
+    }
 
-        NavigationStack {
-            List {
+    @ViewBuilder private var detail: some View {
+        if let selection, let item = store.config.items.first(where: { $0.id == selection }) {
+            if item.kind == .folder {
+                NavigationStack { FolderScreen(folderID: item.id, actions: actions) }
+                    .id(item.id)
+            } else {
+                ItemEditor(target: .edit(item), onClose: { self.selection = nil })
+                    .id(item)
+            }
+        } else {
+            ContentUnavailableView {
+                Label { Text("No Item Selected") } icon: { MotionGlyph("sy-dashboard") }
+            } description: {
+                Text("Choose an app, widget or folder to edit it.")
+            }
+        }
+    }
+
+    private func list(selecting: Bool) -> some View {
+        let config = store.config
+        return List(selection: selecting ? $selection : .constant(nil)) {
                 if isFiltering {
                     let results = config.matching(query, filter: filter)
                     if results.isEmpty {
@@ -87,11 +126,10 @@ struct DashboardScreen: View {
                 }
             }
             .environment(\.editMode, $editMode)
+            .environment(\.selectsRowsInPlace, selecting)
             .sheet(item: $editing) { target in
                 ItemEditor(target: target)
             }
-        }
-        .rowActionPresenters(actions)
     }
 
     private func reorderableSection(_ title: String, items: [Item], footer: String?, gauge: Double? = nil) -> some View {
@@ -169,9 +207,13 @@ struct ItemRow: View {
 
     private var name: String { item.label.isEmpty ? String(localized: "Untitled") : item.label }
 
+    @Environment(\.selectsRowsInPlace) private var selectsInPlace
+
     var body: some View {
         Group {
-            if item.kind == .folder {
+            if selectsInPlace {
+                label.tag(item.id)
+            } else if item.kind == .folder {
                 NavigationLink(value: item.id) { label }
             } else {
                 Button { editing = .edit(item) } label: { label }
@@ -335,4 +377,9 @@ struct EmptyDashboard: View {
             Button("Import a Backup, Homepage or Dashy Config", action: importFile)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The row is chosen by the list's selection, not by its own button.
+    @Entry var selectsRowsInPlace = false
 }

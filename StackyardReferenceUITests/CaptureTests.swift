@@ -51,6 +51,7 @@ final class CaptureTests: XCTestCase {
         ("settings-dashboard-rows", true, { $0.settingsDashboardRows($1) }),
         ("editor-app", true, { $0.editorApp($1) }),
         ("settings-about", true, { $0.settingsAbout($1) }),
+        ("ipad-admin", false, { $0.iPadAdmin($1) }),
         ("docs", false, { $0.docsPreview($1) }),
         ("crawl", false, { $0.crawl($1) }),
         ("motion-controls", false, { $0.motionControls($1) }),
@@ -299,6 +300,51 @@ final class CaptureTests: XCTestCase {
         scrollThrough(app, "editor")
         tapIfPresent(app.buttons["Cancel"].firstMatch)
         pause(1.5)
+    }
+
+    /// The wide layout: the tab bar, the Dashboard split view, a pushed screen
+    /// in the detail column, the Add New menu and the new-item form sheet.
+    @MainActor
+    private func iPadAdmin(_ app: XCUIApplication) {
+        openSettings(app)
+        tapTab(app, "General")
+        snapshot(app, "general")
+        tapTab(app, "Display")
+        snapshot(app, "display")
+        tapTab(app, "Dashboard")
+        snapshot(app, "dashboard")
+        guard let row = firstAppRow(app) else { return XCTFail("No app row") }
+        row.tap()
+        pause(1.5)
+        snapshot(app, "editor")
+        let live = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Live Activity'")).firstMatch
+        if live.waitForExistence(timeout: 3) {
+            if !live.isHittable { app.swipeUp() }
+            live.tap()
+            pause(1.5)
+            snapshot(app, "live-activity")
+            tapIfPresent(app.navigationBars.buttons.element(boundBy: 0))
+            pause(1.2)
+        }
+        let add = app.buttons["Add New"].firstMatch
+        if add.waitForExistence(timeout: 3) {
+            add.tap()
+            pause(1.2)
+            snapshot(app, "add-menu")
+            tapIfPresent(app.buttons["App"].firstMatch)
+            pause(1.5)
+            snapshot(app, "new-app-sheet")
+            tapIfPresent(app.buttons["Cancel"].firstMatch)
+            pause(1.2)
+        }
+        let folder = app.cells.allElementsBoundByIndex.first { cell in
+            cell.frame.width > 100 && cell.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' apps' OR label ENDSWITH ' app'")).count > 0
+        }
+        if let folder {
+            folder.tap()
+            pause(1.5)
+            snapshot(app, "folder")
+        }
     }
 
     @MainActor

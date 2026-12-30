@@ -213,6 +213,7 @@ struct RootView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
+        .tabViewStyle(.sidebarAdaptable)
         .sidebarOnWideScreens()
         .tint(Color.accent)
         .toggleStyle(.greenSwitch)

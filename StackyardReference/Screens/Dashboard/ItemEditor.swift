@@ -4,6 +4,8 @@ import SwiftUI
 /// Cancel and Save.
 struct ItemEditor: View {
     let target: EditorTarget
+    /// Set when the editor fills a split view's detail column instead of a sheet.
+    var onClose: (() -> Void)?
     @Environment(ConfigStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Item
@@ -25,8 +27,9 @@ struct ItemEditor: View {
 
     private static let demoGuests = [100, 101, 102].map { ServerClient.Guest(vmid: $0, name: nil, type: nil, node: nil) }
 
-    init(target: EditorTarget) {
+    init(target: EditorTarget, onClose: (() -> Void)? = nil) {
         self.target = target
+        self.onClose = onClose
         let start: Item
         switch target {
         case .new(let kind, _):
@@ -105,10 +108,10 @@ struct ItemEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) {
-                        if hasChanges { confirmDiscard = true } else { dismiss() }
+                        if hasChanges { confirmDiscard = true } else { close() }
                     }
                     .confirmationDialog("Discard Changes?", isPresented: $confirmDiscard) {
-                        Button("Discard Changes", role: .destructive) { dismiss() }
+                        Button("Discard Changes", role: .destructive) { close() }
                         Button("Keep Editing", role: .cancel) {}
                     }
                 }
@@ -121,7 +124,7 @@ struct ItemEditor: View {
             .alert(String(localized: "Delete \"\(draft.label)\"?"), isPresented: $confirmDelete) {
                 Button("Delete", role: .destructive) {
                     store.change(String(localized: "Delete")) { $0.delete(draft.id) }
-                    dismiss()
+                    close()
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
@@ -574,7 +577,11 @@ struct ItemEditor: View {
             store.config.save(item)
         }
         if item.kind == .folder { store.config.claimChildren(of: item.id) }
-        dismiss()
+        if onClose == nil { dismiss() }
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private func optional(_ binding: Binding<String?>) -> Binding<String> {
