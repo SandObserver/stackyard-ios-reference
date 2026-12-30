@@ -302,8 +302,8 @@ final class CaptureTests: XCTestCase {
         pause(1.5)
     }
 
-    /// The wide layout: the tab bar, the Dashboard split view, a pushed screen
-    /// in the detail column, the Add New menu and the new-item form sheet.
+    /// The wide layout: the tab bar, the editor pushed over the Dashboard list,
+    /// a screen pushed from it, the Add New menu and the new-item form sheet.
     @MainActor
     private func iPadAdmin(_ app: XCUIApplication) {
         openSettings(app)
@@ -327,6 +327,9 @@ final class CaptureTests: XCTestCase {
             tapIfPresent(app.navigationBars.buttons.element(boundBy: 0))
             pause(1.2)
         }
+        tapIfPresent(app.navigationBars.buttons.element(boundBy: 0))
+        pause(1.2)
+        snapshot(app, "back-to-list")
         let add = app.buttons["Add New"].firstMatch
         if add.waitForExistence(timeout: 3) {
             add.tap()

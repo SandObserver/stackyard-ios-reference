@@ -4,8 +4,8 @@ import SwiftUI
 /// Cancel and Save.
 struct ItemEditor: View {
     let target: EditorTarget
-    /// Set when the editor fills a split view's detail column instead of a sheet.
-    var onClose: (() -> Void)?
+    /// Pushed onto a navigation stack instead of presented as a sheet.
+    var pushed = false
     @Environment(ConfigStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var draft: Item
@@ -27,9 +27,9 @@ struct ItemEditor: View {
 
     private static let demoGuests = [100, 101, 102].map { ServerClient.Guest(vmid: $0, name: nil, type: nil, node: nil) }
 
-    init(target: EditorTarget, onClose: (() -> Void)? = nil) {
+    init(target: EditorTarget, pushed: Bool = false) {
         self.target = target
-        self.onClose = onClose
+        self.pushed = pushed
         let start: Item
         switch target {
         case .new(let kind, _):
@@ -90,7 +90,17 @@ struct ItemEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
+        if pushed {
+            form
+        } else {
+            NavigationStack { form }
+                .interactiveDismissDisabled(hasChanges)
+        }
+    }
+
+    /// Pushed, the system back button stays until there are changes; then
+    /// Cancel replaces it so they cannot be lost by going back.
+    private var form: some View {
             Form {
                 switch draft.kind {
                 case .app: appFields
@@ -106,6 +116,7 @@ struct ItemEditor: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if !pushed || hasChanges {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel", role: .cancel) {
                         if hasChanges { confirmDiscard = true } else { close() }
@@ -114,6 +125,7 @@ struct ItemEditor: View {
                         Button("Discard Changes", role: .destructive) { close() }
                         Button("Keep Editing", role: .cancel) {}
                     }
+                }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", role: .confirm) { save() }
@@ -132,8 +144,7 @@ struct ItemEditor: View {
                     Text("The apps inside stay on the dashboard.")
                 }
             }
-        }
-        .interactiveDismissDisabled(hasChanges)
+            .navigationBarBackButtonHidden(pushed && hasChanges)
     }
 
     // MARK: Apps
@@ -577,11 +588,11 @@ struct ItemEditor: View {
             store.config.save(item)
         }
         if item.kind == .folder { store.config.claimChildren(of: item.id) }
-        if onClose == nil { dismiss() }
+        dismiss()
     }
 
     private func close() {
-        if let onClose { onClose() } else { dismiss() }
+        dismiss()
     }
 
     private func optional(_ binding: Binding<String?>) -> Binding<String> {

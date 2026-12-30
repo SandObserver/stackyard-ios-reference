@@ -3651,40 +3651,6 @@
         }
       }
     },
-    "Choose an app, widget or folder to edit it.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wähle eine App, ein Widget oder einen Ordner zum Bearbeiten."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Elige una app, un widget o una carpeta para editarlo."
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "یک برنامه، ابزارک یا پوشه را برای ویرایش انتخاب کنید."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choisissez une app, un widget ou un dossier pour le modifier."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择一个应用、小组件或文件夹进行编辑。"
-          }
-        }
-      }
-    },
     "Choose apps to add or remove from this folder.": {
       "localizations": {
         "de": {
@@ -11447,40 +11413,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未找到图标"
-          }
-        }
-      }
-    },
-    "No Item Selected": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kein Objekt ausgewählt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ningún elemento seleccionado"
-          }
-        },
-        "fa": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "موردی انتخاب نشده"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aucun élément sélectionné"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未选择项目"
           }
         }
       }
