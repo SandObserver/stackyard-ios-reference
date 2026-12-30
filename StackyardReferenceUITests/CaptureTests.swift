@@ -312,6 +312,7 @@ final class CaptureTests: XCTestCase {
         tapTab(app, "Display")
         snapshot(app, "display")
         tapTab(app, "Dashboard")
+        pause(1)
         snapshot(app, "dashboard")
         guard let row = firstAppRow(app) else { return XCTFail("No app row") }
         row.tap()
@@ -331,7 +332,7 @@ final class CaptureTests: XCTestCase {
             add.tap()
             pause(1.2)
             snapshot(app, "add-menu")
-            tapIfPresent(app.buttons["App"].firstMatch)
+            tapIfPresent(app.buttons.matching(NSPredicate(format: "label == 'App'")).firstMatch)
             pause(1.5)
             snapshot(app, "new-app-sheet")
             tapIfPresent(app.buttons["Cancel"].firstMatch)
@@ -468,14 +469,14 @@ final class CaptureTests: XCTestCase {
         for _ in 0..<4 where tile() == nil { app.swipeRight() }
         guard let settings = tile() else { return XCTFail("No Settings tile on screen") }
         settings.tap()
-        XCTAssert(app.buttons["General"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssert(app.descendants(matching: .any)["General"].firstMatch.waitForExistence(timeout: 5))
         pause(1)
         snapshot(app, "settings")
     }
 
     @MainActor
     private func tapTab(_ app: XCUIApplication, _ tab: String) {
-        let candidates = [app.tabBars.buttons[tab], app.buttons[tab].firstMatch]
+        let candidates = [app.tabBars.buttons[tab], app.buttons[tab].firstMatch, app.cells[tab].firstMatch, app.staticTexts[tab].firstMatch]
         (candidates.first { $0.exists && $0.isHittable } ?? candidates[1]).tap()
         pause(1.2)
     }

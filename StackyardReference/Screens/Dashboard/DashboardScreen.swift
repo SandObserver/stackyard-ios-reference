@@ -41,6 +41,9 @@ struct DashboardScreen: View {
                 NavigationStack { list(selecting: false) }
             }
         }
+        .sheet(item: $editing) { target in
+            ItemEditor(target: target)
+        }
         .rowActionPresenters(actions)
         .onChange(of: store.config.items.map(\.id)) { _, ids in
             if let selection, !ids.contains(selection) { self.selection = nil }
@@ -127,9 +130,6 @@ struct DashboardScreen: View {
             }
             .environment(\.editMode, $editMode)
             .environment(\.selectsRowsInPlace, selecting)
-            .sheet(item: $editing) { target in
-                ItemEditor(target: target)
-            }
     }
 
     private func reorderableSection(_ title: String, items: [Item], footer: String?, gauge: Double? = nil) -> some View {
